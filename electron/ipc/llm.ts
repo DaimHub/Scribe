@@ -6,12 +6,14 @@ import {
   setStatus,
 } from "../services/db.js";
 import { checkKbFilesystem } from "../services/kb-check.js";
+import { shell } from "electron";
 import {
   clearCompanyKb,
   configureCompanyKb,
   getCompanyKbStatus,
   syncCompanyKb,
 } from "../services/kb-git.js";
+import { listKbEntries } from "../services/kb-index.js";
 import {
   clearAnthropicApiKey,
   clearOpenAiApiKey,
@@ -193,6 +195,13 @@ export function registerLlmIpc(): void {
   ipcMain.handle("llm:clearCompanyKbRepoUrl", () => clearCompanyKb());
 
   ipcMain.handle("llm:syncCompanyKb", () => syncCompanyKb());
+
+  ipcMain.handle("llm:listKbEntries", () => listKbEntries());
+
+  ipcMain.handle("llm:openKbFile", async (_e, filePath: string) => {
+    await shell.openPath(filePath);
+    return { ok: true };
+  });
 
   // --- Provider detection (live probes) -----------------------------------
 

@@ -1,4 +1,5 @@
 import { existsSync, watch, type FSWatcher } from "node:fs";
+import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { broadcast, broadcastTreeInvalidated } from "./broadcast.js";
 import { initDb } from "./db.js";
@@ -178,6 +179,58 @@ export function getNoteLocation(
   return row
     ? { repo: row.repo as "company" | "personal", absPath: row.abs_path }
     : null;
+}
+
+export interface KbEntry {
+  kind: "meeting" | "doc";
+  title: string;
+  /** Set for kind="meeting" — selects that meeting in the app. */
+  meetingId?: string;
+  /** Set for kind="doc" — absolute path, opened in the OS editor. */
+  path?: string;
+}
+
+/** The KB contents grouped by section, for the sidebar browser: meeting notes
+ *  (from the index) + reference docs (scanned from each repo's reference/). */
+export async function listKbEntries(): Promise<{
+  company: KbEntry[];
+  personal: KbEntry[];
+}> {
+  ensureSchema();
+  const paths = await resolveCompanyKbPaths();
+  const out = { company: [] as KbEntry[], personal: [] as KbEntry[] };
+
+  const meetings = initDb()
+    .prepare("SELECT id, repo, title FROM kb_notes ORDER BY date_ms DESC")
+    .all() as Array<{ id: string; repo: string; title: string | null }>;
+  for (const m of meetings) {
+    const entry: KbEntry = {
+      kind: "meeting",
+      title: m.title ?? "Untitled",
+      meetingId: m.id,
+    };
+    (m.repo === "company" ? out.company : out.personal).push(entry);
+  }
+
+  for (const [repo, dir] of [
+    ["company", paths.company],
+    ["personal", paths.privateDir],
+  ] as const) {
+    const refDir = path.join(dir, "reference");
+    try {
+      for (const name of await readdir(refDir)) {
+        if (!name.endsWith(".md")) continue;
+        out[repo].push({
+          kind: "doc",
+          title: name.replace(/\.md$/, ""),
+          path: path.join(refDir, name),
+        });
+      }
+    } catch {
+      /* no reference/ dir in this repo */
+    }
+  }
+  return out;
 }
 
 // --- Watcher --------------------------------------------------------------

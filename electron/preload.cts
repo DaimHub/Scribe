@@ -70,6 +70,13 @@ type CompanyKbStatus = {
   lastError: string | null;
 };
 
+type KbEntry = {
+  kind: "meeting" | "doc";
+  title: string;
+  meetingId?: string;
+  path?: string;
+};
+
 interface MoveTarget {
   itemId: string;
   kind: TreeItemKind;
@@ -721,6 +728,10 @@ const scribe = {
       ipcRenderer.invoke("llm:clearCompanyKbRepoUrl"),
     syncCompanyKb: (): Promise<CompanyKbStatus> =>
       ipcRenderer.invoke("llm:syncCompanyKb"),
+    listKbEntries: (): Promise<{ company: KbEntry[]; personal: KbEntry[] }> =>
+      ipcRenderer.invoke("llm:listKbEntries"),
+    openKbFile: (filePath: string): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("llm:openKbFile", filePath),
     detectClaudeCode: (): Promise<{
       installed: boolean;
       authed: boolean;

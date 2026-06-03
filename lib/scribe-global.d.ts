@@ -97,6 +97,17 @@ export interface TreeSnapshot {
 
 export type TreeItemKind = "folder" | "meeting";
 
+/** A knowledge-base entry for the sidebar browser: a meeting note or a
+ *  reference doc, within the company or private section. */
+export interface KbEntry {
+  kind: "meeting" | "doc";
+  title: string;
+  /** Set for kind="meeting" — selects that meeting. */
+  meetingId?: string;
+  /** Set for kind="doc" — absolute path, opened in the OS editor. */
+  path?: string;
+}
+
 /** Status of the git-backed company knowledge base (see electron/services/kb-git.ts). */
 export interface CompanyKbStatus {
   /** Whether a company repo URL is configured. */
@@ -635,6 +646,11 @@ export interface ScribeAPI {
     setCompanyKbRepoUrl(url: string): Promise<CompanyKbStatus>;
     clearCompanyKbRepoUrl(): Promise<CompanyKbStatus>;
     syncCompanyKb(): Promise<CompanyKbStatus>;
+    /** KB contents grouped by section (company synced / private local) for the
+     *  sidebar browser. */
+    listKbEntries(): Promise<{ company: KbEntry[]; personal: KbEntry[] }>;
+    /** Open a reference doc in the OS default editor (e.g. Obsidian). */
+    openKbFile(filePath: string): Promise<{ ok: boolean }>;
     detectClaudeCode(): Promise<{
       installed: boolean;
       authed: boolean;

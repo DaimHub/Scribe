@@ -26,6 +26,7 @@ import {
 import { TreeView } from "./tree/tree-view";
 import { PinnedSection } from "./tree/pinned-section";
 import { TagsSection } from "./tags-section";
+import { KbSection } from "./kb-section";
 import { Wordmark } from "./wordmark";
 
 export function ScribeSidebar() {
@@ -67,6 +68,8 @@ export function ScribeSidebar() {
         <TreeView />
 
         <TagsSection />
+
+        <KbSection />
       </SidebarContent>
 
       <SidebarFooter className="border-t p-2">
