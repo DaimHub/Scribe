@@ -18,6 +18,7 @@ export const en = {
   "common.close": "Close",
   "common.error": "Something went wrong",
   "common.copyFailed": "Couldn't copy to clipboard",
+  "common.saveFailed": "Couldn't save",
 
   // Sidebar / nav
   "nav.meetings": "Meetings",

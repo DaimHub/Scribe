@@ -51,6 +51,10 @@ export interface NoteFrontMatter {
   action_items?: NoteActionItem[];
   /** Condensed "key points" bullets — the Points clés tab. */
   key_points?: string[];
+  /** True once the user has edited the note body in-app. Freezes it from being
+   *  re-derived from the DB (materializeMeeting skips it unless forced, e.g. on
+   *  regeneration). */
+  user_edited?: boolean;
   source?: NoteSource;
   /** Unknown keys are preserved across a read-modify-write round-trip. */
   [k: string]: unknown;

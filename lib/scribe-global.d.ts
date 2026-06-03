@@ -353,6 +353,9 @@ export interface ScribeAPI {
         message: string;
       }>
     >;
+    /** Save a user edit of the note's Markdown body (file-native notes only).
+     *  Flags the note user_edited so resync won't overwrite it. */
+    setNoteBody(id: string, body: string): Promise<{ ok: boolean }>;
     delete(id: string): Promise<{ ok: boolean }>;
     setPinned(id: string, pinned: boolean): Promise<{ ok: boolean }>;
   };

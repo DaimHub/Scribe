@@ -20,6 +20,7 @@ export const de: Dictionary = {
   "common.close": "Schließen",
   "common.error": "Etwas ist schiefgelaufen",
   "common.copyFailed": "Konnte nicht in die Zwischenablage kopieren",
+  "common.saveFailed": "Speichern fehlgeschlagen",
 
   // Sidebar / nav
   "nav.meetings": "Besprechungen",

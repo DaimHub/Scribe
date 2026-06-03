@@ -487,8 +487,12 @@ export async function generateNotes(opts: {
   );
 
   // Materialize the file-native note from the freshly persisted DB state and
-  // version it. Best-effort: a KB/git hiccup must not fail a good generation.
-  await materializeMeeting(opts.meetingId).catch(() => undefined);
+  // version it. force: a (re)generation intentionally replaces the note,
+  // clearing any prior user_edited freeze. Best-effort: a KB/git hiccup must
+  // not fail a good generation.
+  await materializeMeeting(opts.meetingId, { force: true }).catch(
+    () => undefined,
+  );
 
   return {
     ok: true,

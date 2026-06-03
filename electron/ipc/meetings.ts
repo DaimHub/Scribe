@@ -25,7 +25,7 @@ import {
   upsertSpeaker,
   type MeetingRow,
 } from "../services/db.js";
-import { materializeMeeting } from "../services/kb-materialize.js";
+import { materializeMeeting, setNoteBody } from "../services/kb-materialize.js";
 import { getIndexedNote, getNoteLocation } from "../services/kb-index.js";
 import { noteHistory } from "../services/kb-git.js";
 
@@ -87,6 +87,14 @@ export function registerMeetingsIpc(): void {
     if (!loc) return [];
     return noteHistory(loc.repo, loc.absPath);
   });
+
+  ipcMain.handle(
+    "meetings:setNoteBody",
+    async (_e, id: string, body: string) => {
+      const ok = await setNoteBody(id, body);
+      return { ok };
+    },
+  );
 
   ipcMain.handle("meetings:delete", async (_e, id: string) => {
     const meeting = getMeeting(id);

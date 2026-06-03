@@ -20,6 +20,7 @@ export const fr: Dictionary = {
   "common.close": "Fermer",
   "common.error": "Une erreur est survenue",
   "common.copyFailed": "Impossible de copier dans le presse-papiers",
+  "common.saveFailed": "Échec de l'enregistrement",
 
   // Sidebar / nav
   "nav.meetings": "Réunions",

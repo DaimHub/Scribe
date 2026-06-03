@@ -8,8 +8,12 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowDown01Icon,
   Copy01Icon,
+  Edit02Icon,
+  FloppyDiskIcon,
+  SourceCodeIcon,
   SparklesIcon,
 } from "@hugeicons/core-free-icons";
+import { Textarea } from "@/components/ui/textarea";
 import { useScribe } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
@@ -30,6 +34,9 @@ export function SummaryView({ detail }: { detail: MeetingDetail }) {
   const processing = useScribe((s) => s.processing);
   const [copied, setCopied] = useState(false);
   const [chosenModel, setChosenModel] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
   const askMode = useAskMode();
   const t = useT();
 
@@ -56,6 +63,20 @@ export function SummaryView({ detail }: { detail: MeetingDetail }) {
     }
   }
 
+  async function saveNote() {
+    setSaving(true);
+    try {
+      await window.scribe.meetings.setNoteBody(detail.meeting.id, draft);
+      // The note file changed → reindex broadcasts tree:invalidated → the store
+      // refetches detail, so noteBody updates to the saved content.
+      setEditing(false);
+    } catch {
+      reportError(t("common.saveFailed"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const isBusy =
     processing.kind === "processing" && processing.meetingId === detail.meeting.id;
   const hasTranscript = detail.transcript.length > 0;
@@ -63,18 +84,70 @@ export function SummaryView({ detail }: { detail: MeetingDetail }) {
   if (noteBody) {
     return (
       <div className="mx-auto flex max-w-3xl flex-col gap-4 px-8 py-6 pb-16">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => void copyText(noteBody)}
-          className="-ml-2 w-fit gap-1.5 text-muted-foreground hover:text-foreground"
-        >
-          <HugeiconsIcon icon={Copy01Icon} className="size-3.5" />
-          {copied ? t("summary.copied") : t("summary.copy")}
-        </Button>
-        <Markdown className="text-[15px] leading-relaxed text-foreground/95">
-          {noteBody}
-        </Markdown>
+        <div className="-ml-2 flex items-center gap-1">
+          <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+            <HugeiconsIcon icon={SourceCodeIcon} className="size-3" />
+            .md
+          </span>
+          {!editing && (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void copyText(noteBody)}
+                className="gap-1.5 text-muted-foreground hover:text-foreground"
+              >
+                <HugeiconsIcon icon={Copy01Icon} className="size-3.5" />
+                {copied ? t("summary.copied") : t("summary.copy")}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setDraft(noteBody);
+                  setEditing(true);
+                }}
+                className="gap-1.5 text-muted-foreground hover:text-foreground"
+              >
+                <HugeiconsIcon icon={Edit02Icon} className="size-3.5" />
+                {t("common.edit")}
+              </Button>
+            </>
+          )}
+          {editing && (
+            <>
+              <Button
+                size="sm"
+                onClick={() => void saveNote()}
+                disabled={saving}
+                className="gap-1.5"
+              >
+                <HugeiconsIcon icon={FloppyDiskIcon} className="size-3.5" />
+                {t("common.save")}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setEditing(false)}
+                disabled={saving}
+              >
+                {t("common.cancel")}
+              </Button>
+            </>
+          )}
+        </div>
+        {editing ? (
+          <Textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            className="min-h-[420px] font-mono text-[13px] leading-relaxed"
+            spellCheck={false}
+          />
+        ) : (
+          <Markdown className="text-[15px] leading-relaxed text-foreground/95">
+            {noteBody}
+          </Markdown>
+        )}
       </div>
     );
   }

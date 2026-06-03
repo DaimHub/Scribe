@@ -15,9 +15,10 @@ import {
   ensurePrivateKb,
   resolveCompanyKbPaths,
 } from "./kb-git.js";
-import { reindexNoteFile } from "./kb-index.js";
+import { getNoteLocation, reindexNoteFile } from "./kb-index.js";
 import {
   meetingNotePath,
+  readNoteFile,
   writeNoteFile,
   type NoteActionItem,
   type NoteFrontMatter,
@@ -156,7 +157,7 @@ function buildNote(meetingId: string): {
  *  if the meeting has no shareable notes / the target repo isn't set up. */
 export async function materializeMeeting(
   meetingId: string,
-  opts: { commit?: boolean } = {},
+  opts: { commit?: boolean; force?: boolean } = {},
 ): Promise<string | null> {
   const built = buildNote(meetingId);
   if (!built) return null;
@@ -165,6 +166,16 @@ export async function materializeMeeting(
   const repoDir = built.repo === "company" ? paths.company : paths.privateDir;
   if (!existsSync(repoDir)) return null;
   const abs = meetingNotePath(repoDir, built.fm);
+  // Preserve a note the user edited in-app: don't re-derive its body from the
+  // DB on resync/MCP-edit. `force` (regeneration) overrides — buildNote omits
+  // user_edited, so a forced rewrite clears the flag.
+  if (!opts.force && existsSync(abs)) {
+    try {
+      if ((await readNoteFile(abs)).frontMatter?.user_edited) return abs;
+    } catch {
+      /* unreadable — fall through and rewrite */
+    }
+  }
   const changed = await writeNoteFile(abs, built.fm, built.body);
   if (changed) {
     await reindexNoteFile(built.repo, abs);
@@ -192,6 +203,32 @@ export async function materializeMeeting(
     }
   }
   return abs;
+}
+
+/** Save a user's in-app edit of a note's Markdown body: write the file, flag
+ *  it user_edited (so resync won't clobber it), reindex, and commit. Returns
+ *  false if the meeting has no note file. */
+export async function setNoteBody(
+  meetingId: string,
+  body: string,
+): Promise<boolean> {
+  const loc = getNoteLocation(meetingId);
+  if (!loc) return false;
+  let fm: NoteFrontMatter;
+  try {
+    fm = (await readNoteFile(loc.absPath)).frontMatter;
+  } catch {
+    return false;
+  }
+  fm.user_edited = true;
+  const changed = await writeNoteFile(loc.absPath, fm, body);
+  if (changed) {
+    await reindexNoteFile(loc.repo, loc.absPath);
+    await commitKbNote(loc.repo, `${fm.title ?? "note"}: edited`).catch(
+      () => undefined,
+    );
+  }
+  return changed;
 }
 
 /** Re-materialize every meeting (cheap: unchanged files are skipped). Used to

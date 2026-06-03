@@ -290,6 +290,8 @@ const scribe = {
     ): Promise<
       Array<{ hash: string; date_ms: number; author: string; message: string }>
     > => ipcRenderer.invoke("meetings:getNoteHistory", id),
+    setNoteBody: (id: string, body: string): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("meetings:setNoteBody", id, body),
     delete: (id: string): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("meetings:delete", id),
     setPinned: (id: string, pinned: boolean): Promise<{ ok: boolean }> =>
