@@ -110,7 +110,7 @@ export function GitDashboard() {
         {status?.configured ? (
           <>
             <div className="break-all font-mono text-xs text-muted-foreground">
-              {status.repoUrl}
+              {status.companyPath}
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
               {status.branch && <span>{status.branch}</span>}

@@ -468,10 +468,10 @@ export const es: Dictionary = {
   "settings.ai.kb.check.error": "Verificación fallida",
   "settings.ai.kb.check.sample": "ej.",
   "settings.ai.companyKb.label": "Base de conocimiento del equipo (Git)",
-  "settings.ai.companyKb.repoLabel": "Repositorio Git",
+  "settings.ai.companyKb.repoLabel": "Carpeta",
   "settings.ai.companyKb.desc":
     "Comparte una base de conocimiento con tu equipo mediante un repositorio Git. Scribe la clona en una carpeta company/ que lee el agente de notas, junto a una carpeta private/ que permanece local y nunca se sube.",
-  "settings.ai.companyKb.repoPlaceholder": "git@github.com:org/kb.git",
+  "settings.ai.companyKb.repoPlaceholder": "/Users/tu/kb-equipo",
   "settings.ai.companyKb.connect": "Conectar",
   "settings.ai.companyKb.disconnect": "Desconectar",
   "settings.ai.companyKb.sync": "Sincronizar",

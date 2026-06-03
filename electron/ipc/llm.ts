@@ -9,9 +9,9 @@ import { checkKbFilesystem } from "../services/kb-check.js";
 import { shell } from "electron";
 import {
   clearCompanyKb,
-  configureCompanyKb,
   getCompanyKbStatus,
   recentKbActivity,
+  setCompanyKbPath,
   syncCompanyKb,
 } from "../services/kb-git.js";
 import { listKbEntries } from "../services/kb-index.js";
@@ -189,11 +189,11 @@ export function registerLlmIpc(): void {
 
   ipcMain.handle("llm:getCompanyKbStatus", () => getCompanyKbStatus());
 
-  ipcMain.handle("llm:setCompanyKbRepoUrl", (_e, url: string) =>
-    configureCompanyKb(url),
+  ipcMain.handle("llm:setCompanyKbPath", (_e, folderPath: string) =>
+    setCompanyKbPath(folderPath),
   );
 
-  ipcMain.handle("llm:clearCompanyKbRepoUrl", () => clearCompanyKb());
+  ipcMain.handle("llm:clearCompanyKbPath", () => clearCompanyKb());
 
   ipcMain.handle("llm:syncCompanyKb", () => syncCompanyKb());
 

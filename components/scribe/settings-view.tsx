@@ -1624,7 +1624,7 @@ function CompanyKbSection() {
     void window.scribe.llm.getCompanyKbStatus().then((s) => {
       if (!alive) return;
       setStatus(s);
-      setUrlDraft(s.repoUrl ?? "");
+      setUrlDraft(s.companyPath ?? "");
     });
     return () => {
       alive = false;
@@ -1642,11 +1642,11 @@ function CompanyKbSection() {
 
   const connect = () => {
     const url = urlDraft.trim();
-    if (url) void run(() => window.scribe.llm.setCompanyKbRepoUrl(url));
+    if (url) void run(() => window.scribe.llm.setCompanyKbPath(url));
   };
   const disconnect = () =>
     void run(async () => {
-      const s = await window.scribe.llm.clearCompanyKbRepoUrl();
+      const s = await window.scribe.llm.clearCompanyKbPath();
       setUrlDraft("");
       return s;
     });

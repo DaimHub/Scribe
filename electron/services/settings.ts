@@ -93,6 +93,12 @@ interface Settings {
    *  sibling `<kb_filesystem_path>/private` folder stays local (never pushed).
    *  Both are read by the notes agent; only `company/` is version-controlled. */
   kb_company_repo_url?: string;
+  /** Folder path for the shared company KB — a directory the USER manages
+   *  (their own git clone / synced folder / Obsidian vault). Scribe only
+   *  writes .md files into it; commit/push is the user's responsibility. This
+   *  replaces the old "app clones a repo URL" model (which auto-pushed and
+   *  could clobber the remote). */
+  kb_company_path?: string;
   /** Set once the existing SQLite meetings have been exported to .md files
    *  (one-time migration to the file-native note layer). */
   kb_migrated?: boolean;
@@ -395,6 +401,23 @@ export async function getKbCompanyRepoUrl(): Promise<string | null> {
   const s = await load();
   const v = s.kb_company_repo_url?.trim();
   return v ? v : null;
+}
+
+export async function getKbCompanyPath(): Promise<string | null> {
+  const s = await load();
+  const v = s.kb_company_path?.trim();
+  return v ? v : null;
+}
+
+export async function setKbCompanyPath(p: string | null): Promise<void> {
+  const s = await load();
+  const trimmed = p?.trim();
+  if (!trimmed) {
+    delete s.kb_company_path;
+  } else {
+    s.kb_company_path = trimmed;
+  }
+  await save(s);
 }
 
 export async function setKbCompanyRepoUrl(url: string | null): Promise<void> {

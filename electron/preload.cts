@@ -60,7 +60,7 @@ type CompanyKbStatus = {
   configured: boolean;
   cloned: boolean;
   root: string;
-  repoUrl: string | null;
+  companyPath: string | null;
   branch: string | null;
   ahead: number;
   behind: number;
@@ -722,10 +722,10 @@ const scribe = {
     > => ipcRenderer.invoke("llm:checkKbFilesystem", override),
     getCompanyKbStatus: (): Promise<CompanyKbStatus> =>
       ipcRenderer.invoke("llm:getCompanyKbStatus"),
-    setCompanyKbRepoUrl: (url: string): Promise<CompanyKbStatus> =>
-      ipcRenderer.invoke("llm:setCompanyKbRepoUrl", url),
-    clearCompanyKbRepoUrl: (): Promise<CompanyKbStatus> =>
-      ipcRenderer.invoke("llm:clearCompanyKbRepoUrl"),
+    setCompanyKbPath: (folderPath: string): Promise<CompanyKbStatus> =>
+      ipcRenderer.invoke("llm:setCompanyKbPath", folderPath),
+    clearCompanyKbPath: (): Promise<CompanyKbStatus> =>
+      ipcRenderer.invoke("llm:clearCompanyKbPath"),
     syncCompanyKb: (): Promise<CompanyKbStatus> =>
       ipcRenderer.invoke("llm:syncCompanyKb"),
     listKbEntries: (): Promise<{ company: KbEntry[]; personal: KbEntry[] }> =>

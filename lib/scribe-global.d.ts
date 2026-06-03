@@ -112,11 +112,12 @@ export interface KbEntry {
 export interface CompanyKbStatus {
   /** Whether a company repo URL is configured. */
   configured: boolean;
-  /** Whether the repo has been cloned to disk. */
+  /** Whether the configured company folder is a git repo (read-only). */
   cloned: boolean;
   /** KB root the notes agent reads (contains company/ + private/). */
   root: string;
-  repoUrl: string | null;
+  /** User-managed company KB folder path (or null). */
+  companyPath: string | null;
   branch: string | null;
   /** Local commits not yet pushed. */
   ahead: number;
@@ -643,8 +644,10 @@ export interface ScribeAPI {
      *  clearCompanyKbRepoUrl forgets it (files stay on disk); syncCompanyKb
      *  commits local edits, merges the remote, and pushes. */
     getCompanyKbStatus(): Promise<CompanyKbStatus>;
-    setCompanyKbRepoUrl(url: string): Promise<CompanyKbStatus>;
-    clearCompanyKbRepoUrl(): Promise<CompanyKbStatus>;
+    /** Point the company KB at a user-managed folder (the app writes .md files
+     *  there; it never commits/pushes — the user's git tooling does). */
+    setCompanyKbPath(folderPath: string): Promise<CompanyKbStatus>;
+    clearCompanyKbPath(): Promise<CompanyKbStatus>;
     syncCompanyKb(): Promise<CompanyKbStatus>;
     /** KB contents grouped by section (company synced / private local) for the
      *  sidebar browser. */

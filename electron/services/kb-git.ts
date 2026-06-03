@@ -3,7 +3,12 @@ import { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { simpleGit, type SimpleGit } from "simple-git";
-import { getKbCompanyRepoUrl, setKbCompanyRepoUrl } from "./settings.js";
+import {
+  getKbCompanyPath,
+  getKbCompanyRepoUrl,
+  setKbCompanyPath,
+  setKbCompanyRepoUrl,
+} from "./settings.js";
 
 /**
  * Company knowledge base backed by a git repo.
@@ -48,9 +53,13 @@ function defaultRoot(): string {
 
 export async function resolveCompanyKbPaths(): Promise<CompanyKbPaths> {
   const root = defaultRoot();
+  // Company KB = the user-managed folder when set (their own git clone /
+  // synced folder / Obsidian vault); else a local app-managed folder so
+  // personal-only setups still work without a shared repo.
+  const company = (await getKbCompanyPath()) || path.join(root, "company");
   return {
     root,
-    company: path.join(root, "company"),
+    company,
     privateDir: path.join(root, "private"),
     gitDir: path.join(app.getPath("userData"), "kb-git", "company.git"),
   };
@@ -104,9 +113,11 @@ function gitFor(cwd: string): SimpleGit {
 
 export interface CompanyKbStatus {
   configured: boolean;
+  /** The configured folder is a git repo (read-only — we never write git). */
   cloned: boolean;
   root: string;
-  repoUrl: string | null;
+  /** User-managed company KB folder path (or null). */
+  companyPath: string | null;
   branch: string | null;
   ahead: number;
   behind: number;
@@ -122,14 +133,16 @@ let lastError: string | null = null;
 /** Compute status. Assumes it runs inside the lock (or where no git op is in
  *  flight) — it shells out to `git status`. */
 async function computeStatus(): Promise<CompanyKbStatus> {
-  const repoUrl = await getKbCompanyRepoUrl();
+  const companyPath = await getKbCompanyPath();
   const paths = await resolveCompanyKbPaths();
-  const cloned = isCloned(paths);
+  // "cloned" now means: the configured folder is a git repo. We read its
+  // status/log read-only and NEVER clone/commit/push it (user-managed).
+  const isRepo = !!companyPath && existsSync(path.join(paths.company, ".git"));
   const status: CompanyKbStatus = {
-    configured: !!repoUrl,
-    cloned,
+    configured: !!companyPath,
+    cloned: isRepo,
     root: paths.root,
-    repoUrl,
+    companyPath,
     branch: null,
     ahead: 0,
     behind: 0,
@@ -138,7 +151,7 @@ async function computeStatus(): Promise<CompanyKbStatus> {
     lastPullMs,
     lastError,
   };
-  if (!cloned) return status;
+  if (!isRepo) return status;
   try {
     const st = await gitFor(paths.company).status();
     status.branch = st.current ?? null;
@@ -162,6 +175,7 @@ export function getCompanyKbStatus(): Promise<CompanyKbStatus> {
  *  2-section layout. Idempotent — a no-op when already cloned. */
 export function ensureCompanyKbCloned(): Promise<CompanyKbStatus> {
   return withLock(async () => {
+    if (GIT_WRITE_DISABLED) return computeStatus();
     const repoUrl = await getKbCompanyRepoUrl();
     if (!repoUrl) throw new Error("No company KB repo URL configured.");
     const paths = await resolveCompanyKbPaths();
@@ -342,23 +356,28 @@ export function syncCompanyKb(): Promise<CompanyKbStatus> {
 
 // --- Disconnect -----------------------------------------------------------
 
-/** Set the company repo URL and clone it immediately. Empty URL clears the
- *  configuration instead (see clearCompanyKb). */
-export async function configureCompanyKb(
-  repoUrl: string,
+/** Point the company KB at a user-managed folder (their own git clone / synced
+ *  folder / Obsidian vault). The app ONLY writes .md files there — it never
+ *  clones/commits/pushes; the user's own git tooling handles versioning. Also
+ *  clears any legacy repo URL so the old auto-clone/push flow stays off. */
+export async function setCompanyKbPath(
+  folderPath: string,
 ): Promise<CompanyKbStatus> {
-  const trimmed = repoUrl.trim();
+  const trimmed = folderPath.trim();
   if (!trimmed) return clearCompanyKb();
-  await setKbCompanyRepoUrl(trimmed);
-  return ensureCompanyKbCloned();
+  await setKbCompanyPath(trimmed);
+  await setKbCompanyRepoUrl(null);
+  await mkdir(path.join(trimmed, "meetings"), { recursive: true }).catch(
+    () => undefined,
+  );
+  return getCompanyKbStatus();
 }
 
-/** Forget the company repo. Leaves the cloned files on disk (the user can
- *  delete the folder manually) — we only drop the configured URL so syncs
- *  stop and the UI shows it as unconfigured. */
+/** Forget the company KB folder (the files on disk are left untouched). */
 export async function clearCompanyKb(): Promise<CompanyKbStatus> {
+  await setKbCompanyPath(null);
   await setKbCompanyRepoUrl(null);
-  return computeStatus();
+  return getCompanyKbStatus();
 }
 
 // --- Background auto-sync --------------------------------------------------
@@ -430,6 +449,7 @@ export function ensurePrivateKb(): Promise<void> {
  *  managed root (re-clones if a previous root left it elsewhere). No-op when
  *  unconfigured. */
 export async function bootstrapCompanyKb(): Promise<void> {
+  if (GIT_WRITE_DISABLED) return;
   if (await getKbCompanyRepoUrl()) {
     await ensureCompanyKbCloned().catch((e) =>
       console.warn("[kb] company clone bootstrap failed:", e),
