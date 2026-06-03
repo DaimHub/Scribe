@@ -62,6 +62,18 @@ function isCloned(paths: CompanyKbPaths): boolean {
   return existsSync(paths.gitDir) && existsSync(paths.company);
 }
 
+/**
+ * SAFETY LOCK — the app must NOT mutate git on the KB repos.
+ *
+ * An earlier auto-`git add -A` + auto-push wiped a remote: when the working
+ * tree didn't match HEAD (after a re-clone / a manual push the app's clone
+ * never pulled), `add -A` staged mass *deletions*, committed an empty tree,
+ * and pushed it. Until versioning is redesigned around a user-managed repo
+ * folder, every git WRITE here (commit / push / merge / clone-on-autosync) is
+ * a no-op. Read-only status + log remain so the UI can still show history.
+ */
+const GIT_WRITE_DISABLED: boolean = true;
+
 // --- Git op serialization -------------------------------------------------
 
 let lock: Promise<unknown> = Promise.resolve();
@@ -180,6 +192,7 @@ export function ensureCompanyKbCloned(): Promise<CompanyKbStatus> {
  *  offline / not-configured just records the error and returns. */
 export function pullCompanyKb(opts: { ifClean?: boolean } = {}): Promise<void> {
   return withLock(async () => {
+    if (GIT_WRITE_DISABLED) return;
     const repoUrl = await getKbCompanyRepoUrl();
     const paths = await resolveCompanyKbPaths();
     if (!repoUrl || !isCloned(paths)) return;
@@ -214,6 +227,7 @@ let pushTimer: NodeJS.Timeout | null = null;
  *  one network push a few seconds later so "Team" notes actually reach the
  *  remote without a push per keystroke. */
 function schedulePush(): void {
+  if (GIT_WRITE_DISABLED) return;
   if (pushTimer) return;
   pushTimer = setTimeout(() => {
     pushTimer = null;
@@ -226,6 +240,7 @@ function schedulePush(): void {
  *  upstream / auth failure just records the error. */
 export function pushCompanyKb(): Promise<void> {
   return withLock(async () => {
+    if (GIT_WRITE_DISABLED) return;
     const paths = await resolveCompanyKbPaths();
     if (!isCloned(paths)) return;
     try {
@@ -285,6 +300,7 @@ export function recentKbActivity(limit = 25): Promise<KbCommit[]> {
  *  resolve and nothing is pushed; the conflicted files are reported. */
 export function syncCompanyKb(): Promise<CompanyKbStatus> {
   return withLock(async () => {
+    if (GIT_WRITE_DISABLED) return computeStatus();
     const repoUrl = await getKbCompanyRepoUrl();
     const paths = await resolveCompanyKbPaths();
     if (!repoUrl) throw new Error("No company KB repo URL configured.");
@@ -353,6 +369,7 @@ let autoTimer: NodeJS.Timeout | null = null;
  *  tree skipped). Cheap for a small text repo and keeps "others' updates"
  *  flowing in without user action. */
 export function startCompanyKbAutoSync(): void {
+  if (GIT_WRITE_DISABLED) return;
   if (autoTimer) return;
   void pullCompanyKb({ ifClean: true }).catch(() => undefined);
   autoTimer = setInterval(
@@ -428,6 +445,7 @@ export function commitKbNote(
   message: string,
 ): Promise<void> {
   return withLock(async () => {
+    if (GIT_WRITE_DISABLED) return;
     const paths = await resolveCompanyKbPaths();
     const dir = repo === "company" ? paths.company : paths.privateDir;
     if (!existsSync(dir)) return;
