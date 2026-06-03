@@ -32,6 +32,7 @@ import {
   stopMcpWriteWatcher,
 } from "./services/mcp-watch.js";
 import {
+  bootstrapCompanyKb,
   ensurePrivateKb,
   startCompanyKbAutoSync,
   stopCompanyKbAutoSync,
@@ -235,6 +236,7 @@ app.whenReady().then(() => {
     // watcher attaches after the dirs exist and the one-time import is done.
     void (async () => {
       await ensurePrivateKb().catch(() => undefined);
+      await bootstrapCompanyKb().catch(() => undefined);
       await migrateMeetingsToFiles().catch(() => undefined);
       // Reconcile any drift from edits made while the app was closed (e.g. MCP
       // note writes). Cheap — unchanged meetings are skipped.

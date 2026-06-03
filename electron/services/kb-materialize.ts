@@ -180,8 +180,8 @@ export async function materializeMeeting(
   if (changed) {
     await reindexNoteFile(built.repo, abs);
     if (opts.commit !== false) {
-      await commitKbNote(built.repo, `${built.fm.title}: notes`).catch(
-        () => undefined,
+      await commitKbNote(built.repo, `${built.fm.title}: notes`).catch((e) =>
+        console.warn("[kb] note commit failed:", e),
       );
     }
   }

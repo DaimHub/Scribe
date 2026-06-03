@@ -1,14 +1,9 @@
 import { app } from "electron";
 import { existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { simpleGit, type SimpleGit } from "simple-git";
-import {
-  getKbCompanyRepoUrl,
-  getKbFilesystemPath,
-  setKbCompanyRepoUrl,
-  setKbFilesystemPath,
-} from "./settings.js";
+import { getKbCompanyRepoUrl, setKbCompanyRepoUrl } from "./settings.js";
 
 /**
  * Company knowledge base backed by a git repo.
@@ -43,13 +38,16 @@ export interface CompanyKbPaths {
   gitDir: string;
 }
 
-/** Managed default when the user hasn't picked a KB folder of their own. */
+/** Dedicated, app-managed KB root. Deliberately NOT the user's
+ *  kb_filesystem_path: that may point at an existing git repo (e.g. an
+ *  Obsidian vault), and nesting our company/ + private/ repos inside another
+ *  repo corrupts commit routing (commits land in the parent repo). */
 function defaultRoot(): string {
   return path.join(app.getPath("userData"), "kb");
 }
 
 export async function resolveCompanyKbPaths(): Promise<CompanyKbPaths> {
-  const root = (await getKbFilesystemPath()) ?? defaultRoot();
+  const root = defaultRoot();
   return {
     root,
     company: path.join(root, "company"),
@@ -155,15 +153,15 @@ export function ensureCompanyKbCloned(): Promise<CompanyKbStatus> {
     const repoUrl = await getKbCompanyRepoUrl();
     if (!repoUrl) throw new Error("No company KB repo URL configured.");
     const paths = await resolveCompanyKbPaths();
-    // Persist the resolved root so the notes agent (which reads
-    // kb_filesystem_path) picks up company/ + private/.
-    if (!(await getKbFilesystemPath())) {
-      await setKbFilesystemPath(paths.root);
-    }
     await mkdir(paths.root, { recursive: true });
     await mkdir(paths.privateDir, { recursive: true });
     await mkdir(path.dirname(paths.gitDir), { recursive: true });
     if (!isCloned(paths)) {
+      // A separate-git-dir left over from a previous root (no matching working
+      // tree) makes clone fail — drop it so we re-clone cleanly.
+      if (existsSync(paths.gitDir) && !existsSync(paths.company)) {
+        await rm(paths.gitDir, { recursive: true, force: true });
+      }
       await gitFor(paths.root).clone(repoUrl, paths.company, [
         `--separate-git-dir=${paths.gitDir}`,
       ]);
@@ -398,16 +396,28 @@ async function ensureGitIdentity(git: SimpleGit): Promise<void> {
 export function ensurePrivateKb(): Promise<void> {
   return withLock(async () => {
     const paths = await resolveCompanyKbPaths();
-    if (!(await getKbFilesystemPath())) {
-      await setKbFilesystemPath(paths.root);
-    }
     await mkdir(path.join(paths.privateDir, "meetings"), { recursive: true });
+    // Check for private/.git directly rather than checkIsRepo(): the latter
+    // walks UP into a parent repo if the root were ever nested, which would
+    // skip init and route commits to the wrong repo. We always want a
+    // standalone repo here.
     const git = gitFor(paths.privateDir);
-    if (!(await git.checkIsRepo().catch(() => false))) {
+    if (!existsSync(path.join(paths.privateDir, ".git"))) {
       await git.init();
       await ensureGitIdentity(git);
     }
   });
+}
+
+/** On launch: if a company repo is configured, make sure it's cloned into the
+ *  managed root (re-clones if a previous root left it elsewhere). No-op when
+ *  unconfigured. */
+export async function bootstrapCompanyKb(): Promise<void> {
+  if (await getKbCompanyRepoUrl()) {
+    await ensureCompanyKbCloned().catch((e) =>
+      console.warn("[kb] company clone bootstrap failed:", e),
+    );
+  }
 }
 
 /** Stage + commit current changes in a note repo (company or personal) with a

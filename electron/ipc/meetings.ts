@@ -77,7 +77,9 @@ export function registerMeetingsIpc(): void {
       setMeetingVisibility(id, visibility);
       // Re-materialize so the note file moves to the right repo (company/ ↔
       // private/) and the change is committed.
-      await materializeMeeting(id).catch(() => undefined);
+      await materializeMeeting(id).catch((e) =>
+        console.warn("[kb] setVisibility materialize failed:", e),
+      );
       return { ok: true };
     },
   );
