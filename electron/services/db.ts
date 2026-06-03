@@ -27,6 +27,8 @@ export interface MeetingRow {
   folder_id: string | null;
   position: number;
   pinned: 0 | 1;
+  /** "company" → note synced to the shared git repo; "personal" → local only. */
+  visibility: "company" | "personal";
   pipeline_json: string | null;
   /** Per-meeting override of the notes template. Null = use the global
    *  default at generation time. Persisted so regeneration reuses the same
@@ -418,6 +420,13 @@ export function initDb(): DatabaseSync {
   }
   if (!hasCol("scratchpad")) {
     db.exec("ALTER TABLE meetings ADD COLUMN scratchpad TEXT");
+  }
+  if (!hasCol("visibility")) {
+    // "company" → note synced to the shared git repo; "personal" → local only.
+    // Default personal (safe): nothing is shared until explicitly marked.
+    db.exec(
+      "ALTER TABLE meetings ADD COLUMN visibility TEXT NOT NULL DEFAULT 'personal'",
+    );
   }
   const folderCols = db
     .prepare("PRAGMA table_info(folders)")
@@ -992,6 +1001,18 @@ export function setMeetingTemplate(id: string, templateId: string | null): void 
   const db = initDb();
   db.prepare(`UPDATE meetings SET notes_template_id = ? WHERE id = ?`).run(
     templateId,
+    id,
+  );
+  broadcastTreeInvalidated();
+}
+
+export function setMeetingVisibility(
+  id: string,
+  visibility: "company" | "personal",
+): void {
+  const db = initDb();
+  db.prepare(`UPDATE meetings SET visibility = ? WHERE id = ?`).run(
+    visibility,
     id,
   );
   broadcastTreeInvalidated();

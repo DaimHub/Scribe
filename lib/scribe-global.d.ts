@@ -32,6 +32,8 @@ export interface MeetingRow {
   folder_id: string | null;
   position: number;
   pinned: 0 | 1;
+  /** "company" → note synced to the shared git repo; "personal" → local only. */
+  visibility: "company" | "personal";
   pipeline_json: string | null;
   notes_template_id: string | null;
   /** Condensed "key points": JSON array of bullet strings (inline markdown
@@ -331,6 +333,10 @@ export interface ScribeAPI {
     setTitle(id: string, title: string): Promise<MeetingRow | null>;
     setStatus(id: string, status: MeetingStatus): Promise<MeetingRow | null>;
     setScratchpad(id: string, text: string): Promise<{ ok: boolean }>;
+    setVisibility(
+      id: string,
+      visibility: "company" | "personal",
+    ): Promise<{ ok: boolean }>;
     delete(id: string): Promise<{ ok: boolean }>;
     setPinned(id: string, pinned: boolean): Promise<{ ok: boolean }>;
   };

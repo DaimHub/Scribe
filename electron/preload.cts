@@ -280,6 +280,11 @@ const scribe = {
       ipcRenderer.invoke("meetings:setStatus", id, status),
     setScratchpad: (id: string, text: string): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("meetings:setScratchpad", id, text),
+    setVisibility: (
+      id: string,
+      visibility: "company" | "personal",
+    ): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("meetings:setVisibility", id, visibility),
     delete: (id: string): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("meetings:delete", id),
     setPinned: (id: string, pinned: boolean): Promise<{ ok: boolean }> =>

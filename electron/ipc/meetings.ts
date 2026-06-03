@@ -13,6 +13,7 @@ import {
   listSpeakers,
   listTasks,
   listTranscript,
+  setMeetingVisibility,
   setScratchpad,
   setStatus,
   setTaskAssignee,
@@ -24,6 +25,7 @@ import {
   upsertSpeaker,
   type MeetingRow,
 } from "../services/db.js";
+import { materializeMeeting } from "../services/kb-materialize.js";
 
 export function registerMeetingsIpc(): void {
   ipcMain.handle("meetings:list", () => listMeetings());
@@ -60,6 +62,17 @@ export function registerMeetingsIpc(): void {
     "meetings:setScratchpad",
     (_e, id: string, text: string): { ok: boolean } => {
       setScratchpad(id, text);
+      return { ok: true };
+    },
+  );
+
+  ipcMain.handle(
+    "meetings:setVisibility",
+    async (_e, id: string, visibility: "company" | "personal") => {
+      setMeetingVisibility(id, visibility);
+      // Re-materialize so the note file moves to the right repo (company/ ↔
+      // private/) and the change is committed.
+      await materializeMeeting(id).catch(() => undefined);
       return { ok: true };
     },
   );

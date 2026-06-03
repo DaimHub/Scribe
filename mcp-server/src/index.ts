@@ -55,6 +55,7 @@ import {
   setBullets,
   setMeetingPinned,
   setMeetingTitle,
+  setMeetingVisibility,
   setPersonEmail,
   setPersonalTaskDone,
   setScratchpad,
@@ -1439,6 +1440,30 @@ server.registerTool(
       setMeetingPinned(meeting_id, pinned);
       return { meeting_id, pinned };
     });
+  },
+);
+
+server.registerTool(
+  "set_meeting_visibility",
+  {
+    description:
+      'Set whether a meeting\'s notes are shared with the company ("company" → the note file is synced to the shared git KB repo, visible to everyone with repo access) or kept private ("personal" → local only, never pushed). Changing this moves the note file between the company/ and private/ repos on the app\'s next reconcile. Existing meetings default to personal.',
+    inputSchema: {
+      meeting_id: z.string(),
+      visibility: z.enum(["company", "personal"]),
+    },
+  },
+  async ({ meeting_id, visibility }) => {
+    return runWrite(
+      "set_meeting_visibility",
+      { meeting_id, visibility },
+      () => {
+        const m = getMeeting(meeting_id);
+        if (!m) throw new Error(`No meeting with id ${meeting_id}`);
+        setMeetingVisibility(meeting_id, visibility);
+        return { meeting_id, visibility };
+      },
+    );
   },
 );
 

@@ -1,6 +1,6 @@
 import { app } from "electron";
 import { existsSync } from "node:fs";
-import { copyFile } from "node:fs/promises";
+import { copyFile, rm } from "node:fs/promises";
 import path from "node:path";
 import {
   getCalendarEventForMeeting,
@@ -125,11 +125,8 @@ function buildNote(meetingId: string): {
       : null,
   }));
 
-  // visibility column lands in P4; default personal until then.
   const visibility: "company" | "personal" =
-    (m as { visibility?: string }).visibility === "company"
-      ? "company"
-      : "personal";
+    m.visibility === "company" ? "company" : "personal";
 
   const fm: NoteFrontMatter = {
     id: m.id,
@@ -180,6 +177,23 @@ export async function materializeMeeting(
       await commitKbNote(built.repo, `${built.fm.title}: notes`).catch(
         () => undefined,
       );
+    }
+  }
+  // If the visibility changed, drop any stale copy left in the other repo so
+  // a meeting isn't both shared and personal. The kb_notes row (keyed by id)
+  // was already repointed to the new repo by reindexNoteFile above.
+  const otherRepo: "company" | "personal" =
+    built.repo === "company" ? "personal" : "company";
+  const otherDir =
+    built.repo === "company" ? paths.privateDir : paths.company;
+  if (existsSync(otherDir)) {
+    const otherAbs = meetingNotePath(otherDir, built.fm);
+    if (otherAbs !== abs && existsSync(otherAbs)) {
+      await rm(otherAbs).catch(() => undefined);
+      await commitKbNote(
+        otherRepo,
+        `${built.fm.title}: moved to ${built.repo}`,
+      ).catch(() => undefined);
     }
   }
   return abs;

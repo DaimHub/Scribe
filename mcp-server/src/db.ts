@@ -1187,6 +1187,16 @@ export function setMeetingTemplate(
   ).run(templateId, meetingId);
 }
 
+export function setMeetingVisibility(
+  meetingId: string,
+  visibility: "company" | "personal",
+): void {
+  prepW(
+    "setMeetingVisibility",
+    "UPDATE meetings SET visibility = ? WHERE id = ?",
+  ).run(visibility, meetingId);
+}
+
 // --- Meeting deletion ------------------------------------------------------
 
 /** Delete a meeting row. transcripts/speakers/tasks cascade via FK;

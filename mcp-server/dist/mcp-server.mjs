@@ -27491,6 +27491,12 @@ function setMeetingPinned(meetingId, pinned) {
     "UPDATE meetings SET pinned = ? WHERE id = ?"
   ).run(pinned ? 1 : 0, meetingId);
 }
+function setMeetingVisibility(meetingId, visibility) {
+  prepW(
+    "setMeetingVisibility",
+    "UPDATE meetings SET visibility = ? WHERE id = ?"
+  ).run(visibility, meetingId);
+}
 function deleteMeeting(id) {
   prepW("deleteMeeting", "DELETE FROM meetings WHERE id = ?").run(id);
 }
@@ -28595,6 +28601,28 @@ server.registerTool(
       setMeetingPinned(meeting_id, pinned);
       return { meeting_id, pinned };
     });
+  }
+);
+server.registerTool(
+  "set_meeting_visibility",
+  {
+    description: `Set whether a meeting's notes are shared with the company ("company" \u2192 the note file is synced to the shared git KB repo, visible to everyone with repo access) or kept private ("personal" \u2192 local only, never pushed). Changing this moves the note file between the company/ and private/ repos on the app's next reconcile. Existing meetings default to personal.`,
+    inputSchema: {
+      meeting_id: external_exports.string(),
+      visibility: external_exports.enum(["company", "personal"])
+    }
+  },
+  async ({ meeting_id, visibility }) => {
+    return runWrite(
+      "set_meeting_visibility",
+      { meeting_id, visibility },
+      () => {
+        const m = getMeeting(meeting_id);
+        if (!m) throw new Error(`No meeting with id ${meeting_id}`);
+        setMeetingVisibility(meeting_id, visibility);
+        return { meeting_id, visibility };
+      }
+    );
   }
 );
 server.registerTool(
