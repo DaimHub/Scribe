@@ -27005,6 +27005,18 @@ function getLinkedEvent(meetingId) {
   ).get(meetingId);
   return row ?? null;
 }
+function getNoteForMeeting(meetingId) {
+  try {
+    const row = getDb().prepare(
+      `SELECT id, repo, abs_path, body, action_items_json, tags_json,
+                participants_json
+           FROM kb_notes WHERE id = ?`
+    ).get(meetingId);
+    return row ?? null;
+  } catch {
+    return null;
+  }
+}
 function readMcpAllowWrites() {
   const file = path.join(resolveUserDataDir(), "settings.json");
   if (!existsSync(file)) return false;
@@ -27571,10 +27583,12 @@ server.registerTool(
       auto: t.auto === 1
     }));
     const linkedEvent = getLinkedEvent(id);
+    const note = getNoteForMeeting(id);
     return ok({
       meeting: trimMeeting(m),
       speakers,
       tags,
+      note_file: note ? { repo: note.repo, path: note.abs_path } : null,
       linked_event: linkedEvent ? {
         id: linkedEvent.id,
         title: linkedEvent.title,
@@ -27631,7 +27645,7 @@ server.registerTool(
 server.registerTool(
   "get_summary",
   {
-    description: "Get the AI-generated summary of a meeting: executive_summary (bullet topics), full_summary (prose), sections (in-depth per-topic), and decisions. Returns null if the meeting hasn't been processed. PROSE FIELDS ARE MARKDOWN \u2014 full_summary, sections[].content, decisions[], and each executive_summary[].detail may contain GFM markdown (bold, italics, lists, links, inline code, tables). The fields executive_summary[].topic and sections[].title are plain text.",
+    description: 'Get a meeting\'s notes. When a file-native KB note exists (the Markdown file in company/ or private/ is the source of truth, incl. teammates\' pulled edits), this returns { source: "file", repo, markdown, action_items, tags, participants } \u2014 `markdown` is the full GFM note body. Otherwise it returns the legacy structured summary: { source: "db", summary: { executive_summary, full_summary, sections, decisions } } (all prose fields are GFM markdown; topics/titles are plain text), or summary=null if unprocessed.',
     inputSchema: {
       id: external_exports.string().describe("Meeting id.")
     }
@@ -27639,10 +27653,22 @@ server.registerTool(
   async ({ id }) => {
     const m = getMeeting(id);
     if (!m) return err(`No meeting with id ${id}`);
+    const note = getNoteForMeeting(id);
+    if (note?.body) {
+      return ok({
+        meeting_id: id,
+        source: "file",
+        repo: note.repo,
+        markdown: note.body,
+        action_items: safeJson(note.action_items_json ?? "[]"),
+        tags: safeJson(note.tags_json ?? "[]"),
+        participants: safeJson(note.participants_json ?? "[]")
+      });
+    }
     if (!m.summary_json) {
       return ok({ meeting_id: id, summary: null });
     }
-    return ok({ meeting_id: id, summary: safeJson(m.summary_json) });
+    return ok({ meeting_id: id, source: "db", summary: safeJson(m.summary_json) });
   }
 );
 server.registerTool(

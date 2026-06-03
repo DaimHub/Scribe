@@ -428,6 +428,40 @@ export function getLinkedEvent(meetingId: string): CalendarEventRow | null {
   return (row as CalendarEventRow | undefined) ?? null;
 }
 
+// --- File-native note (kb_notes index) ------------------------------------
+//
+// The Markdown note files in the KB are the source of truth; the Electron app
+// keeps a `kb_notes` index over them in this same DB. We read that index here
+// so MCP note reads reflect the file-native content (incl. teammates' pulled
+// edits) rather than the legacy summary_json column. The table may be absent
+// on a DB that predates the file-native migration — treat that as "no note".
+
+export interface IndexedNoteRow {
+  id: string;
+  repo: "company" | "personal";
+  abs_path: string;
+  body: string | null;
+  action_items_json: string | null;
+  tags_json: string | null;
+  participants_json: string | null;
+}
+
+export function getNoteForMeeting(meetingId: string): IndexedNoteRow | null {
+  try {
+    const row = getDb()
+      .prepare(
+        `SELECT id, repo, abs_path, body, action_items_json, tags_json,
+                participants_json
+           FROM kb_notes WHERE id = ?`,
+      )
+      .get(meetingId);
+    return (row as IndexedNoteRow | undefined) ?? null;
+  } catch {
+    // kb_notes doesn't exist yet (app hasn't run the migration) — fall back.
+    return null;
+  }
+}
+
 // =========================================================================
 // WRITE LAYER (Phase 2)
 // =========================================================================
