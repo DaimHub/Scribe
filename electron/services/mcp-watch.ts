@@ -3,6 +3,7 @@ import { mkdirSync, watch, type FSWatcher } from "node:fs";
 import path from "node:path";
 import { broadcastTreeInvalidated, broadcastVoiceLibraryChanged } from "./broadcast.js";
 import { invalidateVoiceLibraryCache } from "./db.js";
+import { resyncAllMeetings } from "./kb-materialize.js";
 
 let watcher: FSWatcher | null = null;
 let debounceTimer: NodeJS.Timeout | null = null;
@@ -48,6 +49,11 @@ export function startMcpWriteWatcher(): void {
         invalidateVoiceLibraryCache();
         broadcastTreeInvalidated();
         broadcastVoiceLibraryChanged();
+        // An MCP note edit writes the DB; re-materialize so the canonical .md
+        // files + git history reflect it (the MCP process itself never touches
+        // git — single writer = the app). Cheap: unchanged meetings are
+        // skipped.
+        void resyncAllMeetings().catch(() => undefined);
       }, 100);
     });
   } catch (err) {

@@ -173,14 +173,25 @@ export async function materializeMeeting(
   const repoDir = built.repo === "company" ? paths.company : paths.privateDir;
   if (!existsSync(repoDir)) return null;
   const abs = meetingNotePath(repoDir, built.fm);
-  await writeNoteFile(abs, built.fm, built.body);
-  await reindexNoteFile(built.repo, abs);
-  if (opts.commit !== false) {
-    await commitKbNote(built.repo, `${built.fm.title}: notes`).catch(
-      () => undefined,
-    );
+  const changed = await writeNoteFile(abs, built.fm, built.body);
+  if (changed) {
+    await reindexNoteFile(built.repo, abs);
+    if (opts.commit !== false) {
+      await commitKbNote(built.repo, `${built.fm.title}: notes`).catch(
+        () => undefined,
+      );
+    }
   }
   return abs;
+}
+
+/** Re-materialize every meeting (cheap: unchanged files are skipped). Used to
+ *  reconcile the files after MCP edits (which write the DB) and to catch drift
+ *  from edits made while the app was closed. */
+export async function resyncAllMeetings(): Promise<void> {
+  for (const m of listMeetings()) {
+    await materializeMeeting(m.id, { commit: true }).catch(() => undefined);
+  }
 }
 
 async function backupDbOnce(): Promise<void> {

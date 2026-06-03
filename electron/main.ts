@@ -40,7 +40,10 @@ import {
   startKbIndexWatcher,
   stopKbIndexWatcher,
 } from "./services/kb-index.js";
-import { migrateMeetingsToFiles } from "./services/kb-materialize.js";
+import {
+  migrateMeetingsToFiles,
+  resyncAllMeetings,
+} from "./services/kb-materialize.js";
 import { shutdownSidecar } from "./services/python-sidecar.js";
 import {
   installMediaProtocolHandler,
@@ -233,6 +236,9 @@ app.whenReady().then(() => {
     void (async () => {
       await ensurePrivateKb().catch(() => undefined);
       await migrateMeetingsToFiles().catch(() => undefined);
+      // Reconcile any drift from edits made while the app was closed (e.g. MCP
+      // note writes). Cheap — unchanged meetings are skipped.
+      await resyncAllMeetings().catch(() => undefined);
       await startKbIndexWatcher().catch(() => undefined);
     })();
   });

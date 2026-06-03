@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import matter from "gray-matter";
@@ -107,13 +108,25 @@ export async function readNoteFile(absPath: string): Promise<ParsedNote> {
   return parseNoteContent(await readFile(absPath, "utf8"), absPath);
 }
 
+/** Write a note file, but only if the content actually changed. Returns true
+ *  when written, false when skipped (identical) — lets callers avoid needless
+ *  git churn / reindex / commits when re-materializing unchanged meetings. */
 export async function writeNoteFile(
   absPath: string,
   fm: NoteFrontMatter,
   body: string,
-): Promise<void> {
+): Promise<boolean> {
+  const content = serializeNote(fm, body);
+  if (existsSync(absPath)) {
+    try {
+      if ((await readFile(absPath, "utf8")) === content) return false;
+    } catch {
+      /* unreadable — fall through and overwrite */
+    }
+  }
   await mkdir(path.dirname(absPath), { recursive: true });
-  await writeFile(absPath, serializeNote(fm, body), "utf8");
+  await writeFile(absPath, content, "utf8");
+  return true;
 }
 
 /** Scan a repo's `meetings/` dir for note files. Returns [] if the dir is
