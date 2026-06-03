@@ -3,7 +3,7 @@ import path from "node:path";
 import { broadcast } from "./broadcast.js";
 import { initDb } from "./db.js";
 import { resolveCompanyKbPaths } from "./kb-git.js";
-import { scanMeetingNotes, type ParsedNote } from "./kb-store.js";
+import { readNoteFile, scanMeetingNotes, type ParsedNote } from "./kb-store.js";
 
 /**
  * SQLite index over the file-native note layer (see docs/file-native-kb.md).
@@ -112,6 +112,24 @@ export async function rebuildKbIndex(): Promise<{
   for (const n of personal) upsertNote("personal", n);
   broadcast(KB_INDEX_INVALIDATED);
   return { company: company.length, personal: personal.length };
+}
+
+/** Re-index a single note file immediately (after the app writes it), so the
+ *  index is fresh without waiting for the debounced watcher. */
+export async function reindexNoteFile(
+  repo: "company" | "personal",
+  absPath: string,
+): Promise<void> {
+  ensureSchema();
+  try {
+    const note = await readNoteFile(absPath);
+    if (note.frontMatter?.id) {
+      upsertNote(repo, note);
+      broadcast(KB_INDEX_INVALIDATED);
+    }
+  } catch {
+    /* malformed file — leave the index as-is */
+  }
 }
 
 // --- Watcher --------------------------------------------------------------

@@ -298,3 +298,109 @@ export function stopCompanyKbAutoSync(): void {
     autoTimer = null;
   }
 }
+
+// --- Personal repo + per-note commits -------------------------------------
+
+/** Set a local committer identity only if none is configured (local or
+ *  global) — avoids "Please tell me who you are" on the fresh private repo,
+ *  without overriding the user's real identity on the company repo. */
+async function ensureGitIdentity(git: SimpleGit): Promise<void> {
+  const has = async (key: string): Promise<boolean> => {
+    try {
+      return (await git.raw(["config", key])).trim().length > 0;
+    } catch {
+      return false;
+    }
+  };
+  if (!(await has("user.email"))) {
+    await git.addConfig("user.email", "scribe@localhost", false, "local");
+  }
+  if (!(await has("user.name"))) {
+    await git.addConfig("user.name", "Scribe", false, "local");
+  }
+}
+
+/** Ensure the local-only personal KB repo exists (created + git-init, no
+ *  remote). Personal notes are versioned locally but never pushed. Also
+ *  persists the KB root so the notes agent reads it even with no company repo. */
+export function ensurePrivateKb(): Promise<void> {
+  return withLock(async () => {
+    const paths = await resolveCompanyKbPaths();
+    if (!(await getKbFilesystemPath())) {
+      await setKbFilesystemPath(paths.root);
+    }
+    await mkdir(path.join(paths.privateDir, "meetings"), { recursive: true });
+    const git = gitFor(paths.privateDir);
+    if (!(await git.checkIsRepo().catch(() => false))) {
+      await git.init();
+      await ensureGitIdentity(git);
+    }
+  });
+}
+
+/** Stage + commit current changes in a note repo (company or personal) with a
+ *  message. No-op when the tree is clean. Company pushes are left to the
+ *  background auto-sync so per-note edits don't each hit the network. */
+export function commitKbNote(
+  repo: "company" | "personal",
+  message: string,
+): Promise<void> {
+  return withLock(async () => {
+    const paths = await resolveCompanyKbPaths();
+    const dir = repo === "company" ? paths.company : paths.privateDir;
+    if (!existsSync(dir)) return;
+    const git = gitFor(dir);
+    if (!(await git.checkIsRepo().catch(() => false))) return;
+    if ((await git.status()).isClean()) return;
+    await ensureGitIdentity(git);
+    await git.add(["-A"]);
+    await git.commit(message);
+  });
+}
+
+/** Per-file commit history (most recent first) for the versioning UI. */
+export interface NoteCommit {
+  hash: string;
+  date_ms: number;
+  author: string;
+  message: string;
+}
+
+export function noteHistory(
+  repo: "company" | "personal",
+  absPath: string,
+  limit = 50,
+): Promise<NoteCommit[]> {
+  return withLock(async () => {
+    const paths = await resolveCompanyKbPaths();
+    const dir = repo === "company" ? paths.company : paths.privateDir;
+    if (!existsSync(dir)) return [];
+    const git = gitFor(dir);
+    if (!(await git.checkIsRepo().catch(() => false))) return [];
+    try {
+      const rel = path.relative(dir, absPath);
+      const out = await git.raw([
+        "log",
+        `-${limit}`,
+        "--format=%H%x1f%at%x1f%an%x1f%s",
+        "--",
+        rel,
+      ]);
+      return out
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const [hash, at, author, message] = line.split("\x1f");
+          return {
+            hash,
+            date_ms: Number(at) * 1000,
+            author,
+            message,
+          };
+        });
+    } catch {
+      return [];
+    }
+  });
+}

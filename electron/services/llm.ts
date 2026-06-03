@@ -24,6 +24,7 @@ import {
 import { getActiveProvider } from "./llm-providers/index.js";
 import { FilesystemMcpClient } from "./mcp-client.js";
 import { pullCompanyKbForGeneration } from "./kb-git.js";
+import { materializeMeeting } from "./kb-materialize.js";
 import { resolveTemplate } from "./notes-templates.js";
 
 export { disposeCachedLlmModel } from "./llm-providers/index.js";
@@ -484,6 +485,10 @@ export async function generateNotes(opts: {
     `${parsed.action_items.length} actions`,
     badge,
   );
+
+  // Materialize the file-native note from the freshly persisted DB state and
+  // version it. Best-effort: a KB/git hiccup must not fail a good generation.
+  await materializeMeeting(opts.meetingId).catch(() => undefined);
 
   return {
     ok: true,

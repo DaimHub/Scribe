@@ -32,6 +32,7 @@ import {
   stopMcpWriteWatcher,
 } from "./services/mcp-watch.js";
 import {
+  ensurePrivateKb,
   startCompanyKbAutoSync,
   stopCompanyKbAutoSync,
 } from "./services/kb-git.js";
@@ -39,6 +40,7 @@ import {
   startKbIndexWatcher,
   stopKbIndexWatcher,
 } from "./services/kb-index.js";
+import { migrateMeetingsToFiles } from "./services/kb-materialize.js";
 import { shutdownSidecar } from "./services/python-sidecar.js";
 import {
   installMediaProtocolHandler,
@@ -224,10 +226,15 @@ app.whenReady().then(() => {
     // Keep the git-backed company KB current in the background (fast-forward
     // only, dirty tree skipped) so teammates' pushes flow in without action.
     startCompanyKbAutoSync();
-    // Index the file-native note layer (company/ + private/ *.md) and watch
-    // for changes — incl. git pulls bringing teammates' edits — so list/
-    // search/tree can read from it. Non-destructive in Phase 1.
-    void startKbIndexWatcher().catch(() => undefined);
+    // File-native note layer: ensure the local personal repo exists, migrate
+    // existing meetings to .md once, then index both repos and watch for
+    // changes (incl. git pulls bringing teammates' edits). Sequenced so the
+    // watcher attaches after the dirs exist and the one-time import is done.
+    void (async () => {
+      await ensurePrivateKb().catch(() => undefined);
+      await migrateMeetingsToFiles().catch(() => undefined);
+      await startKbIndexWatcher().catch(() => undefined);
+    })();
   });
   app.on("activate", () => {
     if (!mainWindow || mainWindow.isDestroyed()) void createMainWindow();

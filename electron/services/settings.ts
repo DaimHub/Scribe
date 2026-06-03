@@ -93,6 +93,9 @@ interface Settings {
    *  sibling `<kb_filesystem_path>/private` folder stays local (never pushed).
    *  Both are read by the notes agent; only `company/` is version-controlled. */
   kb_company_repo_url?: string;
+  /** Set once the existing SQLite meetings have been exported to .md files
+   *  (one-time migration to the file-native note layer). */
+  kb_migrated?: boolean;
   notes_templates?: NotesTemplatesState;
   /** Gate for write tools exposed by the bundled MCP server. The MCP server
    *  reads settings.json directly on every write call, so this can be
@@ -374,6 +377,17 @@ export async function setKbFilesystemPath(p: string | null): Promise<void> {
   } else {
     s.kb_filesystem_path = trimmed;
   }
+  await save(s);
+}
+
+export async function getKbMigrated(): Promise<boolean> {
+  const s = await load();
+  return s.kb_migrated === true;
+}
+
+export async function setKbMigrated(v: boolean): Promise<void> {
+  const s = await load();
+  s.kb_migrated = v;
   await save(s);
 }
 

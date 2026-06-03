@@ -1,0 +1,215 @@
+import { app } from "electron";
+import { existsSync } from "node:fs";
+import { copyFile } from "node:fs/promises";
+import path from "node:path";
+import {
+  getCalendarEventForMeeting,
+  getMeeting,
+  listMeetings,
+  listSpeakers,
+  listTagsForMeeting,
+  listTasks,
+} from "./db.js";
+import {
+  commitKbNote,
+  ensurePrivateKb,
+  resolveCompanyKbPaths,
+} from "./kb-git.js";
+import { reindexNoteFile } from "./kb-index.js";
+import {
+  meetingNotePath,
+  writeNoteFile,
+  type NoteActionItem,
+  type NoteFrontMatter,
+} from "./kb-store.js";
+import { getKbMigrated, setKbMigrated } from "./settings.js";
+
+/**
+ * Materializer: project a meeting's notes from SQLite into its file-native
+ * Markdown note (see docs/file-native-kb.md). The narrative notes (executive
+ * summary, summary, sections, decisions, key points) become the file body;
+ * structured fields (action items, tags, participants, calendar) go to YAML
+ * front-matter. Transcript is intentionally excluded from the shared file.
+ *
+ * P2a is additive: this writes the .md alongside the existing DB columns and
+ * keeps them in sync (migration + on note generation). The read-side flip to
+ * files lands in P2b.
+ */
+
+interface MeetingSummaryShape {
+  executive_summary?: Array<{ topic: string; detail: string }>;
+  full_summary?: string;
+  sections?: Array<{ title: string; content: string }>;
+  decisions?: string[];
+  generated_at_ms?: number;
+}
+
+function safeJson<T>(s: string | null): T | null {
+  if (!s) return null;
+  try {
+    return JSON.parse(s) as T;
+  } catch {
+    return null;
+  }
+}
+
+function isGenericSpeaker(name: string): boolean {
+  return !name || /^speaker[\s_]?\d*$/i.test(name.trim());
+}
+
+function renderBody(
+  summary: MeetingSummaryShape | null,
+  bullets: string[],
+): string {
+  const parts: string[] = [];
+  if (summary?.executive_summary?.length) {
+    parts.push("## Résumé exécutif");
+    for (const b of summary.executive_summary) {
+      parts.push(`- **${b.topic}** — ${b.detail}`);
+    }
+    parts.push("");
+  }
+  if (summary?.full_summary) parts.push("## Résumé", summary.full_summary, "");
+  if (summary?.sections?.length) {
+    for (const s of summary.sections) parts.push(`### ${s.title}`, s.content, "");
+  }
+  if (summary?.decisions?.length) {
+    parts.push("## Décisions");
+    for (const d of summary.decisions) parts.push(`- ${d}`);
+    parts.push("");
+  }
+  if (bullets.length) {
+    parts.push("## Points clés");
+    for (const b of bullets) parts.push(`- ${b}`);
+    parts.push("");
+  }
+  return parts.join("\n").trim();
+}
+
+function buildNote(meetingId: string): {
+  fm: NoteFrontMatter;
+  body: string;
+  repo: "company" | "personal";
+} | null {
+  const m = getMeeting(meetingId);
+  if (!m) return null;
+  const summary = safeJson<MeetingSummaryShape>(m.summary_json);
+  const bullets = safeJson<string[]>(m.bullets_json) ?? [];
+  const tasks = listTasks(meetingId);
+  // Only materialize meetings that actually carry shareable notes — skip raw
+  // recordings that were never processed.
+  if (!summary && bullets.length === 0 && tasks.length === 0) return null;
+
+  const speakers = listSpeakers(meetingId);
+  const nameBySpeaker = new Map(
+    speakers.map((s) => [s.speaker_id, s.display_name]),
+  );
+  const participants = Array.from(
+    new Set(
+      speakers.map((s) => s.display_name).filter((n) => !isGenericSpeaker(n)),
+    ),
+  );
+  const tags = listTagsForMeeting(meetingId).map((t) => t.name);
+  const ev = getCalendarEventForMeeting(meetingId);
+  const pipeline = safeJson<{ notes?: string }>(m.pipeline_json);
+
+  const actionItems: NoteActionItem[] = tasks.map((t) => ({
+    text: t.text,
+    done: t.done === 1,
+    assignee: t.assignee_speaker_id
+      ? (nameBySpeaker.get(t.assignee_speaker_id) ?? null)
+      : null,
+    priority: t.priority,
+    due: t.due_at_ms
+      ? new Date(t.due_at_ms).toISOString().slice(0, 10)
+      : null,
+  }));
+
+  // visibility column lands in P4; default personal until then.
+  const visibility: "company" | "personal" =
+    (m as { visibility?: string }).visibility === "company"
+      ? "company"
+      : "personal";
+
+  const fm: NoteFrontMatter = {
+    id: m.id,
+    title: m.title,
+    date: m.started_at_ms ? new Date(m.started_at_ms).toISOString() : undefined,
+    duration_ms: m.duration_ms ?? undefined,
+    visibility,
+    participants: participants.length ? participants : undefined,
+    tags: tags.length ? tags : undefined,
+    calendar_event: ev
+      ? {
+          id: ev.id,
+          title: ev.title,
+          start: new Date(ev.start_at_ms).toISOString(),
+          end: new Date(ev.end_at_ms).toISOString(),
+        }
+      : undefined,
+    action_items: actionItems.length ? actionItems : undefined,
+    source: {
+      transcript_shared: false,
+      generated_by: pipeline?.notes ?? undefined,
+      generated_at: summary?.generated_at_ms
+        ? new Date(summary.generated_at_ms).toISOString()
+        : undefined,
+    },
+  };
+  return { fm, body: renderBody(summary, bullets), repo: visibility };
+}
+
+/** Write a meeting's notes to its .md file (company/ or private/), refresh the
+ *  index, and (unless commit === false) commit. Returns the file path, or null
+ *  if the meeting has no shareable notes / the target repo isn't set up. */
+export async function materializeMeeting(
+  meetingId: string,
+  opts: { commit?: boolean } = {},
+): Promise<string | null> {
+  const built = buildNote(meetingId);
+  if (!built) return null;
+  if (built.repo === "personal") await ensurePrivateKb();
+  const paths = await resolveCompanyKbPaths();
+  const repoDir = built.repo === "company" ? paths.company : paths.privateDir;
+  if (!existsSync(repoDir)) return null;
+  const abs = meetingNotePath(repoDir, built.fm);
+  await writeNoteFile(abs, built.fm, built.body);
+  await reindexNoteFile(built.repo, abs);
+  if (opts.commit !== false) {
+    await commitKbNote(built.repo, `${built.fm.title}: notes`).catch(
+      () => undefined,
+    );
+  }
+  return abs;
+}
+
+async function backupDbOnce(): Promise<void> {
+  const dataDir = path.join(app.getPath("userData"), "data");
+  const dbPath = path.join(dataDir, "scribe.db");
+  const bak = path.join(dataDir, "scribe.pre-kb-migration.bak");
+  if (existsSync(dbPath) && !existsSync(bak)) {
+    await copyFile(dbPath, bak).catch(() => undefined);
+  }
+}
+
+/** One-time export of existing DB meetings to .md files (personal by default).
+ *  Idempotent via the kb_migrated flag; backs up the DB first; one commit for
+ *  the whole import. */
+export async function migrateMeetingsToFiles(): Promise<{ migrated: number }> {
+  if (await getKbMigrated()) return { migrated: 0 };
+  await ensurePrivateKb();
+  await backupDbOnce();
+  let migrated = 0;
+  for (const m of listMeetings()) {
+    const abs = await materializeMeeting(m.id, { commit: false }).catch(
+      () => null,
+    );
+    if (abs) migrated++;
+  }
+  await commitKbNote(
+    "personal",
+    `scribe: import ${migrated} existing meeting(s)`,
+  ).catch(() => undefined);
+  await setKbMigrated(true);
+  return { migrated };
+}
