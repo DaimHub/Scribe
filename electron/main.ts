@@ -35,6 +35,10 @@ import {
   startCompanyKbAutoSync,
   stopCompanyKbAutoSync,
 } from "./services/kb-git.js";
+import {
+  startKbIndexWatcher,
+  stopKbIndexWatcher,
+} from "./services/kb-index.js";
 import { shutdownSidecar } from "./services/python-sidecar.js";
 import {
   installMediaProtocolHandler,
@@ -220,6 +224,10 @@ app.whenReady().then(() => {
     // Keep the git-backed company KB current in the background (fast-forward
     // only, dirty tree skipped) so teammates' pushes flow in without action.
     startCompanyKbAutoSync();
+    // Index the file-native note layer (company/ + private/ *.md) and watch
+    // for changes — incl. git pulls bringing teammates' edits — so list/
+    // search/tree can read from it. Non-destructive in Phase 1.
+    void startKbIndexWatcher().catch(() => undefined);
   });
   app.on("activate", () => {
     if (!mainWindow || mainWindow.isDestroyed()) void createMainWindow();
@@ -236,5 +244,6 @@ app.on("before-quit", () => {
   stopEventNotifier();
   stopMcpWriteWatcher();
   stopCompanyKbAutoSync();
+  stopKbIndexWatcher();
   destroyFloatingWindows();
 });
