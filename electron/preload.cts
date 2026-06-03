@@ -732,6 +732,15 @@ const scribe = {
       ipcRenderer.invoke("llm:listKbEntries"),
     openKbFile: (filePath: string): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("llm:openKbFile", filePath),
+    recentKbCommits: (): Promise<
+      Array<{
+        repo: "company" | "personal";
+        hash: string;
+        date_ms: number;
+        author: string;
+        message: string;
+      }>
+    > => ipcRenderer.invoke("llm:recentKbCommits"),
     detectClaudeCode: (): Promise<{
       installed: boolean;
       authed: boolean;

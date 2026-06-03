@@ -11,6 +11,7 @@ import {
   clearCompanyKb,
   configureCompanyKb,
   getCompanyKbStatus,
+  recentKbActivity,
   syncCompanyKb,
 } from "../services/kb-git.js";
 import { listKbEntries } from "../services/kb-index.js";
@@ -197,6 +198,8 @@ export function registerLlmIpc(): void {
   ipcMain.handle("llm:syncCompanyKb", () => syncCompanyKb());
 
   ipcMain.handle("llm:listKbEntries", () => listKbEntries());
+
+  ipcMain.handle("llm:recentKbCommits", () => recentKbActivity());
 
   ipcMain.handle("llm:openKbFile", async (_e, filePath: string) => {
     await shell.openPath(filePath);

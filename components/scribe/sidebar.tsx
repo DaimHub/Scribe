@@ -19,6 +19,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Calendar03Icon,
   FolderAddIcon,
+  GitBranchIcon,
   Settings01Icon,
   TaskDone01Icon,
   UserMultipleIcon,
@@ -26,7 +27,6 @@ import {
 import { TreeView } from "./tree/tree-view";
 import { PinnedSection } from "./tree/pinned-section";
 import { TagsSection } from "./tags-section";
-import { KbSection } from "./kb-section";
 import { Wordmark } from "./wordmark";
 
 export function ScribeSidebar() {
@@ -68,8 +68,6 @@ export function ScribeSidebar() {
         <TreeView />
 
         <TagsSection />
-
-        <KbSection />
       </SidebarContent>
 
       <SidebarFooter className="border-t p-2">
@@ -118,6 +116,7 @@ function SectionNav({
     { id: "tasks", label: t("nav.tasks"), icon: TaskDone01Icon },
     { id: "calendar", label: t("nav.calendar"), icon: Calendar03Icon },
     { id: "people", label: t("nav.people"), icon: UserMultipleIcon },
+    { id: "git", label: t("nav.git"), icon: GitBranchIcon },
   ];
   return (
     <nav className="flex flex-col gap-px px-2 pb-2 pt-1">

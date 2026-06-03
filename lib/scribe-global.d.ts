@@ -651,6 +651,16 @@ export interface ScribeAPI {
     listKbEntries(): Promise<{ company: KbEntry[]; personal: KbEntry[] }>;
     /** Open a reference doc in the OS default editor (e.g. Obsidian). */
     openKbFile(filePath: string): Promise<{ ok: boolean }>;
+    /** Recent commits across both KB repos (newest first) for the Git view. */
+    recentKbCommits(): Promise<
+      Array<{
+        repo: "company" | "personal";
+        hash: string;
+        date_ms: number;
+        author: string;
+        message: string;
+      }>
+    >;
     detectClaudeCode(): Promise<{
       installed: boolean;
       authed: boolean;

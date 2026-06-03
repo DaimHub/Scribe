@@ -22,6 +22,7 @@ import type {
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Calendar03Icon,
+  GitBranchIcon,
   FolderAddIcon,
   Note01Icon,
   RecordIcon,
@@ -41,6 +42,7 @@ const SECTION_ICON: Record<Exclude<SidebarSection, "meetings">, IconType> = {
   tasks: TaskDone01Icon,
   calendar: Calendar03Icon,
   people: UserMultipleIcon,
+  git: GitBranchIcon,
   settings: Settings01Icon,
 };
 
@@ -49,11 +51,13 @@ const SECTION_LABEL_KEY: Record<
   | "nav.tasks"
   | "nav.calendar"
   | "nav.people"
+  | "nav.git"
   | "nav.settings"
 > = {
   tasks: "nav.tasks",
   calendar: "nav.calendar",
   people: "nav.people",
+  git: "nav.git",
   settings: "nav.settings",
 };
 

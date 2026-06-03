@@ -63,6 +63,7 @@ export type SidebarSection =
   | "tasks"
   | "calendar"
   | "people"
+  | "git"
   | "settings";
 export type MeetingTab =
   | "summary"

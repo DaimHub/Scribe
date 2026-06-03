@@ -208,6 +208,78 @@ export async function pullCompanyKbForGeneration(): Promise<void> {
   await pullCompanyKb({ ifClean: true });
 }
 
+// --- Push (share company commits) -----------------------------------------
+
+let pushTimer: NodeJS.Timeout | null = null;
+
+/** Debounced push of the company repo — coalesces a burst of note commits into
+ *  one network push a few seconds later so "Team" notes actually reach the
+ *  remote without a push per keystroke. */
+function schedulePush(): void {
+  if (pushTimer) return;
+  pushTimer = setTimeout(() => {
+    pushTimer = null;
+    void pushCompanyKb().catch(() => undefined);
+  }, 5000);
+  pushTimer.unref?.();
+}
+
+/** Push committed company changes to the remote. Best-effort: offline / no
+ *  upstream / auth failure just records the error. */
+export function pushCompanyKb(): Promise<void> {
+  return withLock(async () => {
+    const paths = await resolveCompanyKbPaths();
+    if (!isCloned(paths)) return;
+    try {
+      const git = gitFor(paths.company);
+      const st = await git.status();
+      if (st.tracking && st.ahead > 0) {
+        await git.raw(["push"]);
+      } else if (!st.tracking && st.current) {
+        await git.raw(["push", "-u", "origin", st.current]);
+      }
+      lastError = null;
+    } catch (e) {
+      lastError = e instanceof Error ? e.message : String(e);
+    }
+  });
+}
+
+export interface KbCommit extends NoteCommit {
+  repo: "company" | "personal";
+}
+
+/** Recent commits across both KB repos, newest first — the Git view's activity
+ *  feed. */
+export function recentKbActivity(limit = 25): Promise<KbCommit[]> {
+  return withLock(async () => {
+    const paths = await resolveCompanyKbPaths();
+    const all: KbCommit[] = [];
+    for (const repo of ["company", "personal"] as const) {
+      const dir = repo === "company" ? paths.company : paths.privateDir;
+      if (!existsSync(dir)) continue;
+      const git = gitFor(dir);
+      if (!(await git.checkIsRepo().catch(() => false))) continue;
+      try {
+        const out = await git.raw([
+          "log",
+          `-${limit}`,
+          "--format=%H%x1f%at%x1f%an%x1f%s",
+        ]);
+        for (const line of out.split("\n")) {
+          if (!line.trim()) continue;
+          const [hash, at, author, message] = line.split("\x1f");
+          all.push({ repo, hash, date_ms: Number(at) * 1000, author, message });
+        }
+      } catch {
+        /* empty repo / no commits */
+      }
+    }
+    all.sort((a, b) => b.date_ms - a.date_ms);
+    return all.slice(0, limit);
+  });
+}
+
 // --- Manual full sync (commit local edits, merge, push) -------------------
 
 /** User-triggered sync: commit any local edits in company/, merge the remote,
@@ -355,6 +427,9 @@ export function commitKbNote(
     await ensureGitIdentity(git);
     await git.add(["-A"]);
     await git.commit(message);
+    // Share "Team" notes: push (debounced) so they reach the remote without a
+    // push per edit. Personal stays local (no remote).
+    if (repo === "company") schedulePush();
   });
 }
 
