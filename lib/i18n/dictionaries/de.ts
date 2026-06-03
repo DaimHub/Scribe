@@ -243,6 +243,8 @@ export const de: Dictionary = {
   "settings.section.transcription.desc": "WhisperX-Engine",
   "settings.section.ai": "KI-Anbieter",
   "settings.section.ai.desc": "Engine für Notizen & Zusammenfassungen",
+  "settings.section.companyKb": "Wissensdatenbank",
+  "settings.section.companyKb.desc": "Geteilte Team-KB über Git",
   "settings.section.templates": "Notiz-Vorlagen",
   "settings.section.templates.desc": "Prompt-Presets pro Meeting-Typ",
   "settings.section.speakers": "Sprecher-Labels",
@@ -447,6 +449,7 @@ export const de: Dictionary = {
   "settings.ai.kb.check.error": "Prüfung fehlgeschlagen",
   "settings.ai.kb.check.sample": "z.B.",
   "settings.ai.companyKb.label": "Firmen-Wissensdatenbank (Git)",
+  "settings.ai.companyKb.repoLabel": "Git-Repository",
   "settings.ai.companyKb.desc":
     "Teile eine Wissensdatenbank über ein Git-Repository mit deinem Team. Scribe klont sie in einen Ordner company/, den der Notiz-Agent liest, neben einem Ordner private/, der lokal bleibt und nie gepusht wird.",
   "settings.ai.companyKb.repoPlaceholder": "git@github.com:org/kb.git",

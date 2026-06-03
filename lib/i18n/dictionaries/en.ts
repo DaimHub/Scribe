@@ -236,6 +236,8 @@ export const en = {
   "settings.section.transcription.desc": "WhisperX engine",
   "settings.section.ai": "AI provider",
   "settings.section.ai.desc": "Notes & summaries engine",
+  "settings.section.companyKb": "Knowledge base",
+  "settings.section.companyKb.desc": "Shared team KB via Git",
   "settings.section.templates": "Notes templates",
   "settings.section.templates.desc": "Prompt presets per meeting type",
   "settings.section.speakers": "Speaker labels",
@@ -438,6 +440,7 @@ export const en = {
   "settings.ai.kb.check.error": "Check failed",
   "settings.ai.kb.check.sample": "e.g.",
   "settings.ai.companyKb.label": "Company knowledge base (Git)",
+  "settings.ai.companyKb.repoLabel": "Git repository",
   "settings.ai.companyKb.desc":
     "Share a knowledge base with your team through a Git repository. Scribe clones it into a company/ folder the notes agent reads, alongside a private/ folder that stays local and is never pushed.",
   "settings.ai.companyKb.repoPlaceholder": "git@github.com:org/kb.git",

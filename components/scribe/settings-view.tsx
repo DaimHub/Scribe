@@ -46,6 +46,7 @@ import {
   Cancel01Icon,
   CheckmarkCircle02Icon,
   Delete02Icon,
+  FolderLibraryIcon,
   HelpCircleIcon,
   InformationCircleIcon,
   MagicWandIcon,
@@ -63,6 +64,7 @@ type SectionKey =
   | "general"
   | "transcription"
   | "ai"
+  | "company-kb"
   | "templates"
   | "speakers"
   | "voice-library"
@@ -95,6 +97,12 @@ const SECTIONS: SectionDef[] = [
     labelKey: "settings.section.ai",
     descriptionKey: "settings.section.ai.desc",
     icon: AiBrain03Icon,
+  },
+  {
+    key: "company-kb",
+    labelKey: "settings.section.companyKb",
+    descriptionKey: "settings.section.companyKb.desc",
+    icon: FolderLibraryIcon,
   },
   {
     key: "templates",
@@ -260,6 +268,7 @@ export function SettingsView() {
           {active === "general" && <GeneralSection />}
           {active === "transcription" && <TranscriptionSection />}
           {active === "ai" && <AiProviderSection />}
+          {active === "company-kb" && <CompanyKbSection />}
           {active === "templates" && <NotesTemplatesSection />}
           {active === "speakers" && <SpeakersSection />}
           {active === "voice-library" && <VoiceLibrarySection />}
@@ -1322,7 +1331,6 @@ function AiProviderSection() {
             />
           </FieldRow>
           <KbCheckRow pathDraft={kbPath} />
-          <CompanyKbSection />
         </>
       )}
 
@@ -1645,10 +1653,13 @@ function CompanyKbSection() {
   const sync = () => void run(() => window.scribe.llm.syncCompanyKb());
 
   return (
-    <>
+    <SettingCard
+      title={t("settings.ai.companyKb.label")}
+      description={t("settings.ai.companyKb.desc")}
+    >
       <FieldRow
-        label={t("settings.ai.companyKb.label")}
-        description={t("settings.ai.companyKb.desc")}
+        label={t("settings.ai.companyKb.repoLabel")}
+        description={status?.root ?? undefined}
       >
         <Input
           className="w-72"
@@ -1697,7 +1708,7 @@ function CompanyKbSection() {
           )}
         </div>
       </div>
-    </>
+    </SettingCard>
   );
 }
 

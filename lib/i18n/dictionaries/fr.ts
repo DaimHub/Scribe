@@ -241,6 +241,8 @@ export const fr: Dictionary = {
   "settings.section.transcription.desc": "Moteur WhisperX",
   "settings.section.ai": "Moteur IA",
   "settings.section.ai.desc": "Notes et résumés",
+  "settings.section.companyKb": "Base de connaissances",
+  "settings.section.companyKb.desc": "KB d'équipe partagée via Git",
   "settings.section.templates": "Modèles de notes",
   "settings.section.templates.desc": "Prompts pré-définis par type de réunion",
   "settings.section.speakers": "Étiquettes des intervenants",
@@ -444,6 +446,7 @@ export const fr: Dictionary = {
   "settings.ai.kb.check.error": "Échec de la vérification",
   "settings.ai.kb.check.sample": "ex.",
   "settings.ai.companyKb.label": "Base de connaissances d'équipe (Git)",
+  "settings.ai.companyKb.repoLabel": "Dépôt Git",
   "settings.ai.companyKb.desc":
     "Partagez une base de connaissances avec votre équipe via un dépôt Git. Scribe la clone dans un dossier company/ que l'agent de notes lit, à côté d'un dossier private/ qui reste local et n'est jamais poussé.",
   "settings.ai.companyKb.repoPlaceholder": "git@github.com:org/kb.git",
