@@ -132,6 +132,20 @@ export async function reindexNoteFile(
   }
 }
 
+/** Locate a meeting's note file (repo + absolute path) from the index, for
+ *  e.g. fetching its git history. Null when the meeting has no note file. */
+export function getNoteLocation(
+  meetingId: string,
+): { repo: "company" | "personal"; absPath: string } | null {
+  ensureSchema();
+  const row = initDb()
+    .prepare("SELECT repo, abs_path FROM kb_notes WHERE id = ?")
+    .get(meetingId) as { repo: string; abs_path: string } | undefined;
+  return row
+    ? { repo: row.repo as "company" | "personal", absPath: row.abs_path }
+    : null;
+}
+
 // --- Watcher --------------------------------------------------------------
 
 let watchers: FSWatcher[] = [];

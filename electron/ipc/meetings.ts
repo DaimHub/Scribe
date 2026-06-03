@@ -26,6 +26,8 @@ import {
   type MeetingRow,
 } from "../services/db.js";
 import { materializeMeeting } from "../services/kb-materialize.js";
+import { getNoteLocation } from "../services/kb-index.js";
+import { noteHistory } from "../services/kb-git.js";
 
 export function registerMeetingsIpc(): void {
   ipcMain.handle("meetings:list", () => listMeetings());
@@ -76,6 +78,12 @@ export function registerMeetingsIpc(): void {
       return { ok: true };
     },
   );
+
+  ipcMain.handle("meetings:getNoteHistory", (_e, id: string) => {
+    const loc = getNoteLocation(id);
+    if (!loc) return [];
+    return noteHistory(loc.repo, loc.absPath);
+  });
 
   ipcMain.handle("meetings:delete", async (_e, id: string) => {
     const meeting = getMeeting(id);

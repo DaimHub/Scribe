@@ -337,6 +337,18 @@ export interface ScribeAPI {
       id: string,
       visibility: "company" | "personal",
     ): Promise<{ ok: boolean }>;
+    /** Git commit history of the meeting's note file (most recent first).
+     *  Empty when the meeting has no file-native note yet. */
+    getNoteHistory(
+      id: string,
+    ): Promise<
+      Array<{
+        hash: string;
+        date_ms: number;
+        author: string;
+        message: string;
+      }>
+    >;
     delete(id: string): Promise<{ ok: boolean }>;
     setPinned(id: string, pinned: boolean): Promise<{ ok: boolean }>;
   };

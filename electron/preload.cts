@@ -285,6 +285,11 @@ const scribe = {
       visibility: "company" | "personal",
     ): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("meetings:setVisibility", id, visibility),
+    getNoteHistory: (
+      id: string,
+    ): Promise<
+      Array<{ hash: string; date_ms: number; author: string; message: string }>
+    > => ipcRenderer.invoke("meetings:getNoteHistory", id),
     delete: (id: string): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("meetings:delete", id),
     setPinned: (id: string, pinned: boolean): Promise<{ ok: boolean }> =>
