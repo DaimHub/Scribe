@@ -18,19 +18,17 @@ import { useT } from "@/lib/i18n";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Calendar03Icon,
-  FolderAddIcon,
   GitBranchIcon,
   Settings01Icon,
   TaskDone01Icon,
   UserMultipleIcon,
 } from "@hugeicons/core-free-icons";
-import { TreeView } from "./tree/tree-view";
+import { MeetingSections } from "./meeting-sections";
 import { PinnedSection } from "./tree/pinned-section";
 import { TagsSection } from "./tags-section";
 import { Wordmark } from "./wordmark";
 
 export function ScribeSidebar() {
-  const createFolder = useScribe((s) => s.createFolder);
   const activeSection = useScribe((s) => s.activeSection);
   const previousSection = useScribe((s) => s.previousSection);
   const setActiveSection = useScribe((s) => s.setActiveSection);
@@ -52,20 +50,9 @@ export function ScribeSidebar() {
           <PinnedSection />
         </div>
 
-        <div className="flex shrink-0 items-center justify-between gap-1 px-4 pb-1.5 pt-1">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-sidebar-foreground/60">
-            {t("nav.meetings")}
-          </div>
-          <button
-            type="button"
-            onClick={() => void createFolder(null)}
-            title={t("nav.newFolder")}
-            className="inline-flex size-5 items-center justify-center rounded text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-          >
-            <HugeiconsIcon icon={FolderAddIcon} className="size-3.5" />
-          </button>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <MeetingSections />
         </div>
-        <TreeView />
 
         <TagsSection />
       </SidebarContent>
