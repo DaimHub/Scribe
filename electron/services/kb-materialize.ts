@@ -57,10 +57,7 @@ function isGenericSpeaker(name: string): boolean {
   return !name || /^speaker[\s_]?\d*$/i.test(name.trim());
 }
 
-function renderBody(
-  summary: MeetingSummaryShape | null,
-  bullets: string[],
-): string {
+function renderBody(summary: MeetingSummaryShape | null): string {
   const parts: string[] = [];
   if (summary?.executive_summary?.length) {
     parts.push("## Résumé exécutif");
@@ -78,11 +75,8 @@ function renderBody(
     for (const d of summary.decisions) parts.push(`- ${d}`);
     parts.push("");
   }
-  if (bullets.length) {
-    parts.push("## Points clés");
-    for (const b of bullets) parts.push(`- ${b}`);
-    parts.push("");
-  }
+  // Key points live in front-matter (key_points) — the Points clés tab reads
+  // them structured — so they're not duplicated in the body.
   return parts.join("\n").trim();
 }
 
@@ -145,6 +139,7 @@ function buildNote(meetingId: string): {
         }
       : undefined,
     action_items: actionItems.length ? actionItems : undefined,
+    key_points: bullets.length ? bullets : undefined,
     source: {
       transcript_shared: false,
       generated_by: pipeline?.notes ?? undefined,
@@ -153,7 +148,7 @@ function buildNote(meetingId: string): {
         : undefined,
     },
   };
-  return { fm, body: renderBody(summary, bullets), repo: visibility };
+  return { fm, body: renderBody(summary), repo: visibility };
 }
 
 /** Write a meeting's notes to its .md file (company/ or private/), refresh the

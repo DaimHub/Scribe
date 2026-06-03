@@ -289,6 +289,10 @@ export interface MeetingDetail {
   speakers: SpeakerRow[];
   tasks: TaskRow[];
   linkedEvent?: CalendarEventRow | null;
+  /** File-native note content — the canonical source for the summary
+   *  (Markdown body) and key points. Null when the meeting has no note file
+   *  yet (the views fall back to meeting.summary_json / bullets_json). */
+  note?: { body: string; key_points: string[] } | null;
 }
 
 export interface MeetingResult {

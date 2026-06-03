@@ -42,9 +42,42 @@ export function SummaryView({ detail }: { detail: MeetingDetail }) {
     }
   }, [detail.meeting.summary_json]);
 
+  // File-native note (the canonical source). When present, render its Markdown
+  // body instead of the DB-derived structured summary.
+  const noteBody = detail.note?.body?.trim() || null;
+
+  async function copyText(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      reportError(t("common.copyFailed"));
+    }
+  }
+
   const isBusy =
     processing.kind === "processing" && processing.meetingId === detail.meeting.id;
   const hasTranscript = detail.transcript.length > 0;
+
+  if (noteBody) {
+    return (
+      <div className="mx-auto flex max-w-3xl flex-col gap-4 px-8 py-6 pb-16">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => void copyText(noteBody)}
+          className="-ml-2 w-fit gap-1.5 text-muted-foreground hover:text-foreground"
+        >
+          <HugeiconsIcon icon={Copy01Icon} className="size-3.5" />
+          {copied ? t("summary.copied") : t("summary.copy")}
+        </Button>
+        <Markdown className="text-[15px] leading-relaxed text-foreground/95">
+          {noteBody}
+        </Markdown>
+      </div>
+    );
+  }
 
   if (!summary) {
     const isGenerating =

@@ -49,6 +49,8 @@ export interface NoteFrontMatter {
   tags?: string[];
   calendar_event?: NoteCalendarEvent | null;
   action_items?: NoteActionItem[];
+  /** Condensed "key points" bullets — the Points clés tab. */
+  key_points?: string[];
   source?: NoteSource;
   /** Unknown keys are preserved across a read-modify-write round-trip. */
   [k: string]: unknown;

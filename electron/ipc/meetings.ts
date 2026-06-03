@@ -26,7 +26,7 @@ import {
   type MeetingRow,
 } from "../services/db.js";
 import { materializeMeeting } from "../services/kb-materialize.js";
-import { getNoteLocation } from "../services/kb-index.js";
+import { getIndexedNote, getNoteLocation } from "../services/kb-index.js";
 import { noteHistory } from "../services/kb-git.js";
 
 export function registerMeetingsIpc(): void {
@@ -41,6 +41,9 @@ export function registerMeetingsIpc(): void {
       speakers: listSpeakers(id),
       tasks: listTasks(id),
       linkedEvent: getCalendarEventForMeeting(id),
+      // File-native note (the canonical source for summary + key points). Null
+      // for meetings not yet materialized — the views fall back to the DB.
+      note: getIndexedNote(id),
     };
   });
 

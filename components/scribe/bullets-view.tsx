@@ -21,6 +21,12 @@ export function BulletsView({ detail }: { detail: MeetingDetail }) {
   const reportError = useScribe((s) => s.reportError);
 
   const bullets = useMemo<string[]>(() => {
+    // File-native note (canonical) wins: key points live in its front-matter.
+    if (detail.note) {
+      return detail.note.key_points.filter(
+        (b): b is string => typeof b === "string" && b.trim() !== "",
+      );
+    }
     const raw = detail.meeting.bullets_json;
     if (!raw) return [];
     try {
@@ -31,10 +37,10 @@ export function BulletsView({ detail }: { detail: MeetingDetail }) {
     } catch {
       return [];
     }
-  }, [detail.meeting.bullets_json]);
+  }, [detail.note, detail.meeting.bullets_json]);
 
   if (bullets.length === 0) {
-    const hasSummary = !!detail.meeting.summary_json;
+    const hasSummary = !!detail.meeting.summary_json || !!detail.note;
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-16 text-center">
         <div className="text-sm font-medium text-muted-foreground">

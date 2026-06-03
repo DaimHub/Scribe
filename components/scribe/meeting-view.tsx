@@ -23,8 +23,10 @@ export function MeetingView() {
   const t = useT();
 
   const meetingId = detail?.meeting.id;
-  const hasSummary = !!detail?.meeting.summary_json;
+  // Prefer the file-native note (canonical) over the DB columns.
+  const hasSummary = !!detail?.note?.body || !!detail?.meeting.summary_json;
   const bulletsCount = (() => {
+    if (detail?.note) return detail.note.key_points.length;
     const raw = detail?.meeting.bullets_json;
     if (!raw) return 0;
     try {

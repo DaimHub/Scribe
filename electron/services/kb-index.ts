@@ -1,6 +1,6 @@
 import { existsSync, watch, type FSWatcher } from "node:fs";
 import path from "node:path";
-import { broadcast } from "./broadcast.js";
+import { broadcast, broadcastTreeInvalidated } from "./broadcast.js";
 import { initDb } from "./db.js";
 import { resolveCompanyKbPaths } from "./kb-git.js";
 import { readNoteFile, scanMeetingNotes, type ParsedNote } from "./kb-store.js";
@@ -111,6 +111,10 @@ export async function rebuildKbIndex(): Promise<{
   for (const n of company) upsertNote("company", n);
   for (const n of personal) upsertNote("personal", n);
   broadcast(KB_INDEX_INVALIDATED);
+  // Also nudge the standard refresh path so the open meeting's detail (which
+  // now reads its note from the index) refetches — covers git pulls bringing
+  // teammates' edits.
+  broadcastTreeInvalidated();
   return { company: company.length, personal: personal.length };
 }
 
@@ -126,10 +130,40 @@ export async function reindexNoteFile(
     if (note.frontMatter?.id) {
       upsertNote(repo, note);
       broadcast(KB_INDEX_INVALIDATED);
+      broadcastTreeInvalidated();
     }
   } catch {
     /* malformed file — leave the index as-is */
   }
+}
+
+/** The file-native note content for a meeting (the canonical source the app
+ *  renders instead of the DB columns): the Markdown body + the key-points
+ *  bullets from front-matter. Null when the meeting has no note file yet. */
+export function getIndexedNote(
+  meetingId: string,
+): { body: string; key_points: string[] } | null {
+  ensureSchema();
+  const row = initDb()
+    .prepare("SELECT body, frontmatter_json FROM kb_notes WHERE id = ?")
+    .get(meetingId) as
+    | { body: string | null; frontmatter_json: string | null }
+    | undefined;
+  if (!row) return null;
+  let key_points: string[] = [];
+  try {
+    const fm = JSON.parse(row.frontmatter_json ?? "{}") as {
+      key_points?: unknown;
+    };
+    if (Array.isArray(fm.key_points)) {
+      key_points = fm.key_points.filter(
+        (x): x is string => typeof x === "string",
+      );
+    }
+  } catch {
+    /* ignore malformed front-matter */
+  }
+  return { body: row.body ?? "", key_points };
 }
 
 /** Locate a meeting's note file (repo + absolute path) from the index, for
