@@ -137,6 +137,7 @@ export const en = {
   "header.time": "Time",
   "header.speakers": "Speakers",
   "header.status": "Status",
+  "header.visibility": "Sharing",
   "header.event": "Event",
   "header.tags": "Tags",
   "header.kb": "Knowledge base",

@@ -141,6 +141,7 @@ export const de: Dictionary = {
   "header.time": "Zeit",
   "header.speakers": "Sprecher",
   "header.status": "Status",
+  "header.visibility": "Freigabe",
   "header.event": "Termin",
   "header.tags": "Tags",
   "header.kb": "Wissensdatenbank",

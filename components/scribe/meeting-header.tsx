@@ -236,6 +236,12 @@ export function MeetingHeader({ detail }: { detail: MeetingDetail }) {
   const folders = useScribe((s) => s.folders);
   const setExpanded = useScribe((s) => s.setExpanded);
   const selectMeeting = useScribe((s) => s.selectMeeting);
+
+  async function setVisibility(v: "company" | "personal") {
+    await window.scribe.meetings.setVisibility(detail.meeting.id, v);
+    // Refresh detail in place (the KB reindex also broadcasts an invalidation).
+    void selectMeeting(detail.meeting.id);
+  }
   const [showPipeline, setShowPipeline] = usePipelineVisibility();
 
   const [title, setTitle] = useState(detail.meeting.title);
@@ -401,6 +407,26 @@ export function MeetingHeader({ detail }: { detail: MeetingDetail }) {
                 })();
               }}
             />
+            <DropdownMenuSeparator />
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                {t("header.visibility")}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuItem
+                  onClick={() => void setVisibility("company")}
+                >
+                  {detail.meeting.visibility === "company" ? "✓ " : ""}
+                  {t("kbSection.company")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => void setVisibility("personal")}
+                >
+                  {detail.meeting.visibility !== "company" ? "✓ " : ""}
+                  {t("kbSection.personal")}
+                </DropdownMenuItem>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               variant="destructive"
