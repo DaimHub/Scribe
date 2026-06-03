@@ -56,6 +56,20 @@ interface TreeSnapshot {
 
 type TreeItemKind = "folder" | "meeting";
 
+type CompanyKbStatus = {
+  configured: boolean;
+  cloned: boolean;
+  root: string;
+  repoUrl: string | null;
+  branch: string | null;
+  ahead: number;
+  behind: number;
+  dirty: boolean;
+  conflicted: string[];
+  lastPullMs: number | null;
+  lastError: string | null;
+};
+
 interface MoveTarget {
   itemId: string;
   kind: TreeItemKind;
@@ -687,6 +701,14 @@ const scribe = {
           sample: string[];
         }
     > => ipcRenderer.invoke("llm:checkKbFilesystem", override),
+    getCompanyKbStatus: (): Promise<CompanyKbStatus> =>
+      ipcRenderer.invoke("llm:getCompanyKbStatus"),
+    setCompanyKbRepoUrl: (url: string): Promise<CompanyKbStatus> =>
+      ipcRenderer.invoke("llm:setCompanyKbRepoUrl", url),
+    clearCompanyKbRepoUrl: (): Promise<CompanyKbStatus> =>
+      ipcRenderer.invoke("llm:clearCompanyKbRepoUrl"),
+    syncCompanyKb: (): Promise<CompanyKbStatus> =>
+      ipcRenderer.invoke("llm:syncCompanyKb"),
     detectClaudeCode: (): Promise<{
       installed: boolean;
       authed: boolean;

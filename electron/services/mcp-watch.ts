@@ -1,7 +1,8 @@
 import { app } from "electron";
 import { mkdirSync, watch, type FSWatcher } from "node:fs";
 import path from "node:path";
-import { broadcastTreeInvalidated } from "./broadcast.js";
+import { broadcastTreeInvalidated, broadcastVoiceLibraryChanged } from "./broadcast.js";
+import { invalidateVoiceLibraryCache } from "./db.js";
 
 let watcher: FSWatcher | null = null;
 let debounceTimer: NodeJS.Timeout | null = null;
@@ -37,7 +38,16 @@ export function startMcpWriteWatcher(): void {
       if (debounceTimer) return;
       debounceTimer = setTimeout(() => {
         debounceTimer = null;
+        // An MCP write can touch any domain, including the voice library,
+        // people, and folders — not just meeting state. We don't parse which
+        // tool ran, so refresh broadly: the tree + selected meeting detail,
+        // plus the people-dependent views (People tab, tagging popover). Also
+        // drop this process's voice-library cache so the next diarization
+        // re-reads anyone renamed/deleted/merged over MCP. A spurious refetch
+        // is harmless; a stale view or matcher is not.
+        invalidateVoiceLibraryCache();
         broadcastTreeInvalidated();
+        broadcastVoiceLibraryChanged();
       }, 100);
     });
   } catch (err) {

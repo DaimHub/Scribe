@@ -1153,7 +1153,7 @@ export function listVoiceLibraryWithStats(): VoiceLibraryPerson[] {
 // avoids redoing a full table read + Float32Array copies each time.
 let voiceLibraryCache: PersonWithCentroids[] | null = null;
 
-function invalidateVoiceLibraryCache(): void {
+export function invalidateVoiceLibraryCache(): void {
   voiceLibraryCache = null;
 }
 

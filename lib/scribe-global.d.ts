@@ -95,6 +95,28 @@ export interface TreeSnapshot {
 
 export type TreeItemKind = "folder" | "meeting";
 
+/** Status of the git-backed company knowledge base (see electron/services/kb-git.ts). */
+export interface CompanyKbStatus {
+  /** Whether a company repo URL is configured. */
+  configured: boolean;
+  /** Whether the repo has been cloned to disk. */
+  cloned: boolean;
+  /** KB root the notes agent reads (contains company/ + private/). */
+  root: string;
+  repoUrl: string | null;
+  branch: string | null;
+  /** Local commits not yet pushed. */
+  ahead: number;
+  /** Remote commits not yet pulled. */
+  behind: number;
+  /** Uncommitted local changes in company/. */
+  dirty: boolean;
+  /** Paths with unresolved merge conflicts (empty when clean). */
+  conflicted: string[];
+  lastPullMs: number | null;
+  lastError: string | null;
+}
+
 export interface MoveTarget {
   itemId: string;
   kind: TreeItemKind;
@@ -580,6 +602,14 @@ export interface ScribeAPI {
           sample: string[];
         }
     >;
+    /** Company KB (git-backed). getCompanyKbStatus reads current sync state;
+     *  setCompanyKbRepoUrl sets the remote and clones immediately;
+     *  clearCompanyKbRepoUrl forgets it (files stay on disk); syncCompanyKb
+     *  commits local edits, merges the remote, and pushes. */
+    getCompanyKbStatus(): Promise<CompanyKbStatus>;
+    setCompanyKbRepoUrl(url: string): Promise<CompanyKbStatus>;
+    clearCompanyKbRepoUrl(): Promise<CompanyKbStatus>;
+    syncCompanyKb(): Promise<CompanyKbStatus>;
     detectClaudeCode(): Promise<{
       installed: boolean;
       authed: boolean;

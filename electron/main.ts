@@ -31,6 +31,10 @@ import {
   startMcpWriteWatcher,
   stopMcpWriteWatcher,
 } from "./services/mcp-watch.js";
+import {
+  startCompanyKbAutoSync,
+  stopCompanyKbAutoSync,
+} from "./services/kb-git.js";
 import { shutdownSidecar } from "./services/python-sidecar.js";
 import {
   installMediaProtocolHandler,
@@ -213,6 +217,9 @@ app.whenReady().then(() => {
     // The MCP server writes to the DB out-of-process; watch its audit log so
     // open renderers refresh when Claude edits a meeting.
     startMcpWriteWatcher();
+    // Keep the git-backed company KB current in the background (fast-forward
+    // only, dirty tree skipped) so teammates' pushes flow in without action.
+    startCompanyKbAutoSync();
   });
   app.on("activate", () => {
     if (!mainWindow || mainWindow.isDestroyed()) void createMainWindow();
@@ -228,5 +235,6 @@ app.on("before-quit", () => {
   void shutdownSidecar();
   stopEventNotifier();
   stopMcpWriteWatcher();
+  stopCompanyKbAutoSync();
   destroyFloatingWindows();
 });

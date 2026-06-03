@@ -88,6 +88,11 @@ interface Settings {
    *  when provider=claude-code it's passed as `--add-dir`. Empty/unset
    *  disables KB access. */
   kb_filesystem_path?: string;
+  /** Remote git URL of the shared company knowledge base. When set, Scribe
+   *  clones it into `<kb_filesystem_path>/company` and keeps it synced; the
+   *  sibling `<kb_filesystem_path>/private` folder stays local (never pushed).
+   *  Both are read by the notes agent; only `company/` is version-controlled. */
+  kb_company_repo_url?: string;
   notes_templates?: NotesTemplatesState;
   /** Gate for write tools exposed by the bundled MCP server. The MCP server
    *  reads settings.json directly on every write call, so this can be
@@ -368,6 +373,23 @@ export async function setKbFilesystemPath(p: string | null): Promise<void> {
     delete s.kb_filesystem_path;
   } else {
     s.kb_filesystem_path = trimmed;
+  }
+  await save(s);
+}
+
+export async function getKbCompanyRepoUrl(): Promise<string | null> {
+  const s = await load();
+  const v = s.kb_company_repo_url?.trim();
+  return v ? v : null;
+}
+
+export async function setKbCompanyRepoUrl(url: string | null): Promise<void> {
+  const s = await load();
+  const trimmed = url?.trim();
+  if (!trimmed) {
+    delete s.kb_company_repo_url;
+  } else {
+    s.kb_company_repo_url = trimmed;
   }
   await save(s);
 }

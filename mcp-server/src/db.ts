@@ -81,6 +81,9 @@ export interface TaskRow {
   assignee_speaker_id: string | null;
   text: string;
   done: 0 | 1;
+  /** 0 = none, 1 = low, 2 = medium, 3 = high. */
+  priority: number;
+  due_at_ms: number | null;
   created_at_ms: number;
 }
 
@@ -95,6 +98,9 @@ export interface TagRow {
 export interface VoiceLibraryRow {
   id: string;
   display_name: string;
+  email: string | null;
+  /** 1 for the single person representing the app user ("you"), else 0. */
+  is_me: 0 | 1;
   dim: number;
   sample_clip_path: string | null;
   n_meetings: number;
@@ -250,7 +256,7 @@ export function listTagsForMeeting(meetingId: string): TagRow[] {
 export function listVoiceLibrary(): VoiceLibraryRow[] {
   return prep(
     "listVoiceLibrary",
-    `SELECT id, display_name, dim, sample_clip_path, n_meetings,
+    `SELECT id, display_name, email, is_me, dim, sample_clip_path, n_meetings,
             created_at_ms, updated_at_ms
        FROM voice_library ORDER BY display_name COLLATE NOCASE ASC`,
   ).all() as unknown as VoiceLibraryRow[];
@@ -265,7 +271,8 @@ export interface PersonRow extends VoiceLibraryRow {
 export function getPerson(id: string): PersonRow | null {
   const row = prep(
     "getPerson",
-    `SELECT vl.id, vl.display_name, vl.dim, vl.sample_clip_path, vl.n_meetings,
+    `SELECT vl.id, vl.display_name, vl.email, vl.is_me, vl.dim,
+            vl.sample_clip_path, vl.n_meetings,
             vl.created_at_ms, vl.updated_at_ms,
             (SELECT MAX(m.started_at_ms) FROM speakers s
                JOIN meetings m ON m.id = s.meeting_id
@@ -368,6 +375,8 @@ export interface AggregatedTaskRow {
   assignee_name: string | null;
   text: string;
   done: 0 | 1;
+  priority: number;
+  due_at_ms: number | null;
   created_at_ms: number;
 }
 
@@ -399,7 +408,7 @@ export function listTasksAggregated(opts: {
            (SELECT display_name FROM speakers s
              WHERE s.meeting_id = t.meeting_id
                AND s.speaker_id = t.assignee_speaker_id) AS assignee_name,
-           t.text, t.done, t.created_at_ms
+           t.text, t.done, t.priority, t.due_at_ms, t.created_at_ms
       FROM tasks t
       JOIN meetings m ON m.id = t.meeting_id
       ${where}
@@ -685,6 +694,8 @@ export function addActionItem(opts: {
     assignee_speaker_id: opts.assigneeSpeakerId ?? null,
     text,
     done: 0,
+    priority: 0,
+    due_at_ms: null,
     created_at_ms: now,
   };
 }
@@ -763,4 +774,390 @@ export function renameSpeaker(opts: {
     "renameSpeaker",
     "UPDATE speakers SET display_name = ? WHERE meeting_id = ? AND speaker_id = ?",
   ).run(name, opts.meetingId, opts.speakerId);
+}
+
+// =========================================================================
+// WRITE LAYER — extended coverage (Phase 3)
+// =========================================================================
+//
+// Mirrors the remaining electron/services/db.ts + tree.ts data operations so
+// the MCP surface matches what the user can do in the app for DATA actions:
+// rich action-item fields, personal tasks, global tags, the people/voice
+// library, calendar links, folders, and meeting organization. Pure SQLite —
+// live-service actions (recording, transcription, notes generation, calendar
+// OAuth, voice-similarity matching) are intentionally out of scope; a
+// DB-direct process can't reach the running app's services. UI refresh after
+// these writes rides the existing audit-log watch
+// (electron/services/mcp-watch.ts), exactly like the Phase 2 writes above.
+
+// --- Action item rich fields ---------------------------------------------
+
+export function setTaskPriority(taskId: number, priority: number): void {
+  prepW("setTaskPriority", "UPDATE tasks SET priority = ? WHERE id = ?").run(
+    priority,
+    taskId,
+  );
+}
+
+export function setTaskDueDate(taskId: number, dueAtMs: number | null): void {
+  prepW("setTaskDueDate", "UPDATE tasks SET due_at_ms = ? WHERE id = ?").run(
+    dueAtMs,
+    taskId,
+  );
+}
+
+export function setTaskAssignee(taskId: number, speakerId: string | null): void {
+  // Validate the speaker belongs to the task's meeting, mirroring addActionItem.
+  if (speakerId) {
+    const task = getTask(taskId);
+    if (!task) throw new Error(`No task with id ${taskId}`);
+    const check = prepW(
+      "checkSpeakerForTask",
+      "SELECT 1 FROM speakers WHERE meeting_id = ? AND speaker_id = ?",
+    ).get(task.meeting_id, speakerId);
+    if (!check) {
+      throw new Error(
+        `speaker ${speakerId} not found in meeting ${task.meeting_id}`,
+      );
+    }
+  }
+  prepW(
+    "setTaskAssignee",
+    "UPDATE tasks SET assignee_speaker_id = ? WHERE id = ?",
+  ).run(speakerId, taskId);
+}
+
+export function updateTaskText(taskId: number, text: string): void {
+  const trimmed = text.trim();
+  if (!trimmed) throw new Error("task text must not be empty");
+  prepW("updateTaskText", "UPDATE tasks SET text = ? WHERE id = ?").run(
+    trimmed,
+    taskId,
+  );
+}
+
+// --- Personal tasks (standalone, not meeting-scoped) ----------------------
+
+export interface PersonalTaskRow {
+  id: number;
+  text: string;
+  done: 0 | 1;
+  due_at_ms: number | null;
+  created_at_ms: number;
+}
+
+export function listPersonalTasks(): PersonalTaskRow[] {
+  return prep(
+    "listPersonalTasks",
+    "SELECT * FROM personal_tasks ORDER BY done ASC, created_at_ms ASC",
+  ).all() as unknown as PersonalTaskRow[];
+}
+
+export function getPersonalTask(id: number): PersonalTaskRow | null {
+  const row = prepW(
+    "getPersonalTask",
+    "SELECT * FROM personal_tasks WHERE id = ?",
+  ).get(id);
+  return (row as PersonalTaskRow | undefined) ?? null;
+}
+
+export function createPersonalTask(
+  text: string,
+  dueAtMs: number | null,
+): PersonalTaskRow {
+  const trimmed = text.trim();
+  if (!trimmed) throw new Error("personal task text must not be empty");
+  const now = Date.now();
+  const res = prepW(
+    "insertPersonalTask",
+    "INSERT INTO personal_tasks (text, done, due_at_ms, created_at_ms) VALUES (?, 0, ?, ?)",
+  ).run(trimmed, dueAtMs, now);
+  return {
+    id: Number(res.lastInsertRowid),
+    text: trimmed,
+    done: 0,
+    due_at_ms: dueAtMs,
+    created_at_ms: now,
+  };
+}
+
+export function setPersonalTaskDone(id: number, done: boolean): void {
+  prepW(
+    "setPersonalTaskDone",
+    "UPDATE personal_tasks SET done = ? WHERE id = ?",
+  ).run(done ? 1 : 0, id);
+}
+
+export function updatePersonalTask(
+  id: number,
+  text: string,
+  dueAtMs: number | null,
+): void {
+  const trimmed = text.trim();
+  if (!trimmed) throw new Error("personal task text must not be empty");
+  prepW(
+    "updatePersonalTask",
+    "UPDATE personal_tasks SET text = ?, due_at_ms = ? WHERE id = ?",
+  ).run(trimmed, dueAtMs, id);
+}
+
+export function deletePersonalTask(id: number): void {
+  prepW("deletePersonalTask", "DELETE FROM personal_tasks WHERE id = ?").run(id);
+}
+
+// --- Tags (global management) ---------------------------------------------
+
+export interface TagWithCount extends TagRow {
+  n_meetings: number;
+}
+
+export function listAllTags(): TagWithCount[] {
+  return prep(
+    "listAllTags",
+    `SELECT t.*,
+            (SELECT COUNT(*) FROM meeting_tags mt WHERE mt.tag_id = t.id) AS n_meetings
+       FROM tags t ORDER BY t.name COLLATE NOCASE ASC`,
+  ).all() as unknown as TagWithCount[];
+}
+
+export function getTag(id: string): TagRow | null {
+  const row = prepW("getTag", "SELECT * FROM tags WHERE id = ?").get(id);
+  return (row as TagRow | undefined) ?? null;
+}
+
+export function renameTag(id: string, name: string): void {
+  const trimmed = name.trim().replace(/^#+/, "");
+  if (!trimmed) throw new Error("tag name must not be empty");
+  prepW("renameTag", "UPDATE tags SET name = ? WHERE id = ?").run(trimmed, id);
+}
+
+export function setTagColor(id: string, color: string | null): void {
+  prepW("setTagColor", "UPDATE tags SET color = ? WHERE id = ?").run(color, id);
+}
+
+export function deleteTag(id: string): void {
+  // meeting_tags rows referencing this tag cascade away via the FK.
+  prepW("deleteTag", "DELETE FROM tags WHERE id = ?").run(id);
+}
+
+// --- People / voice library -----------------------------------------------
+
+export function getPersonRow(id: string): VoiceLibraryRow | null {
+  const row = prepW(
+    "getPersonRow",
+    `SELECT id, display_name, email, is_me, dim, sample_clip_path, n_meetings,
+            created_at_ms, updated_at_ms
+       FROM voice_library WHERE id = ?`,
+  ).get(id);
+  return (row as VoiceLibraryRow | undefined) ?? null;
+}
+
+export function renamePerson(id: string, displayName: string): void {
+  const name = displayName.trim();
+  if (!name) throw new Error("display_name must not be empty");
+  prepW(
+    "renamePerson",
+    "UPDATE voice_library SET display_name = ?, updated_at_ms = ? WHERE id = ?",
+  ).run(name, Date.now(), id);
+}
+
+/** Overwrite (or clear, with null) a person's email. Mirrors electron
+ *  updatePersonEmail — lowercased, trimmed, empty becomes null. */
+export function setPersonEmail(id: string, email: string | null): void {
+  const clean = email?.trim().toLowerCase() || null;
+  prepW(
+    "setPersonEmail",
+    "UPDATE voice_library SET email = ?, updated_at_ms = ? WHERE id = ?",
+  ).run(clean, Date.now(), id);
+}
+
+export function deletePerson(id: string): void {
+  // voice_centroids cascade; speakers.voice_library_id is set NULL by FK.
+  prepW("deletePerson", "DELETE FROM voice_library WHERE id = ?").run(id);
+}
+
+/** Mark one person as "you" (clearing any previous one), or pass null to clear
+ *  the flag entirely. Mirrors electron markLibraryEntryAsMe — enforces the
+ *  single-"me" invariant. */
+export function markPersonAsMe(id: string | null): void {
+  prepW("clearMe", "UPDATE voice_library SET is_me = 0 WHERE is_me = 1").run();
+  if (id) {
+    prepW("setMeById", "UPDATE voice_library SET is_me = 1 WHERE id = ?").run(id);
+  }
+}
+
+// --- Calendar links --------------------------------------------------------
+
+export function listCalendarEvents(
+  fromMs: number,
+  toMs: number,
+): CalendarEventRow[] {
+  // Events overlapping the [fromMs, toMs) window.
+  return prep(
+    "listCalendarEventsRange",
+    `SELECT * FROM calendar_events
+      WHERE end_at_ms > ? AND start_at_ms < ?
+      ORDER BY start_at_ms ASC`,
+  ).all(fromMs, toMs) as unknown as CalendarEventRow[];
+}
+
+export function getCalendarEvent(id: string): CalendarEventRow | null {
+  const row = prepW(
+    "getCalendarEvent",
+    "SELECT * FROM calendar_events WHERE id = ?",
+  ).get(id);
+  return (row as CalendarEventRow | undefined) ?? null;
+}
+
+/** Link a calendar event to a meeting. The meeting↔event relation is 1:1 in
+ *  the app, so any prior event linked to this meeting is cleared first. */
+export function linkCalendarEventToMeeting(
+  eventId: string,
+  meetingId: string,
+): void {
+  transaction(() => {
+    prepW(
+      "clearMeetingLinkBeforeLink",
+      "UPDATE calendar_events SET meeting_id = NULL WHERE meeting_id = ?",
+    ).run(meetingId);
+    prepW(
+      "linkCalendarEvent",
+      "UPDATE calendar_events SET meeting_id = ? WHERE id = ?",
+    ).run(meetingId, eventId);
+  });
+}
+
+export function clearLinkForMeeting(meetingId: string): void {
+  prepW(
+    "clearLinkForMeeting",
+    "UPDATE calendar_events SET meeting_id = NULL WHERE meeting_id = ?",
+  ).run(meetingId);
+}
+
+// --- Folders + meeting organization ---------------------------------------
+
+export interface FolderRow {
+  id: string;
+  parent_id: string | null;
+  name: string;
+  position: number;
+  created_at_ms: number;
+  auto_tag_id: string | null;
+}
+
+export function listFolders(): FolderRow[] {
+  return prep(
+    "listFolders",
+    `SELECT id, parent_id, name, position, created_at_ms, auto_tag_id
+       FROM folders ORDER BY parent_id, position ASC, name ASC`,
+  ).all() as unknown as FolderRow[];
+}
+
+export function getFolder(id: string): FolderRow | null {
+  const row = prepW(
+    "getFolder",
+    `SELECT id, parent_id, name, position, created_at_ms, auto_tag_id
+       FROM folders WHERE id = ?`,
+  ).get(id);
+  return (row as FolderRow | undefined) ?? null;
+}
+
+/** Count of items (subfolders + meetings) directly under a parent — used to
+ *  append new/moved items to the end of that parent's list. */
+function countChildren(parentId: string | null): number {
+  const f = prepW(
+    "countChildFolders",
+    "SELECT COUNT(*) AS n FROM folders WHERE parent_id IS ?",
+  ).get(parentId) as { n: number } | undefined;
+  const m = prepW(
+    "countChildMeetings",
+    "SELECT COUNT(*) AS n FROM meetings WHERE folder_id IS ?",
+  ).get(parentId) as { n: number } | undefined;
+  return (f?.n ?? 0) + (m?.n ?? 0);
+}
+
+export function createFolder(name: string, parentId: string | null): FolderRow {
+  const clean = name.trim() || "Untitled folder";
+  const id = randomUUID();
+  const now = Date.now();
+  const position = countChildren(parentId);
+  prepW(
+    "insertFolder",
+    "INSERT INTO folders (id, parent_id, name, position, created_at_ms) VALUES (?, ?, ?, ?, ?)",
+  ).run(id, parentId, clean, position, now);
+  return {
+    id,
+    parent_id: parentId,
+    name: clean,
+    position,
+    created_at_ms: now,
+    auto_tag_id: null,
+  };
+}
+
+export function renameFolder(id: string, name: string): void {
+  const next = name.trim();
+  if (!next) throw new Error("folder name must not be empty");
+  prepW("renameFolder", "UPDATE folders SET name = ? WHERE id = ?").run(next, id);
+}
+
+/** Delete a folder, promoting its children (subfolders + meetings) up to the
+ *  deleted folder's parent. Mirrors electron tree.ts deleteFolder, minus the
+ *  cosmetic sibling renumbering. */
+export function deleteFolder(id: string): void {
+  const folder = getFolder(id);
+  if (!folder) throw new Error(`No folder with id ${id}`);
+  const parent = folder.parent_id;
+  transaction(() => {
+    prepW(
+      "reparentChildFolders",
+      "UPDATE folders SET parent_id = ? WHERE parent_id IS ?",
+    ).run(parent, id);
+    prepW(
+      "reparentChildMeetings",
+      "UPDATE meetings SET folder_id = ? WHERE folder_id IS ?",
+    ).run(parent, id);
+    prepW("deleteFolder", "DELETE FROM folders WHERE id = ?").run(id);
+  });
+}
+
+/** Move a meeting into a folder (null = root), appended to the end. */
+export function moveMeetingToFolder(
+  meetingId: string,
+  folderId: string | null,
+): void {
+  if (folderId && !getFolder(folderId)) {
+    throw new Error(`No folder with id ${folderId}`);
+  }
+  const position = countChildren(folderId);
+  prepW(
+    "moveMeeting",
+    "UPDATE meetings SET folder_id = ?, position = ? WHERE id = ?",
+  ).run(folderId, position, meetingId);
+}
+
+export function setMeetingPinned(meetingId: string, pinned: boolean): void {
+  prepW(
+    "setMeetingPinned",
+    "UPDATE meetings SET pinned = ? WHERE id = ?",
+  ).run(pinned ? 1 : 0, meetingId);
+}
+
+export function setMeetingTemplate(
+  meetingId: string,
+  templateId: string | null,
+): void {
+  prepW(
+    "setMeetingTemplate",
+    "UPDATE meetings SET notes_template_id = ? WHERE id = ?",
+  ).run(templateId, meetingId);
+}
+
+// --- Meeting deletion ------------------------------------------------------
+
+/** Delete a meeting row. transcripts/speakers/tasks cascade via FK;
+ *  calendar_events.meeting_id is set NULL. Audio files on disk are removed by
+ *  the caller (the tool handler), mirroring electron/ipc/meetings.ts. */
+export function deleteMeeting(id: string): void {
+  prepW("deleteMeeting", "DELETE FROM meetings WHERE id = ?").run(id);
 }

@@ -23,6 +23,7 @@ import {
 } from "./settings.js";
 import { getActiveProvider } from "./llm-providers/index.js";
 import { FilesystemMcpClient } from "./mcp-client.js";
+import { pullCompanyKbForGeneration } from "./kb-git.js";
 import { resolveTemplate } from "./notes-templates.js";
 
 export { disposeCachedLlmModel } from "./llm-providers/index.js";
@@ -354,6 +355,13 @@ export async function generateNotes(opts: {
     onProgress: (stage: string, pct: number, note?: string, model?: string) =>
       emit(opts.meetingId, stage, pct, note, model ?? badge),
   };
+
+  if (willRunAgent) {
+    // Pull the company KB before the agent reads it, so notes reflect
+    // teammates' latest pushes. Best-effort — offline / dirty / diverged just
+    // proceeds with what's on disk; never blocks generation.
+    await pullCompanyKbForGeneration().catch(() => undefined);
+  }
 
   let raw: string;
   let usage: NotesUsage | undefined;

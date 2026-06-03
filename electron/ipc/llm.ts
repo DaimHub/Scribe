@@ -7,6 +7,12 @@ import {
 } from "../services/db.js";
 import { checkKbFilesystem } from "../services/kb-check.js";
 import {
+  clearCompanyKb,
+  configureCompanyKb,
+  getCompanyKbStatus,
+  syncCompanyKb,
+} from "../services/kb-git.js";
+import {
   clearAnthropicApiKey,
   clearOpenAiApiKey,
   getAnthropicApiKey,
@@ -175,6 +181,18 @@ export function registerLlmIpc(): void {
       typeof override === "string" ? override : (await getKbFilesystemPath()) ?? "";
     return checkKbFilesystem(p);
   });
+
+  // --- Company knowledge base (git-backed) --------------------------------
+
+  ipcMain.handle("llm:getCompanyKbStatus", () => getCompanyKbStatus());
+
+  ipcMain.handle("llm:setCompanyKbRepoUrl", (_e, url: string) =>
+    configureCompanyKb(url),
+  );
+
+  ipcMain.handle("llm:clearCompanyKbRepoUrl", () => clearCompanyKb());
+
+  ipcMain.handle("llm:syncCompanyKb", () => syncCompanyKb());
 
   // --- Provider detection (live probes) -----------------------------------
 

@@ -1,37 +1,72 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { rm } from "node:fs/promises";
+import path from "node:path";
 import { z } from "zod";
 import {
   addActionItem,
   appendAudit,
   attachTagToMeeting,
+  clearLinkForMeeting,
+  createFolder,
+  createPersonalTask,
   deleteActionItem,
+  deleteFolder,
+  deleteMeeting,
+  deletePerson,
+  deletePersonalTask,
+  deleteTag,
   detachTagFromMeeting,
   findOrCreateTag,
+  getCalendarEvent,
+  getFolder,
   getLinkedEvent,
   getMeeting,
   getPerson,
+  getPersonalTask,
+  getPersonRow,
+  getTag,
   getTask,
+  linkCalendarEventToMeeting,
+  listAllTags,
+  listCalendarEvents,
+  listFolders,
   listMeetings,
   listMeetingsForPerson,
+  listPersonalTasks,
   listSpeakers,
   listTagsForMeeting,
   listTasksAggregated,
   listTranscript,
   listVoiceLibrary,
+  markPersonAsMe,
   McpWritesDisabledError,
+  moveMeetingToFolder,
   readMcpAllowWrites,
+  renameFolder,
+  renamePerson,
   renameSpeaker,
+  renameTag,
   resolveDbPath,
+  resolveUserDataDir,
   searchMeetings,
   setActionItemDone,
   setBullets,
+  setMeetingPinned,
   setMeetingTitle,
+  setPersonEmail,
+  setPersonalTaskDone,
   setScratchpad,
   setStatus,
   setSummary,
+  setTagColor,
+  setTaskAssignee,
+  setTaskDueDate,
+  setTaskPriority,
   transaction,
+  updatePersonalTask,
   updatePipeline,
+  updateTaskText,
   type MeetingRow,
   type SpeakerRow,
 } from "./db.js";
@@ -61,6 +96,7 @@ function trimMeeting(m: MeetingRow): Record<string, unknown> {
     duration_ms: m.duration_ms,
     status: m.status,
     pinned: m.pinned === 1,
+    folder_id: m.folder_id,
     has_summary: m.summary_json !== null,
     bullets: m.bullets_json ? safeJson(m.bullets_json) : null,
     scratchpad: m.scratchpad,
@@ -341,6 +377,8 @@ server.registerTool(
         assignee_name: r.assignee_name,
         text: r.text,
         done: r.done === 1,
+        priority: r.priority,
+        due_at_ms: r.due_at_ms,
       })),
     );
   },
@@ -387,6 +425,8 @@ server.registerTool(
       rows.map((r) => ({
         id: r.id,
         display_name: r.display_name,
+        email: r.email,
+        is_me: r.is_me === 1,
         n_meetings: r.n_meetings,
         updated_at_ms: r.updated_at_ms,
       })),
@@ -418,6 +458,8 @@ server.registerTool(
       person: {
         id: person.id,
         display_name: person.display_name,
+        email: person.email,
+        is_me: person.is_me === 1,
         n_meetings: person.n_meetings,
         last_heard_ms: person.last_heard_ms,
         last_meeting: person.last_meeting_id
@@ -841,6 +883,572 @@ server.registerTool(
         }
       });
       return { count: renames.length, renames };
+    });
+  },
+);
+
+// =========================================================================
+// EXTENDED DATA TOOLS (Phase 3)
+// =========================================================================
+//
+// Coverage parity with the app's DATA actions. Everything here is a pure
+// SQLite read/write — live-service actions (recording, transcription, notes
+// generation, calendar OAuth/sync, voice-similarity matching) and
+// app-configuration backed by settings.json (LLM providers + secrets, notes
+// templates, languages) are intentionally NOT exposed: a DB-direct process
+// can't reach the running app's services, and mirroring settings.json risks
+// racing the app's own writes.
+
+// --- Reads ----------------------------------------------------------------
+
+server.registerTool(
+  "list_personal_tasks",
+  {
+    description:
+      "List the user's standalone personal to-dos — the global task list NOT tied to any meeting (Scribe's Personal tasks view). Returns id, text, done, due date. For meeting action items use get_action_items instead.",
+    inputSchema: {
+      open_only: z
+        .boolean()
+        .optional()
+        .describe("Only return items not marked done."),
+    },
+  },
+  async ({ open_only }) => {
+    const rows = listPersonalTasks().filter((r) =>
+      open_only ? r.done === 0 : true,
+    );
+    return ok(
+      rows.map((r) => ({
+        id: r.id,
+        text: r.text,
+        done: r.done === 1,
+        due_at_ms: r.due_at_ms,
+        created_at_ms: r.created_at_ms,
+      })),
+    );
+  },
+);
+
+server.registerTool(
+  "list_tags",
+  {
+    description:
+      "List every tag in the workspace with how many meetings carry each. Use this to discover existing tags before tag_meeting (reuse names instead of creating near-duplicates), or to manage tags with update_tag / delete_tags.",
+    inputSchema: {},
+  },
+  async () => {
+    const rows = listAllTags();
+    return ok(
+      rows.map((t) => ({
+        id: t.id,
+        name: t.name,
+        color: t.color,
+        auto: t.auto === 1,
+        n_meetings: t.n_meetings,
+      })),
+    );
+  },
+);
+
+server.registerTool(
+  "list_calendar_events",
+  {
+    description:
+      "List synced calendar events overlapping a time window (epoch ms). Each event has title, time range, location, hangout link, attendees, and the linked meeting id (if any). Use this to find an event to attach via link_calendar_event. Read-only over already-synced data — connecting accounts and pulling fresh events happens in the Scribe app.",
+    inputSchema: {
+      from_ms: z.number().int().describe("Window start (epoch ms)."),
+      to_ms: z.number().int().describe("Window end (epoch ms)."),
+    },
+  },
+  async ({ from_ms, to_ms }) => {
+    const rows = listCalendarEvents(from_ms, to_ms);
+    return ok(
+      rows.map((e) => ({
+        id: e.id,
+        title: e.title,
+        start_at_ms: e.start_at_ms,
+        end_at_ms: e.end_at_ms,
+        location: e.location,
+        hangout_link: e.hangout_link,
+        attendees: safeJson(e.attendees_json ?? "[]"),
+        linked_meeting_id: e.meeting_id,
+      })),
+    );
+  },
+);
+
+server.registerTool(
+  "list_folders",
+  {
+    description:
+      "List the meeting folders (the sidebar tree). Returns id, name, parent_id and position so you can reconstruct the hierarchy. Use folder ids with move_meeting, or manage folders with create_folder / rename_folder / delete_folder.",
+    inputSchema: {},
+  },
+  async () => {
+    const rows = listFolders();
+    return ok(
+      rows.map((f) => ({
+        id: f.id,
+        name: f.name,
+        parent_id: f.parent_id,
+        position: f.position,
+      })),
+    );
+  },
+);
+
+// --- Personal tasks -------------------------------------------------------
+
+server.registerTool(
+  "add_personal_tasks",
+  {
+    description:
+      "Add one or many standalone personal to-dos (not tied to a meeting) in a single atomic call. Each item has text and an optional due date (epoch ms). For meeting-scoped action items use add_action_items instead.",
+    inputSchema: {
+      items: z
+        .array(
+          z.object({
+            text: z.string().min(1).max(500),
+            due_at_ms: z.number().int().nullable().optional(),
+          }),
+        )
+        .min(1)
+        .max(100),
+    },
+  },
+  async ({ items }) => {
+    return runWrite("add_personal_tasks", { count: items.length }, () => {
+      const tasks = transaction(() =>
+        items.map((it) => createPersonalTask(it.text, it.due_at_ms ?? null)),
+      );
+      return { count: tasks.length, tasks };
+    });
+  },
+);
+
+server.registerTool(
+  "update_personal_tasks",
+  {
+    description:
+      "Update one or many personal to-dos in a single atomic call. For each item set any of: done, text, due_at_ms (epoch ms, null clears). Omitted fields are left unchanged. Rolls back on any error.",
+    inputSchema: {
+      updates: z
+        .array(
+          z.object({
+            id: z.number().int(),
+            done: z.boolean().optional(),
+            text: z.string().min(1).max(500).optional(),
+            due_at_ms: z.number().int().nullable().optional(),
+          }),
+        )
+        .min(1)
+        .max(200),
+    },
+  },
+  async ({ updates }) => {
+    return runWrite("update_personal_tasks", { count: updates.length }, () => {
+      transaction(() => {
+        for (const u of updates) {
+          const existing = getPersonalTask(u.id);
+          if (!existing) throw new Error(`No personal task with id ${u.id}`);
+          if (u.done !== undefined) setPersonalTaskDone(u.id, u.done);
+          if (u.text !== undefined || u.due_at_ms !== undefined) {
+            updatePersonalTask(
+              u.id,
+              u.text ?? existing.text,
+              u.due_at_ms !== undefined ? u.due_at_ms : existing.due_at_ms,
+            );
+          }
+        }
+      });
+      return { count: updates.length };
+    });
+  },
+);
+
+server.registerTool(
+  "delete_personal_tasks",
+  {
+    description:
+      "Permanently delete one or many personal to-dos in a single atomic call. No undo. Rolls back on any error.",
+    inputSchema: {
+      ids: z.array(z.number().int()).min(1).max(200),
+    },
+  },
+  async ({ ids }) => {
+    return runWrite("delete_personal_tasks", { count: ids.length }, () => {
+      transaction(() => {
+        for (const id of ids) {
+          const existing = getPersonalTask(id);
+          if (!existing) throw new Error(`No personal task with id ${id}`);
+          deletePersonalTask(id);
+        }
+      });
+      return { count: ids.length, deleted: ids };
+    });
+  },
+);
+
+// --- Action item rich fields ----------------------------------------------
+
+server.registerTool(
+  "update_action_items",
+  {
+    description:
+      "Update fields of one or many meeting action items in a single atomic call. For each item set any of: text, done, priority (0=none, 1=low, 2=medium, 3=high), due_at_ms (epoch ms, null clears), assignee_speaker_id (a speaker_id of that task's meeting, or null to unassign). Omitted fields are unchanged. For pure done toggles set_action_items_done also works. Rolls back on any error.",
+    inputSchema: {
+      updates: z
+        .array(
+          z.object({
+            task_id: z.number().int(),
+            text: z.string().min(1).max(500).optional(),
+            done: z.boolean().optional(),
+            priority: z.number().int().min(0).max(3).optional(),
+            due_at_ms: z.number().int().nullable().optional(),
+            assignee_speaker_id: z.string().nullable().optional(),
+          }),
+        )
+        .min(1)
+        .max(200),
+    },
+  },
+  async ({ updates }) => {
+    return runWrite("update_action_items", { count: updates.length }, () => {
+      transaction(() => {
+        for (const u of updates) {
+          const existing = getTask(u.task_id);
+          if (!existing) throw new Error(`No task with id ${u.task_id}`);
+          if (u.text !== undefined) updateTaskText(u.task_id, u.text);
+          if (u.done !== undefined) setActionItemDone(u.task_id, u.done);
+          if (u.priority !== undefined) setTaskPriority(u.task_id, u.priority);
+          if (u.due_at_ms !== undefined) setTaskDueDate(u.task_id, u.due_at_ms);
+          if (u.assignee_speaker_id !== undefined) {
+            setTaskAssignee(u.task_id, u.assignee_speaker_id);
+          }
+        }
+      });
+      return { count: updates.length };
+    });
+  },
+);
+
+// --- Tags (global) --------------------------------------------------------
+
+server.registerTool(
+  "create_tags",
+  {
+    description:
+      "Create one or many standalone tags (not yet attached to any meeting) in a single atomic call. Existing tags with the same name (case-insensitive) are returned as-is — creation is idempotent. Optionally set a color (hex like #6b7280). To attach tags to a meeting use tag_meeting.",
+    inputSchema: {
+      tags: z
+        .array(
+          z.object({
+            name: z.string().min(1).max(60),
+            color: z.string().max(32).nullable().optional(),
+          }),
+        )
+        .min(1)
+        .max(50),
+    },
+  },
+  async ({ tags }) => {
+    return runWrite("create_tags", { count: tags.length }, () => {
+      const created = transaction(() =>
+        tags.map((t) => {
+          const tag = findOrCreateTag(t.name);
+          if (t.color !== undefined && t.color !== null) {
+            setTagColor(tag.id, t.color);
+          }
+          return { id: tag.id, name: tag.name, color: t.color ?? tag.color };
+        }),
+      );
+      return { count: created.length, tags: created };
+    });
+  },
+);
+
+server.registerTool(
+  "update_tag",
+  {
+    description:
+      "Rename a tag and/or change its color, globally (affects every meeting carrying it). Pass name and/or color; omitted fields are unchanged; color null clears it. Renaming to a name that already exists fails — tag names are unique.",
+    inputSchema: {
+      tag_id: z.string(),
+      name: z.string().min(1).max(60).optional(),
+      color: z.string().max(32).nullable().optional(),
+    },
+  },
+  async ({ tag_id, name, color }) => {
+    return runWrite("update_tag", { tag_id }, () => {
+      const existing = getTag(tag_id);
+      if (!existing) throw new Error(`No tag with id ${tag_id}`);
+      if (name !== undefined) renameTag(tag_id, name);
+      if (color !== undefined) setTagColor(tag_id, color);
+      return { tag_id, name: name ?? existing.name };
+    });
+  },
+);
+
+server.registerTool(
+  "delete_tags",
+  {
+    description:
+      "Permanently delete one or many tags in a single atomic call. Each tag is removed from every meeting that carried it (the meetings themselves are untouched). No undo. Rolls back on any error.",
+    inputSchema: {
+      tag_ids: z.array(z.string()).min(1).max(50),
+    },
+  },
+  async ({ tag_ids }) => {
+    return runWrite("delete_tags", { count: tag_ids.length }, () => {
+      transaction(() => {
+        for (const id of tag_ids) {
+          const existing = getTag(id);
+          if (!existing) throw new Error(`No tag with id ${id}`);
+          deleteTag(id);
+        }
+      });
+      return { count: tag_ids.length, deleted: tag_ids };
+    });
+  },
+);
+
+// --- People / voice library -----------------------------------------------
+
+server.registerTool(
+  "update_person",
+  {
+    description:
+      "Update a person in the voice library — the cross-meeting identity, distinct from the per-meeting speaker labels set by rename_speakers. Set display_name and/or email; omitted fields unchanged; email null clears it. A rename here propagates everywhere that person is recognized.",
+    inputSchema: {
+      person_id: z.string().describe("voice_library id (from list_people)."),
+      display_name: z.string().min(1).max(80).optional(),
+      email: z.string().max(200).nullable().optional(),
+    },
+  },
+  async ({ person_id, display_name, email }) => {
+    return runWrite("update_person", { person_id }, () => {
+      const existing = getPersonRow(person_id);
+      if (!existing) throw new Error(`No person with id ${person_id}`);
+      if (display_name !== undefined) renamePerson(person_id, display_name);
+      if (email !== undefined) setPersonEmail(person_id, email);
+      return { person_id };
+    });
+  },
+);
+
+server.registerTool(
+  "delete_person",
+  {
+    description:
+      "Delete a person from the voice library. Their voice fingerprints are removed and any speakers linked to them become unlinked — the meetings and transcripts are untouched. No undo. Does not delete meetings.",
+    inputSchema: {
+      person_id: z.string(),
+    },
+  },
+  async ({ person_id }) => {
+    return runWrite("delete_person", { person_id }, () => {
+      const existing = getPersonRow(person_id);
+      if (!existing) throw new Error(`No person with id ${person_id}`);
+      deletePerson(person_id);
+      return { person_id, deleted: true };
+    });
+  },
+);
+
+server.registerTool(
+  "set_me",
+  {
+    description:
+      'Mark which person in the voice library represents the app user ("you"), clearing any previous one — or pass null to clear the flag entirely. Exactly one person can be "you". This is the identity Scribe uses to recognize you across meetings.',
+    inputSchema: {
+      person_id: z
+        .string()
+        .nullable()
+        .describe("voice_library id to mark as you, or null to clear."),
+    },
+  },
+  async ({ person_id }) => {
+    return runWrite("set_me", { person_id }, () => {
+      if (person_id) {
+        const existing = getPersonRow(person_id);
+        if (!existing) throw new Error(`No person with id ${person_id}`);
+      }
+      markPersonAsMe(person_id);
+      return { person_id };
+    });
+  },
+);
+
+// --- Calendar links -------------------------------------------------------
+
+server.registerTool(
+  "link_calendar_event",
+  {
+    description:
+      "Link a synced calendar event to a meeting (to attach the right attendee list and title). Find event ids with list_calendar_events. A meeting holds at most one event, so this replaces any existing link on that meeting.",
+    inputSchema: {
+      meeting_id: z.string(),
+      event_id: z
+        .string()
+        .describe("Calendar event id from list_calendar_events."),
+    },
+  },
+  async ({ meeting_id, event_id }) => {
+    return runWrite("link_calendar_event", { meeting_id, event_id }, () => {
+      const m = getMeeting(meeting_id);
+      if (!m) throw new Error(`No meeting with id ${meeting_id}`);
+      const ev = getCalendarEvent(event_id);
+      if (!ev) throw new Error(`No calendar event with id ${event_id}`);
+      linkCalendarEventToMeeting(event_id, meeting_id);
+      return { meeting_id, event_id };
+    });
+  },
+);
+
+server.registerTool(
+  "unlink_calendar_event",
+  {
+    description:
+      "Remove the calendar-event link from a meeting. The event itself is kept; only the association is cleared.",
+    inputSchema: {
+      meeting_id: z.string(),
+    },
+  },
+  async ({ meeting_id }) => {
+    return runWrite("unlink_calendar_event", { meeting_id }, () => {
+      clearLinkForMeeting(meeting_id);
+      return { meeting_id, unlinked: true };
+    });
+  },
+);
+
+// --- Folders + meeting organization ---------------------------------------
+
+server.registerTool(
+  "create_folder",
+  {
+    description:
+      "Create a meeting folder in the sidebar tree. Optionally nest it under a parent (parent_id from list_folders; null/omit = top level). Returns the new folder id for use with move_meeting.",
+    inputSchema: {
+      name: z.string().min(1).max(120),
+      parent_id: z.string().nullable().optional(),
+    },
+  },
+  async ({ name, parent_id }) => {
+    return runWrite("create_folder", { name }, () => {
+      const parent = parent_id ?? null;
+      if (parent && !getFolder(parent)) {
+        throw new Error(`No folder with id ${parent}`);
+      }
+      const folder = createFolder(name, parent);
+      return { folder };
+    });
+  },
+);
+
+server.registerTool(
+  "rename_folder",
+  {
+    description: "Rename a meeting folder.",
+    inputSchema: {
+      folder_id: z.string(),
+      name: z.string().min(1).max(120),
+    },
+  },
+  async ({ folder_id, name }) => {
+    return runWrite("rename_folder", { folder_id, name }, () => {
+      const existing = getFolder(folder_id);
+      if (!existing) throw new Error(`No folder with id ${folder_id}`);
+      renameFolder(folder_id, name);
+      return { folder_id, name };
+    });
+  },
+);
+
+server.registerTool(
+  "delete_folder",
+  {
+    description:
+      "Delete a meeting folder. Its contents (subfolders and meetings) are NOT deleted — they move up to the deleted folder's parent. No meetings are lost.",
+    inputSchema: {
+      folder_id: z.string(),
+    },
+  },
+  async ({ folder_id }) => {
+    return runWrite("delete_folder", { folder_id }, () => {
+      const existing = getFolder(folder_id);
+      if (!existing) throw new Error(`No folder with id ${folder_id}`);
+      deleteFolder(folder_id);
+      return { folder_id, deleted: true };
+    });
+  },
+);
+
+server.registerTool(
+  "move_meeting",
+  {
+    description:
+      "Move a meeting into a folder (folder_id from list_folders), or pass null to move it back to the top level. Appends to the end of the destination.",
+    inputSchema: {
+      meeting_id: z.string(),
+      folder_id: z
+        .string()
+        .nullable()
+        .describe("Destination folder id, or null for top level."),
+    },
+  },
+  async ({ meeting_id, folder_id }) => {
+    return runWrite("move_meeting", { meeting_id, folder_id }, () => {
+      const m = getMeeting(meeting_id);
+      if (!m) throw new Error(`No meeting with id ${meeting_id}`);
+      moveMeetingToFolder(meeting_id, folder_id);
+      return { meeting_id, folder_id };
+    });
+  },
+);
+
+server.registerTool(
+  "set_meeting_pinned",
+  {
+    description:
+      "Pin or unpin a meeting. Pinned meetings sort to the top of the sidebar, above folders.",
+    inputSchema: {
+      meeting_id: z.string(),
+      pinned: z.boolean(),
+    },
+  },
+  async ({ meeting_id, pinned }) => {
+    return runWrite("set_meeting_pinned", { meeting_id, pinned }, () => {
+      const m = getMeeting(meeting_id);
+      if (!m) throw new Error(`No meeting with id ${meeting_id}`);
+      setMeetingPinned(meeting_id, pinned);
+      return { meeting_id, pinned };
+    });
+  },
+);
+
+// --- Meeting deletion ------------------------------------------------------
+
+server.registerTool(
+  "delete_meeting",
+  {
+    description:
+      "Permanently delete a meeting: its transcript, speakers, action items, tags, and recorded audio files are all removed, and any calendar link is cleared. THIS CANNOT BE UNDONE — prefer confirming with the user first. Does not touch the voice library.",
+    inputSchema: {
+      meeting_id: z.string(),
+    },
+  },
+  async ({ meeting_id }) => {
+    return runWrite("delete_meeting", { meeting_id }, () => {
+      const m = getMeeting(meeting_id);
+      if (!m) throw new Error(`No meeting with id ${meeting_id}`);
+      deleteMeeting(meeting_id);
+      // Best-effort removal of the on-disk audio dir, mirroring
+      // electron/ipc/meetings.ts. Fire-and-forget: a failed unlink must not
+      // fail the DB delete that already committed.
+      const dir = path.join(resolveUserDataDir(), "meetings", meeting_id);
+      void rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      return { meeting_id, deleted: true };
     });
   },
 );

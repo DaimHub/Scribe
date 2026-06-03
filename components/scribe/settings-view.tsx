@@ -1322,6 +1322,7 @@ function AiProviderSection() {
             />
           </FieldRow>
           <KbCheckRow pathDraft={kbPath} />
+          <CompanyKbSection />
         </>
       )}
 
@@ -1550,6 +1551,156 @@ function formatBytes(n: number): string {
  * it can fire against the in-flight draft (not the persisted value), and
  * so each Settings open starts fresh.
  */
+type CompanyKbStatus = Awaited<
+  ReturnType<typeof window.scribe.llm.getCompanyKbStatus>
+>;
+
+function CompanyKbStatusLine({
+  status,
+}: {
+  status: CompanyKbStatus | null;
+}) {
+  const t = useT();
+  if (!status) {
+    return <span className="text-[12px] text-muted-foreground">…</span>;
+  }
+  if (!status.configured) {
+    return (
+      <span className="text-[12px] text-muted-foreground">
+        {t("settings.ai.companyKb.notConfigured")}
+      </span>
+    );
+  }
+  const parts: string[] = [];
+  if (status.conflicted.length) {
+    parts.push(t("settings.ai.companyKb.conflict"));
+  } else if (status.ahead || status.behind) {
+    parts.push(`↑${status.ahead} ↓${status.behind}`);
+  } else if (status.cloned) {
+    parts.push(t("settings.ai.companyKb.upToDate"));
+  }
+  if (status.dirty) parts.push(t("settings.ai.companyKb.localChanges"));
+  const last = status.lastPullMs
+    ? new Date(status.lastPullMs).toLocaleString()
+    : t("settings.ai.companyKb.never");
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5 text-[12px] text-muted-foreground">
+      <span className="truncate">
+        {status.branch ? `${status.branch} · ` : ""}
+        {parts.join(" · ")}
+      </span>
+      {status.lastError ? (
+        <span className="truncate text-destructive">
+          {t("settings.ai.companyKb.errorPrefix")} {status.lastError}
+        </span>
+      ) : (
+        <span className="truncate">
+          {t("settings.ai.companyKb.lastSync")} {last}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Configure + sync the git-backed company knowledge base. Rendered under the
+ *  KB folder field for the agent-capable providers (Anthropic, Claude Code).
+ *  See electron/services/kb-git.ts. */
+function CompanyKbSection() {
+  const t = useT();
+  const [status, setStatus] = useState<CompanyKbStatus | null>(null);
+  const [urlDraft, setUrlDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void window.scribe.llm.getCompanyKbStatus().then((s) => {
+      if (!alive) return;
+      setStatus(s);
+      setUrlDraft(s.repoUrl ?? "");
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  async function run(op: () => Promise<CompanyKbStatus>) {
+    setBusy(true);
+    try {
+      setStatus(await op());
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const connect = () => {
+    const url = urlDraft.trim();
+    if (url) void run(() => window.scribe.llm.setCompanyKbRepoUrl(url));
+  };
+  const disconnect = () =>
+    void run(async () => {
+      const s = await window.scribe.llm.clearCompanyKbRepoUrl();
+      setUrlDraft("");
+      return s;
+    });
+  const sync = () => void run(() => window.scribe.llm.syncCompanyKb());
+
+  return (
+    <>
+      <FieldRow
+        label={t("settings.ai.companyKb.label")}
+        description={t("settings.ai.companyKb.desc")}
+      >
+        <Input
+          className="w-72"
+          value={urlDraft}
+          onChange={(e) => setUrlDraft(e.target.value)}
+          placeholder={t("settings.ai.companyKb.repoPlaceholder")}
+          spellCheck={false}
+          autoCapitalize="off"
+          disabled={busy}
+        />
+      </FieldRow>
+      <div className="flex items-center justify-between gap-3 py-1">
+        <CompanyKbStatusLine status={status} />
+        <div className="flex shrink-0 items-center gap-2">
+          {status?.cloned && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={sync}
+              disabled={busy}
+            >
+              {busy
+                ? t("settings.ai.companyKb.busy")
+                : t("settings.ai.companyKb.sync")}
+            </Button>
+          )}
+          {status?.configured ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={disconnect}
+              disabled={busy}
+            >
+              {t("settings.ai.companyKb.disconnect")}
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              onClick={connect}
+              disabled={busy || !urlDraft.trim()}
+            >
+              {busy
+                ? t("settings.ai.companyKb.busy")
+                : t("settings.ai.companyKb.connect")}
+            </Button>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
 function KbCheckRow({ pathDraft }: { pathDraft: string }) {
   const t = useT();
   const [result, setResult] = useState<KbCheckResult | null>(null);
