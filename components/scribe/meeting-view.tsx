@@ -10,6 +10,7 @@ import { TranscriptView } from "./transcript-view";
 import { NotesView } from "./notes-view";
 import { SummaryView } from "./summary-view";
 import { BulletsView } from "./bullets-view";
+import { GitView } from "./git-view";
 import { ScratchpadView } from "./scratchpad-view";
 import { ProcessingProgress } from "./processing-progress";
 import { AudioPlayer } from "./audio-player";
@@ -101,6 +102,7 @@ export function MeetingView() {
                   badge={detail.tasks.length || undefined}
                 />
                 <TabSlot value="scratchpad" label={t("meeting.tab.scratchpad")} />
+                <TabSlot value="git" label={t("meeting.tab.git")} />
               </TabsList>
             </div>
           </div>
@@ -131,6 +133,9 @@ export function MeetingView() {
           </TabsContent>
           <TabsContent value="scratchpad" keepMounted className="m-0 outline-none">
             <ScratchpadView detail={detail} />
+          </TabsContent>
+          <TabsContent value="git" keepMounted className="m-0 outline-none">
+            <GitView detail={detail} />
           </TabsContent>
         </ScrollArea>
       </Tabs>

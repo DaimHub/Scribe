@@ -71,6 +71,13 @@ export const es: Dictionary = {
   "meeting.tab.tasks": "Tareas",
   "meeting.tab.bullets": "Puntos clave",
   "meeting.tab.scratchpad": "Bloc de notas",
+  "meeting.tab.git": "Git",
+  "git.empty":
+    "Aún no hay nota versionada para esta reunión — genera las notas para crear su archivo Markdown.",
+  "git.section.company": "Equipo — compartido vía git (subido al repo de la empresa)",
+  "git.section.personal": "Personal — solo local, nunca se sube",
+  "git.history": "Historial",
+  "git.noCommits": "Aún no hay commits.",
   "player.play": "Reproducir",
   "player.pause": "Pausa",
   "player.seek": "Posición",

@@ -68,6 +68,13 @@ export const en = {
   "meeting.tab.tasks": "Tasks",
   "meeting.tab.bullets": "Key points",
   "meeting.tab.scratchpad": "Scratch pad",
+  "meeting.tab.git": "Git",
+  "git.empty":
+    "No versioned note for this meeting yet — generate the notes to create its Markdown file.",
+  "git.section.company": "Team — shared via git (pushed to the company repo)",
+  "git.section.personal": "Personal — local only, never pushed",
+  "git.history": "History",
+  "git.noCommits": "No commits yet.",
   "player.play": "Play",
   "player.pause": "Pause",
   "player.seek": "Seek",
