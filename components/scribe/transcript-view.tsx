@@ -36,6 +36,13 @@ export function TranscriptView({ detail }: { detail: MeetingDetail }) {
     playback.meetingId === detail.meeting.id ? playback.activeSegmentIdx : -1;
   const hasAudio = !!(detail.meeting.mic_wav_path || detail.meeting.sys_wav_path);
   const meetingId = detail.meeting.id;
+  // The transcript tab is `keepMounted` (preserves scroll/measurements across
+  // tab switches), so this renders even while the Summary tab is showing —
+  // i.e. inside a `display:none` panel. Virtualizing a hidden container makes
+  // every segment measure 0px, so the virtualizer thinks they ALL fit, renders
+  // the entire transcript, re-measures 0, and loops forever (React error #185,
+  // a blank "Application error" on load). Only virtualize when actually shown.
+  const isActiveTab = useScribe((s) => s.meetingTab === "transcript");
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null);
@@ -59,7 +66,15 @@ export function TranscriptView({ detail }: { detail: MeetingDetail }) {
       if (!containerRef.current || !scrollEl) return;
       const container = containerRef.current.getBoundingClientRect();
       const viewport = scrollEl.getBoundingClientRect();
-      setScrollMargin(container.top - viewport.top + scrollEl.scrollTop);
+      // Round to whole pixels and bail when unchanged. Sub-pixel jitter from
+      // getBoundingClientRect() (transforms / devicePixelRatio) otherwise feeds
+      // the ResizeObserver → setState → re-render → virtualizer reflow → RO
+      // cycle into an infinite loop (React error #185 "Maximum update depth")
+      // in production builds — a blank "Application error" on load.
+      const next = Math.round(
+        container.top - viewport.top + scrollEl.scrollTop,
+      );
+      setScrollMargin((prev) => (prev === next ? prev : next));
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -91,7 +106,7 @@ export function TranscriptView({ detail }: { detail: MeetingDetail }) {
     return <TranscriptEmptyOrLoading meetingId={detail.meeting.id} />;
   }
 
-  const items = scrollEl ? virtualizer.getVirtualItems() : [];
+  const items = scrollEl && isActiveTab ? virtualizer.getVirtualItems() : [];
 
   return (
     <div ref={containerRef} className="mx-auto max-w-3xl px-8 py-6">

@@ -9,6 +9,7 @@ import { RecordingBar } from "./recording-bar";
 import { TopBar } from "./top-bar";
 import { CommandPalette } from "./command-palette";
 import { FindBar } from "./find-bar";
+import { ViewErrorBoundary } from "./error-boundary";
 import { useScribe } from "@/lib/store";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -83,6 +84,7 @@ function AppShellInner() {
   const error = useScribe((s) => s.error);
   const clearError = useScribe((s) => s.clearError);
   const activeSection = useScribe((s) => s.activeSection);
+  const selectedId = useScribe((s) => s.selectedId);
 
   useGlobalShortcuts();
   useSmartAutoRefresh();
@@ -93,33 +95,38 @@ function AppShellInner() {
 
       <SidebarInset className="relative flex h-full min-w-0 flex-1 flex-col bg-background">
         <TopBar />
-        {activeSection === "meetings" && <MeetingView />}
-        {activeSection === "tasks" && <TasksView />}
-        {activeSection === "calendar" && (
-          <Suspense fallback={<LazyViewFallback />}>
-            <CalendarView />
-          </Suspense>
-        )}
-        {activeSection === "people" && (
-          <Suspense fallback={<LazyViewFallback />}>
-            <PeopleView />
-          </Suspense>
-        )}
-        {activeSection === "git" && (
-          <Suspense fallback={<LazyViewFallback />}>
-            <GitDashboard />
-          </Suspense>
-        )}
-        {activeSection === "doc" && (
-          <Suspense fallback={<LazyViewFallback />}>
-            <DocView />
-          </Suspense>
-        )}
-        {activeSection === "settings" && (
-          <Suspense fallback={<LazyViewFallback />}>
-            <SettingsView />
-          </Suspense>
-        )}
+        <ViewErrorBoundary
+          label={activeSection}
+          resetKey={`${activeSection}:${selectedId ?? ""}`}
+        >
+          {activeSection === "meetings" && <MeetingView />}
+          {activeSection === "tasks" && <TasksView />}
+          {activeSection === "calendar" && (
+            <Suspense fallback={<LazyViewFallback />}>
+              <CalendarView />
+            </Suspense>
+          )}
+          {activeSection === "people" && (
+            <Suspense fallback={<LazyViewFallback />}>
+              <PeopleView />
+            </Suspense>
+          )}
+          {activeSection === "git" && (
+            <Suspense fallback={<LazyViewFallback />}>
+              <GitDashboard />
+            </Suspense>
+          )}
+          {activeSection === "doc" && (
+            <Suspense fallback={<LazyViewFallback />}>
+              <DocView />
+            </Suspense>
+          )}
+          {activeSection === "settings" && (
+            <Suspense fallback={<LazyViewFallback />}>
+              <SettingsView />
+            </Suspense>
+          )}
+        </ViewErrorBoundary>
       </SidebarInset>
 
       <RecordingBar />
