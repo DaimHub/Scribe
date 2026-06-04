@@ -29,6 +29,9 @@ export interface MeetingRow {
   pinned: 0 | 1;
   /** "company" → note synced to the shared git repo; "personal" → local only. */
   visibility: "company" | "personal";
+  /** Relative path (within the meeting's repo) of the KB folder its note is
+   *  filed under; NULL = "loose" (note in meetings/, shown at the section root). */
+  kb_folder: string | null;
   pipeline_json: string | null;
   /** Per-meeting override of the notes template. Null = use the global
    *  default at generation time. Persisted so regeneration reuses the same
@@ -428,6 +431,11 @@ export function initDb(): DatabaseSync {
       "ALTER TABLE meetings ADD COLUMN visibility TEXT NOT NULL DEFAULT 'personal'",
     );
   }
+  if (!hasCol("kb_folder")) {
+    // Relative path (within the meeting's repo) of the KB folder its note is
+    // filed under. NULL = loose (note in meetings/, shown at the section root).
+    db.exec("ALTER TABLE meetings ADD COLUMN kb_folder TEXT");
+  }
   const folderCols = db
     .prepare("PRAGMA table_info(folders)")
     .all() as Array<{ name: string }>;
@@ -547,7 +555,7 @@ export function initDb(): DatabaseSync {
   }
 
   stmts.insertMeeting = db.prepare(
-    `INSERT INTO meetings (id, title, started_at_ms, status) VALUES (?, ?, ?, 'recording')`,
+    `INSERT INTO meetings (id, title, started_at_ms, status, visibility, kb_folder) VALUES (?, ?, ?, 'recording', ?, ?)`,
   );
   stmts.finalizeMeeting = db.prepare(
     `UPDATE meetings
@@ -901,9 +909,17 @@ export function createMeeting(opts: {
   id: string;
   title?: string;
   startedAtMs: number;
+  visibility?: "company" | "personal";
+  kbFolder?: string | null;
 }): void {
   initDb();
-  stmts.insertMeeting.run(opts.id, opts.title ?? "Untitled meeting", opts.startedAtMs);
+  stmts.insertMeeting.run(
+    opts.id,
+    opts.title ?? "Untitled meeting",
+    opts.startedAtMs,
+    opts.visibility ?? "personal",
+    opts.kbFolder ?? null,
+  );
   broadcastTreeInvalidated();
 }
 
@@ -1015,6 +1031,21 @@ export function setMeetingVisibility(
     visibility,
     id,
   );
+  broadcastTreeInvalidated();
+}
+
+/** Set a meeting's KB folder (relative path within its repo) + visibility in one
+ *  shot. Used when starting a meeting note in a folder, and by folder-reorg
+ *  reconciliation. kbFolder NULL = loose. */
+export function setMeetingFolder(
+  id: string,
+  visibility: "company" | "personal",
+  kbFolder: string | null,
+): void {
+  const db = initDb();
+  db.prepare(
+    `UPDATE meetings SET visibility = ?, kb_folder = ? WHERE id = ?`,
+  ).run(visibility, kbFolder, id);
   broadcastTreeInvalidated();
 }
 

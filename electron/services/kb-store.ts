@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import matter from "gray-matter";
 
@@ -91,9 +91,16 @@ export function noteFileName(fm: NoteFrontMatter): string {
   return `${datePart}-${slugify(fm.title)}-${id8}.md`;
 }
 
-/** Absolute path of a note within a repo's meetings/ dir. */
-export function meetingNotePath(repoDir: string, fm: NoteFrontMatter): string {
-  return path.join(repoDir, "meetings", noteFileName(fm));
+/** Absolute path of a meeting's note within its repo. Filed under `kbFolder`
+ *  (a path relative to the repo root) when set, else the default `meetings/`
+ *  dir for "loose" meetings. */
+export function meetingNotePath(
+  repoDir: string,
+  fm: NoteFrontMatter,
+  kbFolder?: string | null,
+): string {
+  const sub = kbFolder && kbFolder.trim() ? kbFolder : "meetings";
+  return path.join(repoDir, sub, noteFileName(fm));
 }
 
 /** Serialize front-matter + body into a Markdown file string. */
@@ -138,26 +145,39 @@ export async function writeNoteFile(
 /** Scan a repo's `meetings/` dir for note files. Returns [] if the dir is
  *  absent (KB not cloned yet). Malformed/unreadable files are skipped, never
  *  thrown — one bad file must not break the whole index. */
-export async function scanMeetingNotes(repoDir: string): Promise<ParsedNote[]> {
-  const dir = path.join(repoDir, "meetings");
-  let names: string[];
-  try {
-    names = await readdir(dir);
-  } catch {
-    return [];
-  }
+/** Dirs never scanned for notes (mirrors the KB tree's skip set). */
+const NOTE_SCAN_SKIP = new Set([".git", ".obsidian", ".trash", "node_modules"]);
+
+/** Recursively collect every note-with-`id` (i.e. meeting notes) in a repo —
+ *  loose ones under `meetings/` and folder-filed ones anywhere else. Reference
+ *  docs (no `id` front-matter) are ignored. `excludeDirs` skips nested repos
+ *  (e.g. the personal `perso/` dir when scanning the company root). */
+export async function scanMeetingNotes(
+  repoDir: string,
+  excludeDirs: string[] = [],
+): Promise<ParsedNote[]> {
+  const excluded = new Set(excludeDirs.map((d) => path.resolve(d)));
   const out: ParsedNote[] = [];
-  for (const name of names) {
-    if (!name.endsWith(".md")) continue;
-    const abs = path.join(dir, name);
-    try {
-      const st = await stat(abs);
-      if (!st.isFile()) continue;
-      const note = await readNoteFile(abs);
-      if (note.frontMatter?.id) out.push(note);
-    } catch {
-      /* skip unreadable / malformed front-matter */
+  async function walk(dir: string, depth: number): Promise<void> {
+    if (depth > 12 || excluded.has(path.resolve(dir))) return;
+    const ents = await readdir(dir, { withFileTypes: true }).catch(() => null);
+    if (!ents) return;
+    for (const ent of ents) {
+      const name = ent.name;
+      if (name.startsWith(".") || NOTE_SCAN_SKIP.has(name)) continue;
+      const abs = path.join(dir, name);
+      if (ent.isDirectory()) {
+        await walk(abs, depth + 1);
+      } else if (ent.isFile() && name.endsWith(".md")) {
+        try {
+          const note = await readNoteFile(abs);
+          if (note.frontMatter?.id) out.push(note);
+        } catch {
+          /* skip unreadable / malformed front-matter */
+        }
+      }
     }
   }
+  await walk(repoDir, 0);
   return out;
 }

@@ -1,4 +1,4 @@
-import { existsSync, watch, type FSWatcher } from "node:fs";
+import { existsSync, watch, type Dirent, type FSWatcher } from "node:fs";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { broadcast, broadcastTreeInvalidated } from "./broadcast.js";
@@ -102,7 +102,7 @@ export async function rebuildKbIndex(): Promise<{
   ensureSchema();
   const paths = await resolveCompanyKbPaths();
   const company = existsSync(paths.company)
-    ? await scanMeetingNotes(paths.company)
+    ? await scanMeetingNotes(paths.company, [paths.privateDir])
     : [];
   const personal = existsSync(paths.privateDir)
     ? await scanMeetingNotes(paths.privateDir)
@@ -231,6 +231,108 @@ export async function listKbEntries(): Promise<{
     }
   }
   return out;
+}
+
+// --- File-tree browser ----------------------------------------------------
+
+export interface KbTreeNode {
+  name: string;
+  /** Absolute path — opened in the OS editor on click (files only). */
+  path: string;
+  type: "file" | "dir";
+  /** Present (possibly empty) for type="dir". */
+  children?: KbTreeNode[];
+}
+
+/** Dirs/files never surfaced in the KB tree. `meetings/` is excluded because
+ *  meeting notes are listed separately (from the index, as meetings), not as
+ *  raw docs. */
+const KB_TREE_SKIP = new Set([
+  ".git",
+  ".obsidian",
+  ".trash",
+  "node_modules",
+  "meetings",
+]);
+
+/** Recursively walk a KB folder into a Markdown-only tree. Dirs with no `.md`
+ *  descendant are pruned, dotfiles + the skip set are ignored, and a node
+ *  budget + depth cap keep a huge vault from blowing up the renderer. */
+async function walkKbDir(
+  dir: string,
+  depth: number,
+  budget: { n: number },
+  skip: Set<string>,
+): Promise<KbTreeNode[]> {
+  if (depth > 12 || budget.n <= 0) return [];
+  let ents: Dirent[];
+  try {
+    ents = await readdir(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const dirs: KbTreeNode[] = [];
+  const files: KbTreeNode[] = [];
+  for (const ent of ents) {
+    if (budget.n <= 0) break;
+    const name = ent.name;
+    if (name.startsWith(".") || KB_TREE_SKIP.has(name)) continue;
+    const abs = path.join(dir, name);
+    if (ent.isDirectory()) {
+      // Keep every folder (even empty) — folders are organizational units the
+      // user records meetings into, and `+New folder` must show its result.
+      const children = await walkKbDir(abs, depth + 1, budget, skip);
+      dirs.push({ name, path: abs, type: "dir", children });
+    } else if (ent.isFile() && /\.(md|markdown)$/i.test(name)) {
+      // A materialized meeting note is rendered as a meeting row (from the DB),
+      // not as a doc — skip it here so the tree doesn't double-list it.
+      if (skip.has(path.resolve(abs))) continue;
+      budget.n -= 1;
+      files.push({
+        name: name.replace(/\.(md|markdown)$/i, ""),
+        path: abs,
+        type: "file",
+      });
+    }
+  }
+  dirs.sort((a, b) => a.name.localeCompare(b.name));
+  files.sort((a, b) => a.name.localeCompare(b.name));
+  return [...dirs, ...files];
+}
+
+/** Both KB folders as recursive Markdown file trees — the Git view's
+ *  arborescence browser. Shows the user's actual folder layout (e.g. an
+ *  imported `knowledge_base/`), not just a fixed `reference/` dir. */
+export async function listKbTree(): Promise<{
+  companyRoot: string;
+  personalRoot: string;
+  company: KbTreeNode[];
+  personal: KbTreeNode[];
+}> {
+  ensureSchema();
+  const paths = await resolveCompanyKbPaths();
+  // Meeting-note files are rendered as meeting rows (from the DB), not as docs —
+  // skip them so the tree doesn't double-list them. kb_notes holds each note's
+  // abs_path; restrict to ids that are actual meetings.
+  const skip = new Set(
+    (
+      initDb()
+        .prepare(
+          "SELECT abs_path FROM kb_notes WHERE id IN (SELECT id FROM meetings)",
+        )
+        .all() as Array<{ abs_path: string }>
+    ).map((r) => path.resolve(r.abs_path)),
+  );
+  const company = await walkKbDir(paths.company, 0, { n: 4000 }, skip);
+  return {
+    // Section roots — so the UI can create files/folders at the top level.
+    companyRoot: paths.company,
+    personalRoot: paths.privateDir,
+    // `perso/` lives inside the company folder but is surfaced as its own
+    // section (PERSO), so drop it from the company tree to avoid duplication.
+    company: company.filter((n) => n.name !== "perso"),
+    personal: await walkKbDir(paths.privateDir, 0, { n: 4000 }, skip),
+  };
 }
 
 // --- Watcher --------------------------------------------------------------

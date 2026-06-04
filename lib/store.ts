@@ -64,6 +64,7 @@ export type SidebarSection =
   | "calendar"
   | "people"
   | "git"
+  | "doc"
   | "settings";
 export type MeetingTab =
   | "summary"
@@ -148,6 +149,10 @@ interface ScribeState {
 
   // New: section nav (meetings tree / tasks / calendar)
   activeSection: SidebarSection;
+  /** KB docs open as tabs in the in-app viewer (section "doc"). */
+  openDocs: string[];
+  /** The active doc tab's path (the one shown). */
+  activeDocPath: string | null;
   // Last non-"settings" section, so closing settings returns the user where
   // they were before they opened it.
   previousSection: SidebarSection;
@@ -211,7 +216,10 @@ interface ScribeState {
   init: () => Promise<void>;
   loadTree: () => Promise<void>;
   selectMeeting: (id: string | null) => Promise<void>;
-  startRecording: (opts?: { folderId?: string | null }) => Promise<void>;
+  startRecording: (opts?: {
+    visibility?: "company" | "personal";
+    kbFolder?: string | null;
+  }) => Promise<void>;
   stopRecording: () => Promise<void>;
   startRecordingForEvent: (eventId: string) => Promise<void>;
   transcribe: (meetingId: string, numSpeakers?: number) => Promise<void>;
@@ -266,6 +274,15 @@ interface ScribeState {
 
   // New actions
   setActiveSection: (s: SidebarSection) => void;
+  /** Open a KB Markdown doc in the in-app viewer (adds a tab, switches to
+   *  section "doc"). */
+  openDoc: (path: string) => void;
+  /** Close a doc tab. Activates a neighbor, or leaves "doc" if none remain. */
+  closeDoc: (path: string) => void;
+  /** Repoint open doc tabs after a file/folder was moved on disk, so a tab
+   *  keeps pointing at the same note. Rewrites the moved path and any tab under
+   *  a moved folder; preserves focus/section (no close/reopen). */
+  renameOpenDoc: (oldPath: string, newPath: string) => void;
   setMeetingTab: (t: MeetingTab) => void;
   setSearchQuery: (q: string) => void;
   runSearch: (q: string) => Promise<void>;
@@ -578,6 +595,8 @@ export const useScribe = create<ScribeState>((set, get) => ({
 
   activeSection: "meetings",
   previousSection: "meetings",
+  openDocs: [],
+  activeDocPath: null,
   meetingTab: "transcript",
   searchQuery: "",
   searchResults: [],
@@ -812,14 +831,10 @@ export const useScribe = create<ScribeState>((set, get) => ({
   async startRecording(opts) {
     set({ recording: { kind: "starting" }, error: null, systemAudioNotice: false });
     try {
-      const { meetingId } = await window.scribe.audio.startMeeting();
-      if (opts?.folderId) {
-        await window.scribe.tree.move({
-          itemId: meetingId,
-          kind: "meeting",
-          newParentId: opts.folderId,
-        });
-      }
+      const { meetingId } = await window.scribe.audio.startMeeting({
+        visibility: opts?.visibility,
+        kbFolder: opts?.kbFolder,
+      });
       // Warn up front if Screen Recording isn't granted — otherwise system
       // audio fails mid-capture with an opaque error. Don't block: the mic
       // still records, and the notice tells the user how to enable it.
@@ -1286,6 +1301,50 @@ export const useScribe = create<ScribeState>((set, get) => ({
 
   // --- Section nav ----------------------------------------------------------
 
+  openDoc(path) {
+    const cur = get().activeSection;
+    set((s) => ({
+      openDocs: s.openDocs.includes(path) ? s.openDocs : [...s.openDocs, path],
+      activeDocPath: path,
+      activeSection: "doc",
+      // Preserve the real origin section across doc→doc navigation so the
+      // back button returns to where the user came from.
+      previousSection: cur === "doc" ? s.previousSection : cur,
+    }));
+  },
+  closeDoc(path) {
+    set((s) => {
+      const openDocs = s.openDocs.filter((p) => p !== path);
+      if (s.activeDocPath !== path) return { openDocs };
+      const activeDocPath = openDocs[openDocs.length - 1] ?? null;
+      return {
+        openDocs,
+        activeDocPath,
+        activeSection: activeDocPath ? "doc" : s.previousSection,
+      };
+    });
+  },
+  renameOpenDoc(oldPath, newPath) {
+    set((s) => {
+      // Map the moved path itself, plus any tab that lived under a moved
+      // folder. Absolute paths from the main process are "/"-separated.
+      const map = (p: string) =>
+        p === oldPath
+          ? newPath
+          : p.startsWith(oldPath + "/")
+            ? newPath + p.slice(oldPath.length)
+            : p;
+      const openDocs = s.openDocs.map(map);
+      const activeDocPath = s.activeDocPath ? map(s.activeDocPath) : s.activeDocPath;
+      if (
+        openDocs.every((p, i) => p === s.openDocs[i]) &&
+        activeDocPath === s.activeDocPath
+      ) {
+        return {}; // nothing open under the moved path — no-op
+      }
+      return { openDocs, activeDocPath };
+    });
+  },
   setActiveSection(section) {
     const cur = get().activeSection;
     if (cur === section) return;

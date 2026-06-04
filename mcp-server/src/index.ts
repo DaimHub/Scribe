@@ -32,6 +32,7 @@ import {
   listAllTags,
   listCalendarEvents,
   listFolders,
+  listMeetingIdsForTag,
   listMeetings,
   listMeetingsForPerson,
   listPersonalTasks,
@@ -72,6 +73,7 @@ import {
   type MeetingRow,
   type SpeakerRow,
 } from "./db.js";
+import { deleteMeetingNote, writeMeetingNote } from "./kb-notes.js";
 
 const VERSION = "0.1.0";
 
@@ -614,6 +616,10 @@ server.registerTool(
           });
           setStatus(meeting_id, "done");
         });
+        // Write the file-native note (source of truth) + refresh the index, so
+        // the summary lands in the .md even with the app closed. Body rebuilt
+        // from the new summary; clears user_edited like a forced regenerate.
+        writeMeetingNote(meeting_id, { rebuildBody: true });
         return {
           meeting_id,
           updated: true,
@@ -645,6 +651,8 @@ server.registerTool(
       const m = getMeeting(meeting_id);
       if (!m) throw new Error(`No meeting with id ${meeting_id}`);
       setBullets(meeting_id, bullets);
+      // Patch the note's key_points front-matter (body preserved).
+      writeMeetingNote(meeting_id, { rebuildBody: false });
       return { meeting_id, count: bullets.length };
     });
   },
@@ -689,6 +697,9 @@ server.registerTool(
       const m = getMeeting(meeting_id);
       if (!m) throw new Error(`No meeting with id ${meeting_id}`);
       setMeetingTitle(meeting_id, title);
+      // Title is in the front-matter AND the filename slug — this renames the
+      // .md file and drops the old one (body preserved).
+      writeMeetingNote(meeting_id, { rebuildBody: false });
       return { meeting_id, title };
     });
   },
@@ -737,6 +748,8 @@ server.registerTool(
             }),
           ),
         );
+        // Reflect the new action items in the note's front-matter.
+        writeMeetingNote(meeting_id, { rebuildBody: false });
         return { meeting_id, count: tasks.length, tasks };
       },
     );
@@ -765,15 +778,19 @@ server.registerTool(
       "set_action_items_done",
       { count: updates.length },
       () => {
+        const affected = new Set<string>();
         transaction(() => {
           for (const u of updates) {
             const existing = getTask(u.task_id);
             if (!existing) {
               throw new Error(`No task with id ${u.task_id}`);
             }
+            affected.add(existing.meeting_id);
             setActionItemDone(u.task_id, u.done);
           }
         });
+        // Re-materialize each touched meeting's note (action_items front-matter).
+        for (const id of affected) writeMeetingNote(id, { rebuildBody: false });
         return { count: updates.length, updates };
       },
     );
@@ -791,13 +808,17 @@ server.registerTool(
   },
   async ({ task_ids }) => {
     return runWrite("delete_action_items", { count: task_ids.length }, () => {
+      const affected = new Set<string>();
       transaction(() => {
         for (const id of task_ids) {
           const existing = getTask(id);
           if (!existing) throw new Error(`No task with id ${id}`);
+          affected.add(existing.meeting_id);
           deleteActionItem(id);
         }
       });
+      // Re-materialize each touched meeting's note (action_items front-matter).
+      for (const id of affected) writeMeetingNote(id, { rebuildBody: false });
       return { count: task_ids.length, deleted: task_ids };
     });
   },
@@ -833,6 +854,8 @@ server.registerTool(
             return { id: tag.id, name: tag.name };
           }),
         );
+        // Reflect the tags in the note's front-matter.
+        writeMeetingNote(meeting_id, { rebuildBody: false });
         return { meeting_id, tags };
       },
     );
@@ -859,6 +882,8 @@ server.registerTool(
             detachTagFromMeeting(meeting_id, tid);
           }
         });
+        // Reflect the removed tags in the note's front-matter.
+        writeMeetingNote(meeting_id, { rebuildBody: false });
         return { meeting_id, tag_ids, detached: true };
       },
     );
@@ -898,6 +923,11 @@ server.registerTool(
           });
         }
       });
+      // Participants (+ action-item assignees) are derived from speaker names —
+      // re-materialize each touched meeting's note.
+      for (const id of new Set(renames.map((r) => r.meeting_id))) {
+        writeMeetingNote(id, { rebuildBody: false });
+      }
       return { count: renames.length, renames };
     });
   },
@@ -1130,10 +1160,12 @@ server.registerTool(
   },
   async ({ updates }) => {
     return runWrite("update_action_items", { count: updates.length }, () => {
+      const affected = new Set<string>();
       transaction(() => {
         for (const u of updates) {
           const existing = getTask(u.task_id);
           if (!existing) throw new Error(`No task with id ${u.task_id}`);
+          affected.add(existing.meeting_id);
           if (u.text !== undefined) updateTaskText(u.task_id, u.text);
           if (u.done !== undefined) setActionItemDone(u.task_id, u.done);
           if (u.priority !== undefined) setTaskPriority(u.task_id, u.priority);
@@ -1143,6 +1175,8 @@ server.registerTool(
           }
         }
       });
+      // Re-materialize each touched meeting's note (action_items front-matter).
+      for (const id of affected) writeMeetingNote(id, { rebuildBody: false });
       return { count: updates.length };
     });
   },
@@ -1200,6 +1234,13 @@ server.registerTool(
       if (!existing) throw new Error(`No tag with id ${tag_id}`);
       if (name !== undefined) renameTag(tag_id, name);
       if (color !== undefined) setTagColor(tag_id, color);
+      // A rename changes the derived `tags` front-matter on every meeting that
+      // carries it — re-materialize them. (Color isn't in the note files.)
+      if (name !== undefined) {
+        for (const mid of listMeetingIdsForTag(tag_id)) {
+          writeMeetingNote(mid, { rebuildBody: false });
+        }
+      }
       return { tag_id, name: name ?? existing.name };
     });
   },
@@ -1216,13 +1257,18 @@ server.registerTool(
   },
   async ({ tag_ids }) => {
     return runWrite("delete_tags", { count: tag_ids.length }, () => {
+      const affected = new Set<string>();
       transaction(() => {
         for (const id of tag_ids) {
           const existing = getTag(id);
           if (!existing) throw new Error(`No tag with id ${id}`);
+          // Capture carriers BEFORE the cascade drops the meeting_tags rows.
+          for (const mid of listMeetingIdsForTag(id)) affected.add(mid);
           deleteTag(id);
         }
       });
+      // Re-materialize each note that lost the tag from its front-matter.
+      for (const id of affected) writeMeetingNote(id, { rebuildBody: false });
       return { count: tag_ids.length, deleted: tag_ids };
     });
   },
@@ -1316,6 +1362,8 @@ server.registerTool(
       const ev = getCalendarEvent(event_id);
       if (!ev) throw new Error(`No calendar event with id ${event_id}`);
       linkCalendarEventToMeeting(event_id, meeting_id);
+      // Reflect the linked event in the note's front-matter.
+      writeMeetingNote(meeting_id, { rebuildBody: false });
       return { meeting_id, event_id };
     });
   },
@@ -1333,6 +1381,8 @@ server.registerTool(
   async ({ meeting_id }) => {
     return runWrite("unlink_calendar_event", { meeting_id }, () => {
       clearLinkForMeeting(meeting_id);
+      // Drop the calendar_event from the note's front-matter.
+      writeMeetingNote(meeting_id, { rebuildBody: false });
       return { meeting_id, unlinked: true };
     });
   },
@@ -1447,7 +1497,7 @@ server.registerTool(
   "set_meeting_visibility",
   {
     description:
-      'Set whether a meeting\'s notes are shared with the company ("company" → the note file is synced to the shared git KB repo, visible to everyone with repo access) or kept private ("personal" → local only, never pushed). Changing this moves the note file between the company/ and private/ repos on the app\'s next reconcile. Existing meetings default to personal.',
+      'Set whether a meeting\'s notes are shared with the company ("company" → the note file lives in the shared KB repo, visible to everyone with repo access) or kept private ("personal" → local only, never pushed). DESTRUCTIVE FILE MOVE: changing this immediately moves the note .md file between the company/ and personal repos (the old copy is deleted) — confirm with the user before flipping a meeting\'s visibility. Existing meetings default to personal.',
     inputSchema: {
       meeting_id: z.string(),
       visibility: z.enum(["company", "personal"]),
@@ -1461,6 +1511,9 @@ server.registerTool(
         const m = getMeeting(meeting_id);
         if (!m) throw new Error(`No meeting with id ${meeting_id}`);
         setMeetingVisibility(meeting_id, visibility);
+        // Move the note file between repos (company/ ↔ personal) + drop the
+        // stale copy. The MCP owns this now — no app reconcile needed.
+        writeMeetingNote(meeting_id, { rebuildBody: false });
         return { meeting_id, visibility };
       },
     );
@@ -1473,7 +1526,7 @@ server.registerTool(
   "delete_meeting",
   {
     description:
-      "Permanently delete a meeting: its transcript, speakers, action items, tags, and recorded audio files are all removed, and any calendar link is cleared. THIS CANNOT BE UNDONE — prefer confirming with the user first. Does not touch the voice library.",
+      "Permanently delete a meeting: its transcript, speakers, action items, tags, recorded audio files, AND its file-native note (.md) are all removed, and any calendar link is cleared. THIS CANNOT BE UNDONE and deletes files on disk — confirm with the user first. Does not touch the voice library.",
     inputSchema: {
       meeting_id: z.string(),
     },
@@ -1482,6 +1535,9 @@ server.registerTool(
     return runWrite("delete_meeting", { meeting_id }, () => {
       const m = getMeeting(meeting_id);
       if (!m) throw new Error(`No meeting with id ${meeting_id}`);
+      // Remove the file-native note + index row BEFORE the DB delete, while the
+      // index row still points at the .md file.
+      deleteMeetingNote(meeting_id);
       deleteMeeting(meeting_id);
       // Best-effort removal of the on-disk audio dir, mirroring
       // electron/ipc/meetings.ts. Fire-and-forget: a failed unlink must not

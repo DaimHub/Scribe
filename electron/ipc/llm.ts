@@ -14,7 +14,16 @@ import {
   setCompanyKbPath,
   syncCompanyKb,
 } from "../services/kb-git.js";
-import { listKbEntries } from "../services/kb-index.js";
+import { listKbEntries, listKbTree } from "../services/kb-index.js";
+import {
+  createKbFile,
+  createKbFolder,
+  deleteKbEntry,
+  moveKbEntry,
+  readKbFile,
+  renameKbEntry,
+  writeKbFile,
+} from "../services/kb-files.js";
 import {
   clearAnthropicApiKey,
   clearOpenAiApiKey,
@@ -199,12 +208,39 @@ export function registerLlmIpc(): void {
 
   ipcMain.handle("llm:listKbEntries", () => listKbEntries());
 
+  ipcMain.handle("llm:listKbTree", () => listKbTree());
+
   ipcMain.handle("llm:recentKbCommits", () => recentKbActivity());
 
   ipcMain.handle("llm:openKbFile", async (_e, filePath: string) => {
     await shell.openPath(filePath);
     return { ok: true };
   });
+
+  ipcMain.handle("llm:readKbFile", (_e, filePath: string) =>
+    readKbFile(filePath),
+  );
+  ipcMain.handle(
+    "llm:writeKbFile",
+    (_e, filePath: string, content: string) => writeKbFile(filePath, content),
+  );
+  ipcMain.handle("llm:createKbFolder", (_e, parent: string, name: string) =>
+    createKbFolder(parent, name),
+  );
+  ipcMain.handle("llm:createKbFile", (_e, parent: string, name: string) =>
+    createKbFile(parent, name),
+  );
+  ipcMain.handle(
+    "llm:renameKbEntry",
+    (_e, filePath: string, newName: string) => renameKbEntry(filePath, newName),
+  );
+  ipcMain.handle(
+    "llm:moveKbEntry",
+    (_e, filePath: string, destDir: string) => moveKbEntry(filePath, destDir),
+  );
+  ipcMain.handle("llm:deleteKbEntry", (_e, filePath: string) =>
+    deleteKbEntry(filePath),
+  );
 
   // --- Provider detection (live probes) -----------------------------------
 

@@ -1,6 +1,6 @@
 import { app } from "electron";
 import { existsSync } from "node:fs";
-import { mkdir, rm } from "node:fs/promises";
+import { appendFile, mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { simpleGit, type SimpleGit } from "simple-git";
 import {
@@ -56,13 +56,39 @@ export async function resolveCompanyKbPaths(): Promise<CompanyKbPaths> {
   // Company KB = the user-managed folder when set (their own git clone /
   // synced folder / Obsidian vault); else a local app-managed folder so
   // personal-only setups still work without a shared repo.
-  const company = (await getKbCompanyPath()) || path.join(root, "company");
+  const companyPath = await getKbCompanyPath();
+  const company = companyPath || path.join(root, "company");
+  // Personal section = a `perso/` subfolder INSIDE the company folder, kept out
+  // of git (.gitignore) so it's never pushed to the team remote. Falls back to
+  // a standalone app-managed folder when no company folder is configured.
+  const privateDir = companyPath
+    ? path.join(companyPath, "perso")
+    : path.join(root, "private");
   return {
     root,
     company,
-    privateDir: path.join(root, "private"),
+    privateDir,
     gitDir: path.join(app.getPath("userData"), "kb-git", "company.git"),
   };
+}
+
+/** Ensure the company repo ignores `perso/` so personal notes living inside the
+ *  KB folder are never committed/pushed to the team remote. Idempotent, and a
+ *  plain file write (not a git op) — safe under the git-write lock. */
+async function ensurePersoIgnored(companyDir: string): Promise<void> {
+  const gi = path.join(companyDir, ".gitignore");
+  let content = "";
+  try {
+    content = await readFile(gi, "utf8");
+  } catch {
+    /* no .gitignore yet — appendFile creates it */
+  }
+  if (/^\s*\/?perso\/?\s*$/m.test(content)) return; // already ignored
+  const prefix = content && !content.endsWith("\n") ? "\n" : "";
+  await appendFile(
+    gi,
+    `${prefix}\n# Scribe — notes perso (jamais poussées sur le dépôt d'équipe)\nperso/\n`,
+  ).catch(() => undefined);
 }
 
 function isCloned(paths: CompanyKbPaths): boolean {
@@ -284,9 +310,10 @@ export function recentKbActivity(limit = 25): Promise<KbCommit[]> {
     const all: KbCommit[] = [];
     for (const repo of ["company", "personal"] as const) {
       const dir = repo === "company" ? paths.company : paths.privateDir;
-      if (!existsSync(dir)) continue;
+      // Only a folder with its OWN .git — perso/ lives inside the company repo
+      // (gitignored, no .git of its own) and must not echo the company's log.
+      if (!existsSync(path.join(dir, ".git"))) continue;
       const git = gitFor(dir);
-      if (!(await git.checkIsRepo().catch(() => false))) continue;
       try {
         const out = await git.raw([
           "log",
@@ -370,6 +397,10 @@ export async function setCompanyKbPath(
   await mkdir(path.join(trimmed, "meetings"), { recursive: true }).catch(
     () => undefined,
   );
+  await mkdir(path.join(trimmed, "perso", "meetings"), {
+    recursive: true,
+  }).catch(() => undefined);
+  await ensurePersoIgnored(trimmed);
   return getCompanyKbStatus();
 }
 
@@ -407,41 +438,17 @@ export function stopCompanyKbAutoSync(): void {
 
 // --- Personal repo + per-note commits -------------------------------------
 
-/** Set a local committer identity only if none is configured (local or
- *  global) — avoids "Please tell me who you are" on the fresh private repo,
- *  without overriding the user's real identity on the company repo. */
-async function ensureGitIdentity(git: SimpleGit): Promise<void> {
-  const has = async (key: string): Promise<boolean> => {
-    try {
-      return (await git.raw(["config", key])).trim().length > 0;
-    } catch {
-      return false;
-    }
-  };
-  if (!(await has("user.email"))) {
-    await git.addConfig("user.email", "scribe@localhost", false, "local");
-  }
-  if (!(await has("user.name"))) {
-    await git.addConfig("user.name", "Scribe", false, "local");
-  }
-}
-
-/** Ensure the local-only personal KB repo exists (created + git-init, no
- *  remote). Personal notes are versioned locally but never pushed. Also
- *  persists the KB root so the notes agent reads it even with no company repo. */
+/** Ensure the personal KB folder exists. When a company folder is configured,
+ *  perso/ lives *inside* it (gitignored, never pushed); otherwise it's a
+ *  standalone app-managed folder. No git init: under the safety lock the app
+ *  performs no git, and a nested .git inside the company tree would corrupt
+ *  commit routing. */
 export function ensurePrivateKb(): Promise<void> {
   return withLock(async () => {
     const paths = await resolveCompanyKbPaths();
     await mkdir(path.join(paths.privateDir, "meetings"), { recursive: true });
-    // Check for private/.git directly rather than checkIsRepo(): the latter
-    // walks UP into a parent repo if the root were ever nested, which would
-    // skip init and route commits to the wrong repo. We always want a
-    // standalone repo here.
-    const git = gitFor(paths.privateDir);
-    if (!existsSync(path.join(paths.privateDir, ".git"))) {
-      await git.init();
-      await ensureGitIdentity(git);
-    }
+    const companyPath = await getKbCompanyPath();
+    if (companyPath) await ensurePersoIgnored(companyPath);
   });
 }
 
@@ -472,7 +479,6 @@ export function commitKbNote(
     const git = gitFor(dir);
     if (!(await git.checkIsRepo().catch(() => false))) return;
     if ((await git.status()).isClean()) return;
-    await ensureGitIdentity(git);
     await git.add(["-A"]);
     await git.commit(message);
     // Share "Team" notes: push (debounced) so they reach the remote without a

@@ -23,7 +23,10 @@ export interface AudioFramesPayload {
 export function registerAudioIpc(): void {
   ipcMain.handle(
     "audio:startMeeting",
-    async (): Promise<{ meetingId: string; dir: string }> => startMeeting(),
+    async (
+      _e,
+      opts?: { visibility?: "company" | "personal"; kbFolder?: string | null },
+    ): Promise<{ meetingId: string; dir: string }> => startMeeting(opts),
   );
 
   ipcMain.handle(

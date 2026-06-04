@@ -34,6 +34,9 @@ export interface MeetingRow {
   pinned: 0 | 1;
   /** "company" → note synced to the shared git repo; "personal" → local only. */
   visibility: "company" | "personal";
+  /** Relative path (within the meeting's repo) of the KB folder its note is
+   *  filed under; null = loose (rendered at the section root). */
+  kb_folder: string | null;
   pipeline_json: string | null;
   notes_template_id: string | null;
   /** Condensed "key points": JSON array of bullet strings (inline markdown
@@ -106,6 +109,33 @@ export interface KbEntry {
   meetingId?: string;
   /** Set for kind="doc" — absolute path, opened in the OS editor. */
   path?: string;
+}
+
+/** A node in the KB file tree (folders + Markdown files) for the Git view's
+ *  arborescence browser. */
+export interface KbTreeNode {
+  name: string;
+  /** Absolute path — opened in the OS editor on click (files only). */
+  path: string;
+  type: "file" | "dir";
+  /** Present (possibly empty) for type="dir". */
+  children?: KbTreeNode[];
+}
+
+/** A KB Markdown file read for in-app viewing/editing. */
+export interface KbFile {
+  /** Absolute path on disk. */
+  path: string;
+  /** File name without the .md extension. */
+  name: string;
+  /** Raw file content incl. YAML front-matter — what the editor edits. */
+  content: string;
+  /** Markdown body with the front-matter stripped — what we render. */
+  body: string;
+  /** Parsed front-matter (shown as properties); {} when there is none. */
+  frontMatter: Record<string, unknown>;
+  /** Folder segments from the KB root to the file's parent (breadcrumb). */
+  breadcrumb: string[];
 }
 
 /** Status of the git-backed company knowledge base (see electron/services/kb-git.ts). */
@@ -332,7 +362,10 @@ export interface NotificationPayload {
 export interface ScribeAPI {
   ping(): Promise<{ ok: boolean; at: number }>;
   audio: {
-    startMeeting(): Promise<{ meetingId: string; dir: string }>;
+    startMeeting(opts?: {
+      visibility?: "company" | "personal";
+      kbFolder?: string | null;
+    }): Promise<{ meetingId: string; dir: string }>;
     stopMeeting(meetingId: string): Promise<MeetingResult>;
     sendFrames(
       meetingId: string,
@@ -652,8 +685,31 @@ export interface ScribeAPI {
     /** KB contents grouped by section (company synced / private local) for the
      *  sidebar browser. */
     listKbEntries(): Promise<{ company: KbEntry[]; personal: KbEntry[] }>;
+    /** The KB folders as recursive Markdown file trees (the Git view's
+     *  arborescence browser). */
+    listKbTree(): Promise<{
+      companyRoot: string;
+      personalRoot: string;
+      company: KbTreeNode[];
+      personal: KbTreeNode[];
+    }>;
     /** Open a reference doc in the OS default editor (e.g. Obsidian). */
     openKbFile(filePath: string): Promise<{ ok: boolean }>;
+    /** Read a KB Markdown file for in-app viewing/editing (null if missing or
+     *  outside the KB roots). */
+    readKbFile(filePath: string): Promise<KbFile | null>;
+    /** Write (create/overwrite) a KB Markdown file. */
+    writeKbFile(filePath: string, content: string): Promise<boolean>;
+    /** Create a subfolder under `parent`; returns its absolute path or null. */
+    createKbFolder(parent: string, name: string): Promise<string | null>;
+    /** Create a new Markdown note under `parent`; returns its path or null. */
+    createKbFile(parent: string, name: string): Promise<string | null>;
+    /** Rename a file/folder in place; returns the new path or null. */
+    renameKbEntry(filePath: string, newName: string): Promise<string | null>;
+    /** Move a file/folder into another KB folder; returns the new path or null. */
+    moveKbEntry(filePath: string, destDir: string): Promise<string | null>;
+    /** Delete a file/folder (recursive). Refuses to delete a KB root. */
+    deleteKbEntry(filePath: string): Promise<boolean>;
     /** Recent commits across both KB repos (newest first) for the Git view. */
     recentKbCommits(): Promise<
       Array<{

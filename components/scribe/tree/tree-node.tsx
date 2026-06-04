@@ -244,7 +244,7 @@ export function TreeNode({
           <IconBtn
             icon={Mic01Icon}
             label={t("tree.startMeetingInFolder")}
-            onClick={() => void startRecording({ folderId: data.id })}
+            onClick={() => void startRecording()}
           />
           {data.kind === "folder" && (
             <FolderAutoTagMenu

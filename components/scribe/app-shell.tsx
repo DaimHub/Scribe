@@ -34,6 +34,9 @@ const PeopleView = lazy(() =>
 const GitDashboard = lazy(() =>
   import("./git-dashboard").then((m) => ({ default: m.GitDashboard })),
 );
+const DocView = lazy(() =>
+  import("./doc-view").then((m) => ({ default: m.DocView })),
+);
 
 function LazyViewFallback() {
   const t = useT();
@@ -105,6 +108,11 @@ function AppShellInner() {
         {activeSection === "git" && (
           <Suspense fallback={<LazyViewFallback />}>
             <GitDashboard />
+          </Suspense>
+        )}
+        {activeSection === "doc" && (
+          <Suspense fallback={<LazyViewFallback />}>
+            <DocView />
           </Suspense>
         )}
         {activeSection === "settings" && (

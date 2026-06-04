@@ -77,6 +77,22 @@ type KbEntry = {
   path?: string;
 };
 
+type KbTreeNode = {
+  name: string;
+  path: string;
+  type: "file" | "dir";
+  children?: KbTreeNode[];
+};
+
+type KbFile = {
+  path: string;
+  name: string;
+  content: string;
+  body: string;
+  frontMatter: Record<string, unknown>;
+  breadcrumb: string[];
+};
+
 interface MoveTarget {
   itemId: string;
   kind: TreeItemKind;
@@ -250,8 +266,11 @@ const scribe = {
     ipcRenderer.invoke("scribe:ping"),
 
   audio: {
-    startMeeting: (): Promise<{ meetingId: string; dir: string }> =>
-      ipcRenderer.invoke("audio:startMeeting"),
+    startMeeting: (opts?: {
+      visibility?: "company" | "personal";
+      kbFolder?: string | null;
+    }): Promise<{ meetingId: string; dir: string }> =>
+      ipcRenderer.invoke("audio:startMeeting", opts),
 
     stopMeeting: (meetingId: string): Promise<MeetingResult> =>
       ipcRenderer.invoke("audio:stopMeeting", meetingId),
@@ -730,8 +749,31 @@ const scribe = {
       ipcRenderer.invoke("llm:syncCompanyKb"),
     listKbEntries: (): Promise<{ company: KbEntry[]; personal: KbEntry[] }> =>
       ipcRenderer.invoke("llm:listKbEntries"),
+    listKbTree: (): Promise<{
+      companyRoot: string;
+      personalRoot: string;
+      company: KbTreeNode[];
+      personal: KbTreeNode[];
+    }> => ipcRenderer.invoke("llm:listKbTree"),
     openKbFile: (filePath: string): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("llm:openKbFile", filePath),
+    readKbFile: (filePath: string): Promise<KbFile | null> =>
+      ipcRenderer.invoke("llm:readKbFile", filePath),
+    writeKbFile: (filePath: string, content: string): Promise<boolean> =>
+      ipcRenderer.invoke("llm:writeKbFile", filePath, content),
+    createKbFolder: (parent: string, name: string): Promise<string | null> =>
+      ipcRenderer.invoke("llm:createKbFolder", parent, name),
+    createKbFile: (parent: string, name: string): Promise<string | null> =>
+      ipcRenderer.invoke("llm:createKbFile", parent, name),
+    renameKbEntry: (
+      filePath: string,
+      newName: string,
+    ): Promise<string | null> =>
+      ipcRenderer.invoke("llm:renameKbEntry", filePath, newName),
+    moveKbEntry: (filePath: string, destDir: string): Promise<string | null> =>
+      ipcRenderer.invoke("llm:moveKbEntry", filePath, destDir),
+    deleteKbEntry: (filePath: string): Promise<boolean> =>
+      ipcRenderer.invoke("llm:deleteKbEntry", filePath),
     recentKbCommits: (): Promise<
       Array<{
         repo: "company" | "personal";

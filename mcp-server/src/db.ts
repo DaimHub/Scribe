@@ -37,6 +37,12 @@ export interface MeetingRow {
   notes_template_id: string | null;
   bullets_json: string | null;
   scratchpad: string | null;
+  /** "company" → shared KB repo; "personal" → local-only. Drives which repo the
+   *  file-native note lives in. Column added by the app's migration. */
+  visibility: "company" | "personal";
+  /** Relative folder within the repo the note is filed under (null = the
+   *  default `meetings/` dir for "loose" notes). */
+  kb_folder: string | null;
 }
 
 /**
@@ -251,6 +257,18 @@ export function listTagsForMeeting(meetingId: string): TagRow[] {
       WHERE mt.meeting_id = ?
       ORDER BY t.name ASC`,
   ).all(meetingId) as unknown as TagRow[];
+}
+
+/** Meeting ids carrying a given tag — used to re-materialize their note files
+ *  after a global tag rename/delete (the front-matter `tags` are derived from
+ *  this join). Capture BEFORE a delete cascades the meeting_tags rows away. */
+export function listMeetingIdsForTag(tagId: string): string[] {
+  return (
+    prep(
+      "listMeetingIdsForTag",
+      "SELECT meeting_id FROM meeting_tags WHERE tag_id = ?",
+    ).all(tagId) as Array<{ meeting_id: string }>
+  ).map((r) => r.meeting_id);
 }
 
 export function listVoiceLibrary(): VoiceLibraryRow[] {
@@ -477,7 +495,31 @@ export function getNoteForMeeting(meetingId: string): IndexedNoteRow | null {
 
 interface ScribeSettings {
   mcp_allow_writes?: boolean;
+  /** User-managed company KB folder (their own git clone / synced folder /
+   *  Obsidian vault). When unset the app uses a managed default under userData. */
+  kb_company_path?: string;
   [k: string]: unknown;
+}
+
+function readSettings(): ScribeSettings {
+  const file = path.join(resolveUserDataDir(), "settings.json");
+  if (!existsSync(file)) return {};
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as ScribeSettings;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Resolve the user-managed company KB folder from settings.json (the same file
+ * the write gate reads), mirroring Electron's getKbCompanyPath(). Null = no
+ * folder configured, so the file-native layer falls back to the app-managed
+ * default. Trimmed; empty becomes null.
+ */
+export function getKbCompanyPathSetting(): string | null {
+  const v = readSettings().kb_company_path?.trim();
+  return v ? v : null;
 }
 
 /**
@@ -585,6 +627,97 @@ export function transaction<T>(fn: () => T): T {
     }
     throw e;
   }
+}
+
+// --- kb_notes index (file-native note layer) ------------------------------
+//
+// The Markdown note files are the source of truth; `kb_notes` is a rebuildable
+// index the app keeps over them (see electron/services/kb-index.ts). When the
+// MCP writes a note file directly (kb-notes.ts) it also refreshes this index
+// row so reads (here + the app, once it picks up the file change) reflect the
+// edit immediately — even with the app closed. DDL is identical to the app's so
+// a write never diverges from a future rebuildKbIndex().
+
+let kbNotesSchemaReady = false;
+
+function ensureKbNotesSchema(): void {
+  if (kbNotesSchemaReady) return;
+  getWriteDb().exec(`
+    CREATE TABLE IF NOT EXISTS kb_notes (
+      id TEXT PRIMARY KEY,
+      repo TEXT NOT NULL,
+      abs_path TEXT NOT NULL,
+      title TEXT,
+      date_ms INTEGER,
+      visibility TEXT,
+      tags_json TEXT,
+      participants_json TEXT,
+      action_items_json TEXT,
+      frontmatter_json TEXT,
+      body TEXT,
+      indexed_at_ms INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_kb_notes_date ON kb_notes(date_ms DESC);
+    CREATE INDEX IF NOT EXISTS idx_kb_notes_repo ON kb_notes(repo);
+  `);
+  kbNotesSchemaReady = true;
+}
+
+export interface KbNoteIndexRow {
+  id: string;
+  repo: "company" | "personal";
+  abs_path: string;
+  title: string | null;
+  date_ms: number | null;
+  visibility: string | null;
+  tags_json: string;
+  participants_json: string;
+  action_items_json: string;
+  frontmatter_json: string;
+  body: string;
+}
+
+/** Upsert a note's index row (mirror of upsertNote in kb-index.ts). */
+export function upsertKbNote(row: KbNoteIndexRow): void {
+  ensureKbNotesSchema();
+  prepW(
+    "upsertKbNote",
+    `INSERT INTO kb_notes (id, repo, abs_path, title, date_ms, visibility,
+       tags_json, participants_json, action_items_json, frontmatter_json,
+       body, indexed_at_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       repo = excluded.repo,
+       abs_path = excluded.abs_path,
+       title = excluded.title,
+       date_ms = excluded.date_ms,
+       visibility = excluded.visibility,
+       tags_json = excluded.tags_json,
+       participants_json = excluded.participants_json,
+       action_items_json = excluded.action_items_json,
+       frontmatter_json = excluded.frontmatter_json,
+       body = excluded.body,
+       indexed_at_ms = excluded.indexed_at_ms`,
+  ).run(
+    row.id,
+    row.repo,
+    row.abs_path,
+    row.title,
+    row.date_ms,
+    row.visibility,
+    row.tags_json,
+    row.participants_json,
+    row.action_items_json,
+    row.frontmatter_json,
+    row.body,
+    Date.now(),
+  );
+}
+
+/** Drop a note's index row (after deleting its file). */
+export function deleteKbNote(id: string): void {
+  ensureKbNotesSchema();
+  prepW("deleteKbNote", "DELETE FROM kb_notes WHERE id = ?").run(id);
 }
 
 // --- Summary --------------------------------------------------------------

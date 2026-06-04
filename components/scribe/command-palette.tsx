@@ -38,7 +38,10 @@ import { useTheme } from "next-themes";
 
 type IconType = typeof Search01Icon;
 
-const SECTION_ICON: Record<Exclude<SidebarSection, "meetings">, IconType> = {
+const SECTION_ICON: Record<
+  Exclude<SidebarSection, "meetings" | "doc">,
+  IconType
+> = {
   tasks: TaskDone01Icon,
   calendar: Calendar03Icon,
   people: UserMultipleIcon,
@@ -47,7 +50,7 @@ const SECTION_ICON: Record<Exclude<SidebarSection, "meetings">, IconType> = {
 };
 
 const SECTION_LABEL_KEY: Record<
-  Exclude<SidebarSection, "meetings">,
+  Exclude<SidebarSection, "meetings" | "doc">,
   | "nav.tasks"
   | "nav.calendar"
   | "nav.people"

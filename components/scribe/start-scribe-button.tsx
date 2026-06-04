@@ -1,7 +1,13 @@
 "use client";
 
 import { useScribe } from "@/lib/store";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -38,29 +44,63 @@ export function StartScribeButton() {
             })
           : t("recording.start");
 
-  const button = (
-    <Button
-      size="sm"
-      variant={isRecording ? "destructive" : "default"}
-      className={cn("h-8 gap-1.5 [-webkit-app-region:no-drag]")}
-      onClick={() =>
-        isRecording ? void stopRecording() : void startRecording()
-      }
-      disabled={isBusy}
-    >
-      <HugeiconsIcon
-        icon={isRecording ? RecordIcon : FlashIcon}
-        className={cn("size-3.5", isRecording && "animate-pulse")}
-      />
-      {label}
-    </Button>
+  // While recording / busy: a plain Stop (or in-flight) button, no prompt.
+  if (isRecording || isBusy) {
+    return (
+      <Button
+        size="sm"
+        variant={isRecording ? "destructive" : "default"}
+        className={cn("h-8 gap-1.5 [-webkit-app-region:no-drag]")}
+        onClick={() => {
+          if (isRecording) void stopRecording();
+        }}
+        disabled={isBusy}
+      >
+        <HugeiconsIcon
+          icon={isRecording ? RecordIcon : FlashIcon}
+          className={cn("size-3.5", isRecording && "animate-pulse")}
+        />
+        {label}
+      </Button>
+    );
+  }
+
+  // Idle: starting prompts Team vs Personal (sets the new meeting's visibility);
+  // the calendar event, if any, is still auto-linked on stop.
+  const startMenu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        className={cn(
+          buttonVariants({ size: "sm" }),
+          "h-8 gap-1.5 [-webkit-app-region:no-drag]",
+        )}
+      >
+        <HugeiconsIcon icon={FlashIcon} className="size-3.5" />
+        {label}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        <div className="px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground">
+          {t("recording.chooseVisibility")}
+        </div>
+        <DropdownMenuItem
+          onClick={() => void startRecording({ visibility: "company" })}
+        >
+          {t("kbSection.company")}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => void startRecording({ visibility: "personal" })}
+        >
+          {t("kbSection.personal")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 
-  if (!activeEvent || isRecording) return button;
+  if (!activeEvent) return startMenu;
 
   return (
     <Tooltip>
-      <TooltipTrigger render={(props) => <span {...props}>{button}</span>} />
+      <TooltipTrigger render={(props) => <span {...props}>{startMenu}</span>} />
       <TooltipContent side="bottom">
         {t("recording.linkedTooltip", {
           title: activeEvent.title,

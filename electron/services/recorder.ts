@@ -33,6 +33,8 @@ function meetingsRoot(): string {
 
 export async function startMeeting(opts?: {
   title?: string;
+  visibility?: "company" | "personal";
+  kbFolder?: string | null;
 }): Promise<{ meetingId: string; dir: string }> {
   const meetingId = randomUUID();
   const dir = path.join(meetingsRoot(), meetingId);
@@ -47,7 +49,13 @@ export async function startMeeting(opts?: {
     writers: {},
     sampleRates: {},
   });
-  createMeeting({ id: meetingId, title: opts?.title, startedAtMs });
+  createMeeting({
+    id: meetingId,
+    title: opts?.title,
+    startedAtMs,
+    visibility: opts?.visibility,
+    kbFolder: opts?.kbFolder,
+  });
   return { meetingId, dir };
 }
 

@@ -85,6 +85,7 @@ function buildNote(meetingId: string): {
   fm: NoteFrontMatter;
   body: string;
   repo: "company" | "personal";
+  kbFolder: string | null;
 } | null {
   const m = getMeeting(meetingId);
   if (!m) return null;
@@ -149,7 +150,12 @@ function buildNote(meetingId: string): {
         : undefined,
     },
   };
-  return { fm, body: renderBody(summary), repo: visibility };
+  return {
+    fm,
+    body: renderBody(summary),
+    repo: visibility,
+    kbFolder: m.kb_folder ?? null,
+  };
 }
 
 /** Write a meeting's notes to its .md file (company/ or private/), refresh the
@@ -165,7 +171,11 @@ export async function materializeMeeting(
   const paths = await resolveCompanyKbPaths();
   const repoDir = built.repo === "company" ? paths.company : paths.privateDir;
   if (!existsSync(repoDir)) return null;
-  const abs = meetingNotePath(repoDir, built.fm);
+  // Where the note currently lives (from the index), captured BEFORE reindex
+  // repoints it — lets us clean up the stale copy after a visibility OR folder
+  // change. It's the actual previous path, so it covers both cases uniformly.
+  const prev = getNoteLocation(meetingId);
+  const abs = meetingNotePath(repoDir, built.fm, built.kbFolder);
   // Preserve a note the user edited in-app: don't re-derive its body from the
   // DB on resync/MCP-edit. `force` (regeneration) overrides — buildNote omits
   // user_edited, so a forced rewrite clears the flag.
@@ -185,22 +195,19 @@ export async function materializeMeeting(
       );
     }
   }
-  // If the visibility changed, drop any stale copy left in the other repo so
-  // a meeting isn't both shared and personal. The kb_notes row (keyed by id)
-  // was already repointed to the new repo by reindexNoteFile above.
-  const otherRepo: "company" | "personal" =
-    built.repo === "company" ? "personal" : "company";
-  const otherDir =
-    built.repo === "company" ? paths.privateDir : paths.company;
-  if (existsSync(otherDir)) {
-    const otherAbs = meetingNotePath(otherDir, built.fm);
-    if (otherAbs !== abs && existsSync(otherAbs)) {
-      await rm(otherAbs).catch(() => undefined);
-      await commitKbNote(
-        otherRepo,
-        `${built.fm.title}: moved to ${built.repo}`,
-      ).catch(() => undefined);
-    }
+  // If the note moved (visibility OR folder change), drop the stale copy at its
+  // previous path. `prev` is the actual old location from the index, so this
+  // covers a cross-repo move (Team↔Personal) and a within-repo folder move.
+  if (
+    prev &&
+    path.resolve(prev.absPath) !== path.resolve(abs) &&
+    existsSync(prev.absPath)
+  ) {
+    await rm(prev.absPath).catch(() => undefined);
+    await commitKbNote(
+      prev.repo,
+      `${built.fm.title}: moved to ${built.repo}`,
+    ).catch(() => undefined);
   }
   return abs;
 }
