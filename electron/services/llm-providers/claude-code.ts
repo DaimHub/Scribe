@@ -1,4 +1,7 @@
 import { execFile, spawn } from "node:child_process";
+import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import type {
   LlmCallUsage,
@@ -76,6 +79,35 @@ export async function detectClaudeCode(): Promise<ClaudeCodeDetectResult> {
  *  resolve it to a real model id via the per-call override. */
 export const CLAUDE_CODE_ASK_SENTINEL = "ask";
 
+/**
+ * Materialize a one-server `--mcp-config` file containing ONLY the scribe MCP,
+ * lifted verbatim from the user's `~/.claude.json` registration (the same
+ * server their interactive `claude` uses). Returns the temp file path, or null
+ * if scribe isn't registered there.
+ *
+ * Why: note generation runs the CLI with `--setting-sources ""` so the user's
+ * global hooks/MCPs don't load — specifically claude-mem, which injects a
+ * ~26k-token SessionStart timeline of *other* meetings and was bleeding their
+ * content into single-meeting notes. `--setting-sources ""` also drops the
+ * ambient scribe MCP, so we re-supply just scribe explicitly via
+ * `--strict-mcp-config` + this file. The caller unlinks the file when done.
+ */
+function writeScribeMcpConfigFile(): string | null {
+  try {
+    const cfgPath = join(process.env.HOME || homedir(), ".claude.json");
+    const cfg = JSON.parse(readFileSync(cfgPath, "utf8")) as {
+      mcpServers?: Record<string, unknown>;
+    };
+    const scribe = cfg.mcpServers?.scribe;
+    if (!scribe) return null;
+    const out = join(tmpdir(), `scribe-notes-mcp-${process.pid}-${Date.now()}.json`);
+    writeFileSync(out, JSON.stringify({ mcpServers: { scribe } }), "utf8");
+    return out;
+  } catch {
+    return null;
+  }
+}
+
 export function createClaudeCodeProvider(opts: {
   model: string;
   kbPath: string | null;
@@ -150,18 +182,49 @@ export function createClaudeCodeProvider(opts: {
         "--model",
         model,
         "--max-turns",
-        "20",
-        // Intentionally NO --strict-mcp-config: we want the user's globally
-        // configured MCP servers (claude-mem, etc.) to load automatically so
-        // the agent has access to the same tools it would have in a regular
-        // `claude` session. If a user's MCP hangs the agent, they fix it in
-        // their own claude config — we don't shadow it.
-        "--system-prompt",
+        "40",
+        "--append-system-prompt",
         systemPrompt,
       ];
       if (kbPath) {
         args.push("--add-dir", kbPath);
       }
+      // In headless `-p`, tool calls are auto-denied unless pre-approved, so
+      // without this the agent can't read the KB and falls back to the
+      // transcript alone (thin notes). Allow KB read/search + ONLY the
+      // people-resolution scribe tools — NOT the meeting-search tools
+      // (list/search/get_meeting, get_summary, get_transcript). Letting the
+      // agent query other meetings is a cross-contamination vector: it pulls a
+      // sibling meeting's content into THIS single-meeting note. People
+      // resolution (map a spoken first name to its canonical person) is the
+      // only scribe data a single-meeting note legitimately needs.
+      args.push(
+        "--allowedTools",
+        "Read,Grep,Glob,LS,mcp__scribe__list_people,mcp__scribe__get_person",
+      );
+
+      // Hermetic run. `--setting-sources ""` disables the user's global
+      // hooks / skills / settings so per-session memory tools can't pollute a
+      // single meeting's notes — specifically claude-mem, whose SessionStart
+      // hook injects a ~26k-token timeline of *other* meetings and was leaking
+      // their content (e.g. a June-5 standup summary surfacing inside June-1
+      // notes). Each generation is then a clean, deterministic instance.
+      // Because that flag also drops the ambient scribe MCP, re-supply ONLY
+      // scribe via --strict-mcp-config + a one-server config file (claude-mem
+      // and every other global MCP stay out).
+      args.push("--setting-sources", "");
+      const mcpConfigFile = writeScribeMcpConfigFile();
+      if (mcpConfigFile) {
+        args.push("--strict-mcp-config", "--mcp-config", mcpConfigFile);
+      }
+      const cleanupMcpConfig = () => {
+        if (!mcpConfigFile) return;
+        try {
+          unlinkSync(mcpConfigFile);
+        } catch {
+          // best-effort: a leftover temp file is harmless
+        }
+      };
 
       // Strip the Anthropic API key from the spawned env so the CLI must
       // use the user's logged-in subscription credentials. If the key
@@ -169,6 +232,11 @@ export function createClaudeCodeProvider(opts: {
       const env: NodeJS.ProcessEnv = { ...process.env };
       delete env.ANTHROPIC_API_KEY;
       delete env.ANTHROPIC_AUTH_TOKEN;
+      // Match interactive Claude Code: load the CLAUDE.md from the --add-dir'd
+      // KB (not auto-loaded in -p otherwise — it's the KB's own guide), and
+      // give the model a generous extended-thinking budget.
+      env.CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD = "1";
+      env.MAX_THINKING_TOKENS = "31999";
 
       genOpts.onProgress?.("agent", 20, "session starting", label);
 
@@ -347,6 +415,7 @@ export function createClaudeCodeProvider(opts: {
         child.on("error", (err: Error) => {
           clearInterval(watchdog);
           clearTimeout(hardTimeout);
+          cleanupMcpConfig();
           process.stderr.write(`[claude-code] spawn error: ${err.message}\n`);
           reject(
             new Error(
@@ -358,6 +427,7 @@ export function createClaudeCodeProvider(opts: {
         child.on("close", (code: number | null) => {
           clearInterval(watchdog);
           clearTimeout(hardTimeout);
+          cleanupMcpConfig();
           process.stderr.write(`[claude-code] exited with code ${code}\n`);
           if (killedByTimeout) {
             reject(

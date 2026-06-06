@@ -12,6 +12,7 @@ import { registerTagsIpc } from "./ipc/tags.js";
 import { registerSearchIpc } from "./ipc/search.js";
 import { registerPersonalTasksIpc } from "./ipc/personal-tasks.js";
 import { registerCalendarIpc } from "./ipc/calendar.js";
+import { registerMeetIpc } from "./ipc/meet.js";
 import { registerMcpIpc } from "./ipc/mcp.js";
 import { registerFindIpc } from "./ipc/find.js";
 import {
@@ -31,12 +32,7 @@ import {
   startMcpWriteWatcher,
   stopMcpWriteWatcher,
 } from "./services/mcp-watch.js";
-import {
-  bootstrapCompanyKb,
-  ensurePrivateKb,
-  startCompanyKbAutoSync,
-  stopCompanyKbAutoSync,
-} from "./services/kb-git.js";
+import { ensurePrivateKb } from "./services/kb-git.js";
 import {
   startKbIndexWatcher,
   stopKbIndexWatcher,
@@ -206,6 +202,7 @@ app.whenReady().then(() => {
   registerSearchIpc();
   registerPersonalTasksIpc();
   registerCalendarIpc();
+  registerMeetIpc();
   registerMcpIpc();
   registerFindIpc();
   setMainWindowGetter(() => mainWindow);
@@ -227,16 +224,12 @@ app.whenReady().then(() => {
     // The MCP server writes to the DB out-of-process; watch its audit log so
     // open renderers refresh when Claude edits a meeting.
     startMcpWriteWatcher();
-    // Keep the git-backed company KB current in the background (fast-forward
-    // only, dirty tree skipped) so teammates' pushes flow in without action.
-    startCompanyKbAutoSync();
     // File-native note layer: ensure the local personal repo exists, migrate
     // existing meetings to .md once, then index both repos and watch for
-    // changes (incl. git pulls bringing teammates' edits). Sequenced so the
-    // watcher attaches after the dirs exist and the one-time import is done.
+    // changes. Sequenced so the watcher attaches after the dirs exist and the
+    // one-time import is done.
     void (async () => {
       await ensurePrivateKb().catch(() => undefined);
-      await bootstrapCompanyKb().catch(() => undefined);
       await migrateMeetingsToFiles().catch(() => undefined);
       // Reconcile any drift from edits made while the app was closed (e.g. MCP
       // note writes). Cheap — unchanged meetings are skipped.
@@ -258,7 +251,6 @@ app.on("before-quit", () => {
   void shutdownSidecar();
   stopEventNotifier();
   stopMcpWriteWatcher();
-  stopCompanyKbAutoSync();
   stopKbIndexWatcher();
   destroyFloatingWindows();
 });

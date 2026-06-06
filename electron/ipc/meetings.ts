@@ -13,6 +13,7 @@ import {
   listSpeakers,
   listTasks,
   listTranscript,
+  setMeetingFolder,
   setMeetingVisibility,
   setScratchpad,
   setStatus,
@@ -79,6 +80,25 @@ export function registerMeetingsIpc(): void {
       // private/) and the change is committed.
       await materializeMeeting(id).catch((e) =>
         console.warn("[kb] setVisibility materialize failed:", e),
+      );
+      return { ok: true };
+    },
+  );
+
+  // File a meeting note under a KB folder (drag-to-move in the sidebar tree).
+  // Sets visibility + kb_folder atomically, then re-materializes so the .md
+  // moves to the new folder and the stale copy is cleaned up.
+  ipcMain.handle(
+    "meetings:setFolder",
+    async (
+      _e,
+      id: string,
+      visibility: "company" | "personal",
+      kbFolder: string | null,
+    ) => {
+      setMeetingFolder(id, visibility, kbFolder);
+      await materializeMeeting(id).catch((e) =>
+        console.warn("[kb] setFolder materialize failed:", e),
       );
       return { ok: true };
     },

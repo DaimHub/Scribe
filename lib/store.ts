@@ -7,6 +7,7 @@ import type {
   CalendarEventRow,
   DisplayLanguage,
   FolderRow,
+  LlmProvider,
   MeetingDetail,
   MeetingResult,
   MeetingRow,
@@ -16,6 +17,7 @@ import type {
   RecordingStateSnapshot,
   TagRow,
   TaskRow,
+  TranscriptionMode,
   VoicePostProcessSummary,
 } from "@/lib/scribe-global";
 import { startCapture, type CaptureHandle } from "@/lib/audio-capture";
@@ -141,11 +143,22 @@ interface ScribeState {
   expandedFolderIds: Set<string>;
   speakerPrompt: SpeakerPromptState;
   modelPrompt: ModelPromptState;
+  /** Meeting whose "Claude copy" handoff dialog is open (null = closed). The
+   *  dialog is store-owned so any Generate entry point can raise it when the
+   *  active provider is "claude-code-handoff". */
+  handoffMeetingId: string | null;
 
   sidebarWidth: number;
   sidebarHydrated: boolean;
 
   displayLanguage: DisplayLanguage;
+  /** Active LLM provider, surfaced by the top-bar "AI mode" selector and used
+   *  to route Generate to the copy-command dialog when it's "claude-code-handoff".
+   *  Main-process authoritative; mirrored here for synchronous UI reads. */
+  aiProvider: LlmProvider;
+  /** Default transcription source, surfaced by the top-bar "Transcription mode"
+   *  selector (drives the primary capture action). */
+  transcriptionMode: TranscriptionMode;
 
   // New: section nav (meetings tree / tasks / calendar)
   activeSection: SidebarSection;
@@ -268,6 +281,24 @@ interface ScribeState {
   persistSidebarWidth: () => void;
   hydrateSidebar: () => void;
   setDisplayLanguage: (lang: DisplayLanguage) => Promise<void>;
+  /** Switch the active LLM provider (top-bar "AI mode" selector). Persists via
+   *  IPC and updates `aiProvider` for synchronous reads. */
+  setAiProvider: (provider: LlmProvider) => Promise<void>;
+  /** Reflect a provider change made elsewhere (e.g. Settings) into store state
+   *  without re-issuing the IPC write. Keeps the top-bar selector in sync. */
+  syncAiProvider: (provider: LlmProvider) => void;
+  /** Switch the default transcription source (top-bar "Transcription mode"). */
+  setTranscriptionMode: (mode: TranscriptionMode) => Promise<void>;
+  /** Open / close the "Claude copy" handoff dialog for a meeting. */
+  openHandoff: (meetingId: string) => void;
+  closeHandoff: () => void;
+  /** File a meeting note under a KB folder (drag-to-move in the sidebar tree).
+   *  `kbFolder` is the path relative to the section root; null = section root. */
+  moveMeetingToFolder: (
+    meetingId: string,
+    visibility: "company" | "personal",
+    kbFolder: string | null,
+  ) => Promise<void>;
   setMicDevice: (deviceId: string | null) => void;
   clearError: () => void;
   reportError: (message: string) => void;
@@ -571,6 +602,50 @@ function clampWidth(px: number): number {
 
 let searchSeq = 0;
 
+type TaskStoreSet = (
+  partial:
+    | Partial<ScribeState>
+    | ((state: ScribeState) => Partial<ScribeState>),
+) => void;
+
+/** Optimistically patch one task in BOTH caches (the open-meeting detail and
+ *  the aggregated all-meetings list), run the IPC, and roll both back on
+ *  failure. Shared by the simple field setters (done / priority / due date /
+ *  text) which otherwise repeat this save-prev / patch-both / rollback shape
+ *  verbatim. */
+async function patchTaskOptimistic(
+  set: TaskStoreSet,
+  get: () => ScribeState,
+  taskId: number,
+  patch: Partial<TaskRow>,
+  persist: () => Promise<unknown>,
+): Promise<void> {
+  const prevDetail = get().detail;
+  const prevAggregate = get().allMeetingTasks;
+  set((s) => ({
+    detail: s.detail
+      ? {
+          ...s.detail,
+          tasks: s.detail.tasks.map((t) =>
+            t.id === taskId ? { ...t, ...patch } : t,
+          ),
+        }
+      : s.detail,
+    allMeetingTasks: s.allMeetingTasks.map((t) =>
+      t.id === taskId ? { ...t, ...patch } : t,
+    ),
+  }));
+  try {
+    await persist();
+  } catch (err) {
+    set({
+      detail: prevDetail,
+      allMeetingTasks: prevAggregate,
+      error: errMsg(err),
+    });
+  }
+}
+
 export const useScribe = create<ScribeState>((set, get) => ({
   folders: [],
   meetings: [],
@@ -592,6 +667,10 @@ export const useScribe = create<ScribeState>((set, get) => ({
   // SSR-safe default; replaced by hydrateSidebar() (runs on init) once we can
   // touch localStorage and the main-process settings file.
   displayLanguage: "en" as DisplayLanguage,
+  // Main-process authoritative; reconciled in hydrateSidebar().
+  aiProvider: "bundled" as LlmProvider,
+  transcriptionMode: "local" as TranscriptionMode,
+  handoffMeetingId: null,
 
   activeSection: "meetings",
   previousSection: "meetings",
@@ -1265,6 +1344,25 @@ export const useScribe = create<ScribeState>((set, get) => ({
         .catch(() => {
           /* ignore */
         });
+      void window.scribe.settings
+        .getTranscriptionMode()
+        .then((mode) => {
+          if (mode !== get().transcriptionMode) set({ transcriptionMode: mode });
+        })
+        .catch(() => {
+          /* ignore — selector falls back to the "local" default */
+        });
+    }
+    if (typeof window !== "undefined" && window.scribe?.llm) {
+      void window.scribe.llm
+        .getProviderConfig()
+        .then((cfg) => {
+          if (cfg.provider !== get().aiProvider)
+            set({ aiProvider: cfg.provider });
+        })
+        .catch(() => {
+          /* ignore — selector falls back to the "bundled" default */
+        });
     }
   },
 
@@ -1277,6 +1375,60 @@ export const useScribe = create<ScribeState>((set, get) => ({
       await window.scribe.settings.setDisplayLanguage(lang);
     } catch {
       /* main process persistence is best-effort; localStorage is authoritative */
+    }
+  },
+
+  async setAiProvider(provider) {
+    if (get().aiProvider === provider) return;
+    const prev = get().aiProvider;
+    set({ aiProvider: provider });
+    try {
+      await window.scribe.llm.setProvider(provider);
+    } catch (err) {
+      set({ aiProvider: prev, error: errMsg(err) });
+    }
+  },
+
+  syncAiProvider(provider) {
+    if (get().aiProvider !== provider) set({ aiProvider: provider });
+  },
+
+  async setTranscriptionMode(mode) {
+    if (get().transcriptionMode === mode) return;
+    const prev = get().transcriptionMode;
+    set({ transcriptionMode: mode });
+    try {
+      await window.scribe.settings.setTranscriptionMode(mode);
+    } catch (err) {
+      set({ transcriptionMode: prev, error: errMsg(err) });
+    }
+  },
+
+  openHandoff(meetingId) {
+    set({ handoffMeetingId: meetingId });
+  },
+
+  closeHandoff() {
+    set({ handoffMeetingId: null });
+  },
+
+  async moveMeetingToFolder(meetingId, visibility, kbFolder) {
+    if (typeof window.scribe?.meetings?.setFolder !== "function") {
+      // electron/** has no hot-reload: a running app predating this build is
+      // missing the IPC method. Mirror the kb-move stale-bridge guard.
+      set({ error: "Restart Scribe to enable moving notes into folders." });
+      return;
+    }
+    try {
+      await window.scribe.meetings.setFolder(meetingId, visibility, kbFolder);
+      // The .md relocation + DB update broadcast tree:invalidated; the sidebar
+      // refetches on its own. Refresh the open detail if it's this meeting.
+      if (get().selectedId === meetingId) {
+        const detail = await window.scribe.meetings.get(meetingId);
+        if (detail) set({ detail });
+      }
+    } catch (err) {
+      set({ error: errMsg(err) });
     }
   },
 
@@ -1637,32 +1789,10 @@ export const useScribe = create<ScribeState>((set, get) => ({
   },
 
   async setMeetingTaskDone(taskId, done) {
-    const prevDetail = get().detail;
-    const prevAggregate = get().allMeetingTasks;
-    // Optimistic: flip done in both the open meeting detail and the global
-    // aggregated tasks list. Avoids the prior two-IPC refetch waterfall.
-    set((s) => ({
-      detail: s.detail
-        ? {
-            ...s.detail,
-            tasks: s.detail.tasks.map((t) =>
-              t.id === taskId ? { ...t, done: done ? 1 : 0 } : t,
-            ),
-          }
-        : s.detail,
-      allMeetingTasks: s.allMeetingTasks.map((t) =>
-        t.id === taskId ? { ...t, done: done ? 1 : 0 } : t,
-      ),
-    }));
-    try {
-      await window.scribe.tasks.setDone(taskId, done);
-    } catch (err) {
-      set({
-        detail: prevDetail,
-        allMeetingTasks: prevAggregate,
-        error: errMsg(err),
-      });
-    }
+    // Optimistic patch of both caches avoids the prior two-IPC refetch waterfall.
+    await patchTaskOptimistic(set, get, taskId, { done: done ? 1 : 0 }, () =>
+      window.scribe.tasks.setDone(taskId, done),
+    );
   },
 
   async addMeetingTask(meetingId, text) {
@@ -1721,57 +1851,15 @@ export const useScribe = create<ScribeState>((set, get) => ({
   },
 
   async setMeetingTaskPriority(taskId, priority) {
-    const prevDetail = get().detail;
-    const prevAggregate = get().allMeetingTasks;
-    set((s) => ({
-      detail: s.detail
-        ? {
-            ...s.detail,
-            tasks: s.detail.tasks.map((t) =>
-              t.id === taskId ? { ...t, priority } : t,
-            ),
-          }
-        : s.detail,
-      allMeetingTasks: s.allMeetingTasks.map((t) =>
-        t.id === taskId ? { ...t, priority } : t,
-      ),
-    }));
-    try {
-      await window.scribe.tasks.setPriority(taskId, priority);
-    } catch (err) {
-      set({
-        detail: prevDetail,
-        allMeetingTasks: prevAggregate,
-        error: errMsg(err),
-      });
-    }
+    await patchTaskOptimistic(set, get, taskId, { priority }, () =>
+      window.scribe.tasks.setPriority(taskId, priority),
+    );
   },
 
   async setMeetingTaskDueDate(taskId, dueAtMs) {
-    const prevDetail = get().detail;
-    const prevAggregate = get().allMeetingTasks;
-    set((s) => ({
-      detail: s.detail
-        ? {
-            ...s.detail,
-            tasks: s.detail.tasks.map((t) =>
-              t.id === taskId ? { ...t, due_at_ms: dueAtMs } : t,
-            ),
-          }
-        : s.detail,
-      allMeetingTasks: s.allMeetingTasks.map((t) =>
-        t.id === taskId ? { ...t, due_at_ms: dueAtMs } : t,
-      ),
-    }));
-    try {
-      await window.scribe.tasks.setDueDate(taskId, dueAtMs);
-    } catch (err) {
-      set({
-        detail: prevDetail,
-        allMeetingTasks: prevAggregate,
-        error: errMsg(err),
-      });
-    }
+    await patchTaskOptimistic(set, get, taskId, { due_at_ms: dueAtMs }, () =>
+      window.scribe.tasks.setDueDate(taskId, dueAtMs),
+    );
   },
 
   async setMeetingTaskAssignee(taskId, speakerId) {
@@ -1797,30 +1885,9 @@ export const useScribe = create<ScribeState>((set, get) => ({
   },
 
   async updateMeetingTaskText(taskId, text) {
-    const prevDetail = get().detail;
-    const prevAggregate = get().allMeetingTasks;
-    set((s) => ({
-      detail: s.detail
-        ? {
-            ...s.detail,
-            tasks: s.detail.tasks.map((t) =>
-              t.id === taskId ? { ...t, text } : t,
-            ),
-          }
-        : s.detail,
-      allMeetingTasks: s.allMeetingTasks.map((t) =>
-        t.id === taskId ? { ...t, text } : t,
-      ),
-    }));
-    try {
-      await window.scribe.tasks.updateText(taskId, text);
-    } catch (err) {
-      set({
-        detail: prevDetail,
-        allMeetingTasks: prevAggregate,
-        error: errMsg(err),
-      });
-    }
+    await patchTaskOptimistic(set, get, taskId, { text }, () =>
+      window.scribe.tasks.updateText(taskId, text),
+    );
   },
 
   // --- Calendar -------------------------------------------------------------

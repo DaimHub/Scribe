@@ -7,6 +7,7 @@ import {
 import { createAnthropicProvider } from "./anthropic.js";
 import { createBundledProvider, disposeCachedLlmModel } from "./bundled.js";
 import { createClaudeCodeProvider } from "./claude-code.js";
+import { createClaudeCodeHandoffProvider } from "./claude-code-handoff.js";
 import { createOllamaProvider } from "./ollama.js";
 import { createOpenAiProvider } from "./openai.js";
 import type { LlmProviderInstance } from "./types.js";
@@ -52,6 +53,10 @@ export async function getActiveProvider(): Promise<LlmProviderInstance> {
         kbPath,
       });
     }
+    case "claude-code-handoff":
+      // Not an in-app generator — the renderer opens the copy-command dialog.
+      // The stub's generate() throws if ever reached. See claude-code-handoff.ts.
+      return createClaudeCodeHandoffProvider();
   }
 }
 

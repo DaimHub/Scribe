@@ -10,12 +10,15 @@ import {
   getAiLanguage,
   getDisplayLanguage,
   getHfToken,
+  getTranscriptionMode,
   hasHfToken,
   setAiLanguage,
   setDisplayLanguage,
   setHfToken,
+  setTranscriptionMode,
   type AiLanguage,
   type DisplayLanguage,
+  type TranscriptionMode,
 } from "../services/settings.js";
 
 function emitInstall(p: InstallProgress) {
@@ -67,4 +70,13 @@ export function registerSidecarIpc(): void {
     await setAiLanguage(lang);
     return { ok: true };
   });
+
+  ipcMain.handle("settings:getTranscriptionMode", () => getTranscriptionMode());
+  ipcMain.handle(
+    "settings:setTranscriptionMode",
+    async (_e, mode: TranscriptionMode) => {
+      await setTranscriptionMode(mode);
+      return { ok: true };
+    },
+  );
 }

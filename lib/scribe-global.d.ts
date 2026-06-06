@@ -9,6 +9,17 @@ export type ScreenAccessStatus =
 
 export type DisplayLanguage = "en" | "fr" | "es" | "de";
 export type AiLanguage = "auto" | "en" | "fr" | "es" | "de";
+/** Active LLM provider. "claude-code-handoff" ("Claude copy") doesn't generate
+ *  in-app — the renderer opens the copy-command dialog instead. */
+export type LlmProvider =
+  | "bundled"
+  | "ollama"
+  | "openai"
+  | "anthropic"
+  | "claude-code"
+  | "claude-code-handoff";
+/** Default transcription source the top-bar selector drives. */
+export type TranscriptionMode = "local" | "online";
 
 export type MeetingStatus =
   | "recording"
@@ -44,6 +55,9 @@ export interface MeetingRow {
   bullets_json: string | null;
   /** Free-form user scratch pad (markdown text). User-owned. */
   scratchpad: string | null;
+  /** How the meeting entered Scribe: "recording" (local audio + WhisperX) or
+   *  "meet" (imported from a Google Meet transcript; no local audio). */
+  source: "recording" | "meet";
 }
 
 export interface Pipeline {
@@ -159,6 +173,42 @@ export interface CompanyKbStatus {
   conflicted: string[];
   lastPullMs: number | null;
   lastError: string | null;
+}
+
+/** An uncommitted change in the company repo, for the source-control panel. */
+export interface KbChange {
+  /** Path relative to the company repo root (forward slashes). */
+  path: string;
+  /** Absolute path on disk. */
+  absPath: string;
+  status:
+    | "modified"
+    | "added"
+    | "deleted"
+    | "renamed"
+    | "untracked"
+    | "conflicted";
+  /** Whether the change is staged in the index. */
+  staged: boolean;
+}
+
+/** Diff of one changed file for the review pane. */
+export interface KbDiff {
+  /** Untracked file → `text` is its full content (render as all-added). */
+  untracked: boolean;
+  /** Unified diff vs HEAD (tracked) or the full content (untracked). */
+  text: string;
+}
+
+/** Result of a guard-railed git write (commit/push/pull). */
+export interface KbWriteResult {
+  ok: boolean;
+  /** Stable code: "not-a-repo" | "no-files" | "no-message" | "conflict" | "git". */
+  error?: string;
+  /** Detail for error="git". */
+  message?: string;
+  /** For pull: files left with merge conflicts. */
+  conflicted?: string[];
 }
 
 export interface MoveTarget {
@@ -299,6 +349,48 @@ export interface CalendarAccountPublic {
   connected_at_ms: number;
 }
 
+export interface MeetConferenceSummary {
+  /** "conferenceRecords/{id}" — pass back to scribe.meet.import. */
+  name: string;
+  startTime: string | null;
+  endTime: string | null;
+  hasTranscript: boolean;
+  /** A Scribe meeting for this conference already exists. */
+  alreadyImported: boolean;
+}
+
+export type ClaudeHandoffVariant = "cli" | "desktop";
+
+/** A copy-paste command that runs a meeting's note generation in the user's
+ *  own interactive Claude Code (better, more consistent than the embedded
+ *  headless agent). */
+export interface ClaudeHandoffResult {
+  variant: ClaudeHandoffVariant;
+  /** Full payload to copy: a `cd … && claude "…"` one-liner for "cli", or the
+   *  bare prompt for "desktop". */
+  command: string;
+  /** The inner instruction, shown as a preview regardless of variant. */
+  prompt: string;
+  meetingTitle: string;
+  kbPath: string | null;
+}
+
+export interface MeetImportResult {
+  meetingId: string;
+  alreadyExisted: boolean;
+  segments: number;
+  speakers: number;
+  notesGenerated: boolean;
+}
+
+export interface MeetDocAttachment {
+  fileId: string;
+  title: string;
+  mimeType: string;
+  /** The attachment title looks like a transcript (vs. a notes/summary doc). */
+  looksLikeTranscript: boolean;
+}
+
 export interface CalendarEventRow {
   id: string;
   account_id: string;
@@ -386,6 +478,14 @@ export interface ScribeAPI {
       id: string,
       visibility: "company" | "personal",
     ): Promise<{ ok: boolean }>;
+    /** File a meeting note under a KB folder (relative path within its section
+     *  repo; null = loose at the section root). Relocates the .md and updates
+     *  visibility + kb_folder. Used by sidebar drag-to-move of meeting notes. */
+    setFolder(
+      id: string,
+      visibility: "company" | "personal",
+      kbFolder: string | null,
+    ): Promise<{ ok: boolean }>;
     /** Git commit history of the meeting's note file (most recent first).
      *  Empty when the meeting has no file-native note yet. */
     getNoteHistory(
@@ -434,6 +534,8 @@ export interface ScribeAPI {
     setDisplayLanguage(lang: DisplayLanguage): Promise<{ ok: boolean }>;
     getAiLanguage(): Promise<AiLanguage>;
     setAiLanguage(lang: AiLanguage): Promise<{ ok: boolean }>;
+    getTranscriptionMode(): Promise<TranscriptionMode>;
+    setTranscriptionMode(mode: TranscriptionMode): Promise<{ ok: boolean }>;
   };
   speakers: {
     rename(
@@ -576,6 +678,40 @@ export interface ScribeAPI {
     activeNow(): Promise<CalendarEventRow | null>;
     listAttendees(meetingId: string): Promise<MeetingAttendee[]>;
   };
+  meet: {
+    listConferences(opts?: {
+      accountId?: string;
+      fromMs?: number;
+      toMs?: number;
+    }): Promise<{ accountId: string; conferences: MeetConferenceSummary[] }>;
+    import(opts: {
+      conferenceName: string;
+      accountId?: string;
+      autoGenerateNotes?: boolean;
+    }): Promise<MeetImportResult>;
+    importByMeetingCode(opts: {
+      meetingCode: string;
+      accountId?: string;
+      nearMs?: number;
+      title?: string;
+      autoGenerateNotes?: boolean;
+    }): Promise<MeetImportResult>;
+    /** List the Google Docs attached to a calendar event (Gemini notes /
+     *  transcript Docs) — for the per-event "import from attachment" fallback. */
+    listEventDocs(opts: {
+      sourceEventId: string;
+      accountId?: string;
+    }): Promise<{ attachments: MeetDocAttachment[] }>;
+    /** Import the verbatim transcript from one attached Google Doc; notes are
+     *  regenerated by our own pipeline (Gemini's summary is not reused). */
+    importFromDoc(opts: {
+      sourceEventId: string;
+      fileId: string;
+      accountId?: string;
+      title?: string;
+      autoGenerateNotes?: boolean;
+    }): Promise<MeetImportResult>;
+  };
   transcribe: {
     run(
       meetingId: string,
@@ -606,6 +742,12 @@ export interface ScribeAPI {
       decisions: number;
       actionItems: number;
     }>;
+    /** Build a copy-paste command that runs this meeting's note generation in
+     *  the user's own interactive Claude Code (CLI or desktop). */
+    buildClaudeCommand(args: {
+      meetingId: string;
+      variant: ClaudeHandoffVariant;
+    }): Promise<ClaudeHandoffResult>;
     onProgress(
       cb: (payload: {
         meetingId: string;
@@ -616,7 +758,7 @@ export interface ScribeAPI {
       }) => void,
     ): () => void;
     getProviderConfig(): Promise<{
-      provider: "bundled" | "ollama" | "openai" | "anthropic" | "claude-code";
+      provider: LlmProvider;
       bundled_model: string;
       bundled_models: readonly string[];
       ollama_endpoint: string;
@@ -628,15 +770,9 @@ export interface ScribeAPI {
       anthropic_model: string | null;
       has_anthropic_key: boolean;
       claude_code_model: string;
+      claude_code_handoff_variant: ClaudeHandoffVariant;
     }>;
-    setProvider(
-      provider:
-        | "bundled"
-        | "ollama"
-        | "openai"
-        | "anthropic"
-        | "claude-code",
-    ): Promise<{ ok: boolean }>;
+    setProvider(provider: LlmProvider): Promise<{ ok: boolean }>;
     setBundledModel(model: string): Promise<{ ok: boolean }>;
     setOllamaConfig(opts: {
       endpoint?: string;
@@ -672,16 +808,14 @@ export interface ScribeAPI {
           sample: string[];
         }
     >;
-    /** Company KB (git-backed). getCompanyKbStatus reads current sync state;
-     *  setCompanyKbRepoUrl sets the remote and clones immediately;
-     *  clearCompanyKbRepoUrl forgets it (files stay on disk); syncCompanyKb
-     *  commits local edits, merges the remote, and pushes. */
+    /** Company KB = a user-managed folder. The app reads its git status/history
+     *  read-only and writes .md files there; it never commits/pushes/pulls —
+     *  the user's own git tooling owns versioning. */
     getCompanyKbStatus(): Promise<CompanyKbStatus>;
     /** Point the company KB at a user-managed folder (the app writes .md files
      *  there; it never commits/pushes — the user's git tooling does). */
     setCompanyKbPath(folderPath: string): Promise<CompanyKbStatus>;
     clearCompanyKbPath(): Promise<CompanyKbStatus>;
-    syncCompanyKb(): Promise<CompanyKbStatus>;
     /** KB contents grouped by section (company synced / private local) for the
      *  sidebar browser. */
     listKbEntries(): Promise<{ company: KbEntry[]; personal: KbEntry[] }>;
@@ -720,6 +854,16 @@ export interface ScribeAPI {
         message: string;
       }>
     >;
+    /** Uncommitted changes in the company repo (source-control panel). */
+    listKbChanges(): Promise<KbChange[]>;
+    /** Diff of one changed file vs HEAD (untracked → full content). */
+    kbFileDiff(relPath: string): Promise<KbDiff>;
+    /** Stage exactly `relPaths` (never -A) and commit with `message`. */
+    commitKb(relPaths: string[], message: string): Promise<KbWriteResult>;
+    /** Push the current branch to its upstream (explicit). */
+    pushKb(): Promise<KbWriteResult>;
+    /** Pull + merge (never rebase); surfaces conflicts, never auto-resolves. */
+    pullKb(): Promise<KbWriteResult>;
     detectClaudeCode(): Promise<{
       installed: boolean;
       authed: boolean;
@@ -728,6 +872,9 @@ export interface ScribeAPI {
     }>;
     setClaudeCodeConfig(opts: {
       model?: string;
+    }): Promise<{ ok: boolean }>;
+    setClaudeCodeHandoffConfig(opts: {
+      variant?: ClaudeHandoffVariant;
     }): Promise<{ ok: boolean }>;
     listClaudeCodeModels(): Promise<string[]>;
     getUsageStats(filter?: {

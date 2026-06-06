@@ -8,6 +8,7 @@ import { TasksView } from "./tasks-view";
 import { RecordingBar } from "./recording-bar";
 import { TopBar } from "./top-bar";
 import { CommandPalette } from "./command-palette";
+import { ClaudeCodeHandoffDialog } from "./claude-code-handoff-dialog";
 import { FindBar } from "./find-bar";
 import { ViewErrorBoundary } from "./error-boundary";
 import { useScribe } from "@/lib/store";
@@ -19,6 +20,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import type { AutoLinkToastState } from "@/lib/store";
 import { I18nProvider, useT } from "@/lib/i18n";
+import { KbGitStatusProvider } from "@/lib/kb-git-status";
 
 // CalendarView and SettingsView are large (calendar grid + ~1400 LoC of
 // settings) and not on the meeting hot path. Lazy them out of the initial
@@ -90,6 +92,7 @@ function AppShellInner() {
   useSmartAutoRefresh();
 
   return (
+    <KbGitStatusProvider>
     <div className="relative flex h-full w-full">
       <ScribeSidebar />
 
@@ -131,11 +134,16 @@ function AppShellInner() {
 
       <RecordingBar />
       <CommandPalette />
+      {/* Store-driven, mounted once globally so it works from any view —
+          Settings "Preview command", the meeting menu, or a Generate that
+          routes to the "Claude copy" provider. */}
+      <ClaudeCodeHandoffDialog />
       <FindBar />
       {error && <ErrorToast message={error} onDismiss={clearError} />}
       <AutoLinkToast />
       <SystemAudioNotice />
     </div>
+    </KbGitStatusProvider>
   );
 }
 

@@ -1,6 +1,10 @@
 import { BrowserWindow, ipcMain } from "electron";
 import { generateNotes } from "../services/llm.js";
 import {
+  buildClaudeHandoff,
+  type ClaudeHandoffVariant,
+} from "../services/claude-handoff.js";
+import {
   aggregateUsage,
   setMeetingTemplate,
   setStatus,
@@ -9,12 +13,21 @@ import { checkKbFilesystem } from "../services/kb-check.js";
 import { shell } from "electron";
 import {
   clearCompanyKb,
+  commitKbChanges,
   getCompanyKbStatus,
+  kbFileDiff,
+  listKbChanges,
+  pullCompanyKb,
+  pushCompanyKb,
   recentKbActivity,
   setCompanyKbPath,
-  syncCompanyKb,
 } from "../services/kb-git.js";
-import { listKbEntries, listKbTree } from "../services/kb-index.js";
+import { broadcastTreeInvalidated } from "../services/broadcast.js";
+import {
+  listKbEntries,
+  listKbTree,
+  rebuildKbIndex,
+} from "../services/kb-index.js";
 import {
   createKbFile,
   createKbFolder,
@@ -35,6 +48,7 @@ import {
   setAnthropicConfig,
   setBundledLlmModel,
   setClaudeCodeConfig,
+  setClaudeCodeHandoffConfig,
   setKbFilesystemPath,
   setLlmProvider,
   setOllamaConfig,
@@ -107,6 +121,19 @@ export function registerLlmIpc(): void {
         setStatus(meetingId, "error");
         throw err;
       }
+    },
+  );
+
+  // Build a copy-paste command that hands a meeting off to the user's own
+  // interactive Claude Code (best-quality notes). Read-only: just generates
+  // the string — the actual generation happens in the user's Claude Code.
+  ipcMain.handle(
+    "llm:buildClaudeCommand",
+    async (
+      _e,
+      args: { meetingId: string; variant: ClaudeHandoffVariant },
+    ) => {
+      return buildClaudeHandoff(args);
     },
   );
 
@@ -204,13 +231,39 @@ export function registerLlmIpc(): void {
 
   ipcMain.handle("llm:clearCompanyKbPath", () => clearCompanyKb());
 
-  ipcMain.handle("llm:syncCompanyKb", () => syncCompanyKb());
-
   ipcMain.handle("llm:listKbEntries", () => listKbEntries());
 
   ipcMain.handle("llm:listKbTree", () => listKbTree());
 
   ipcMain.handle("llm:recentKbCommits", () => recentKbActivity());
+
+  // --- Source control: explicit, guard-railed git writes ------------------
+  ipcMain.handle("llm:listKbChanges", () => listKbChanges());
+  ipcMain.handle("llm:kbFileDiff", (_e, relPath: string) => kbFileDiff(relPath));
+  ipcMain.handle(
+    "llm:commitKb",
+    async (_e, relPaths: string[], message: string) => {
+      const res = await commitKbChanges(relPaths, message);
+      // A commit flips files from changed → clean; tell every window's
+      // git-status consumers (badges, change counts, status card) to refetch.
+      // Without this the diff badges linger until the next pull/reindex.
+      if (res.ok) broadcastTreeInvalidated();
+      return res;
+    },
+  );
+  ipcMain.handle("llm:pushKb", async () => {
+    const res = await pushCompanyKb();
+    // Push changes the ahead/behind counts the status card shows — refresh.
+    if (res.ok) broadcastTreeInvalidated();
+    return res;
+  });
+  ipcMain.handle("llm:pullKb", async () => {
+    const res = await pullCompanyKb();
+    // A successful pull mutates .md files on disk (teammates' edits) — reindex
+    // so the app reflects them immediately (the watcher would catch up anyway).
+    if (res.ok) await rebuildKbIndex().catch(() => undefined);
+    return res;
+  });
 
   ipcMain.handle("llm:openKbFile", async (_e, filePath: string) => {
     await shell.openPath(filePath);
@@ -297,6 +350,14 @@ export function registerLlmIpc(): void {
   ipcMain.handle("llm:listClaudeCodeModels", async () => [
     ...CLAUDE_CODE_MODELS,
   ]);
+
+  ipcMain.handle(
+    "llm:setClaudeCodeHandoffConfig",
+    async (_e, opts: { variant?: ClaudeHandoffVariant }) => {
+      await setClaudeCodeHandoffConfig(opts);
+      return { ok: true };
+    },
+  );
 
   ipcMain.handle(
     "llm:getUsageStats",

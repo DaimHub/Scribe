@@ -15,6 +15,7 @@ import { ACCENTS, useAccent, type AccentName } from "@/lib/accent";
 import type {
   AiLanguage,
   CalendarAccountPublic,
+  ClaudeHandoffVariant,
   DisplayLanguage,
   NotesTemplate,
   VoiceLibraryRow,
@@ -266,7 +267,12 @@ export function SettingsView() {
           </header>
 
           {active === "general" && <GeneralSection />}
-          {active === "transcription" && <TranscriptionSection />}
+          {active === "transcription" && (
+            <>
+              <TranscriptionModeCard />
+              <TranscriptionSection />
+            </>
+          )}
           {active === "ai" && <AiProviderSection />}
           {active === "company-kb" && <CompanyKbSection />}
           {active === "templates" && <NotesTemplatesSection />}
@@ -330,6 +336,63 @@ function FieldRow({
       </div>
       <div className="flex shrink-0 items-center gap-2">{children}</div>
     </div>
+  );
+}
+
+/** API-key field shared by the OpenAI and Anthropic provider cards: shows a
+ *  masked "saved" state with a Clear button, or a password input + Save. */
+function ApiKeyField({
+  label,
+  description,
+  placeholder,
+  savedLabel,
+  hasKey,
+  justSaved,
+  draft,
+  setDraft,
+  onSave,
+  onClear,
+}: {
+  label: string;
+  description: string;
+  placeholder: string;
+  savedLabel: string;
+  hasKey: boolean;
+  justSaved: boolean;
+  draft: string;
+  setDraft: (v: string) => void;
+  onSave: () => void;
+  onClear: () => void;
+}) {
+  const t = useT();
+  return (
+    <FieldRow label={label} description={description}>
+      {hasKey && !draft ? (
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground">
+            {justSaved ? savedLabel : "••••••••"}
+          </span>
+          <Button size="sm" variant="outline" onClick={onClear}>
+            {t("settings.ai.clear")}
+          </Button>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2">
+          <Input
+            type="password"
+            className="w-56"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder={placeholder}
+            spellCheck={false}
+            autoCapitalize="off"
+          />
+          <Button size="sm" onClick={onSave} disabled={!draft}>
+            {t("settings.ai.save")}
+          </Button>
+        </div>
+      )}
+    </FieldRow>
   );
 }
 
@@ -582,6 +645,40 @@ type InstallState =
   | { kind: "installed"; versions?: Record<string, string> }
   | { kind: "error"; message: string };
 
+/** How meetings are captured: record locally (WhisperX) or import a Google
+ *  Meet transcript. Purely a UI default — both paths stay available. Moved here
+ *  from the top bar so the chrome stays minimal. */
+function TranscriptionModeCard() {
+  const t = useT();
+  const transcriptionMode = useScribe((s) => s.transcriptionMode);
+  const setTranscriptionMode = useScribe((s) => s.setTranscriptionMode);
+  return (
+    <SettingCard
+      title={t("topbar.transcription.label")}
+      description={t("settings.transcription.mode.desc")}
+    >
+      <Select
+        value={transcriptionMode}
+        onValueChange={(v) =>
+          v && void setTranscriptionMode(v as "local" | "online")
+        }
+      >
+        <SelectTrigger size="sm" className="min-w-56">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="local">
+            {t("topbar.transcription.local")}
+          </SelectItem>
+          <SelectItem value="online">
+            {t("topbar.transcription.online")}
+          </SelectItem>
+        </SelectContent>
+      </Select>
+    </SettingCard>
+  );
+}
+
 function TranscriptionSection() {
   const t = useT();
   const [state, setState] = useState<InstallState>({ kind: "unknown" });
@@ -760,7 +857,8 @@ type LlmProviderKind =
   | "ollama"
   | "openai"
   | "anthropic"
-  | "claude-code";
+  | "claude-code"
+  | "claude-code-handoff";
 
 interface ProviderConfig {
   provider: LlmProviderKind;
@@ -775,6 +873,7 @@ interface ProviderConfig {
   anthropic_model: string | null;
   has_anthropic_key: boolean;
   claude_code_model: string;
+  claude_code_handoff_variant: ClaudeHandoffVariant;
 }
 
 interface ClaudeCodeStatus {
@@ -792,6 +891,11 @@ type TestState =
 
 function AiProviderSection() {
   const t = useT();
+  // Keep the top-bar "AI mode" selector in sync when the provider is changed
+  // here; raise the copy-command dialog for "Preview" in the handoff section.
+  const syncAiProvider = useScribe((s) => s.syncAiProvider);
+  const openHandoff = useScribe((s) => s.openHandoff);
+  const selectedMeetingId = useScribe((s) => s.selectedId);
   const [cfg, setCfg] = useState<ProviderConfig | null>(null);
 
   // Drafts for fields where we don't want to fire IPC on every keystroke.
@@ -869,6 +973,12 @@ function AiProviderSection() {
 
   async function changeProvider(provider: LlmProviderKind) {
     await window.scribe.llm.setProvider(provider);
+    syncAiProvider(provider);
+    await refresh();
+  }
+
+  async function changeHandoffVariant(variant: ClaudeHandoffVariant) {
+    await window.scribe.llm.setClaudeCodeHandoffConfig({ variant });
     await refresh();
   }
 
@@ -1132,46 +1242,18 @@ function AiProviderSection() {
             />
           </FieldRow>
 
-          <FieldRow
+          <ApiKeyField
             label={t("settings.ai.openai.apiKey")}
             description={t("settings.ai.openai.apiKey.desc")}
-          >
-            {cfg.has_openai_key && !openaiKeyDraft ? (
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground">
-                  {keyJustSaved
-                    ? t("settings.ai.openai.apiKey.saved")
-                    : "••••••••"}
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void clearOpenAiKey()}
-                >
-                  {t("settings.ai.clear")}
-                </Button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                <Input
-                  type="password"
-                  className="w-56"
-                  value={openaiKeyDraft}
-                  onChange={(e) => setOpenaiKeyDraft(e.target.value)}
-                  placeholder={t("settings.ai.openai.apiKey.placeholder")}
-                  spellCheck={false}
-                  autoCapitalize="off"
-                />
-                <Button
-                  size="sm"
-                  onClick={() => void saveOpenAiKey()}
-                  disabled={!openaiKeyDraft}
-                >
-                  {t("settings.ai.save")}
-                </Button>
-              </div>
-            )}
-          </FieldRow>
+            placeholder={t("settings.ai.openai.apiKey.placeholder")}
+            savedLabel={t("settings.ai.openai.apiKey.saved")}
+            hasKey={cfg.has_openai_key}
+            justSaved={keyJustSaved}
+            draft={openaiKeyDraft}
+            setDraft={setOpenaiKeyDraft}
+            onSave={() => void saveOpenAiKey()}
+            onClear={() => void clearOpenAiKey()}
+          />
 
           <FieldRow label={t("settings.ai.test")}>
             <TestStatusBadge state={openaiTest} />
@@ -1232,46 +1314,18 @@ function AiProviderSection() {
             />
           </FieldRow>
 
-          <FieldRow
+          <ApiKeyField
             label={t("settings.ai.anthropic.apiKey")}
             description={t("settings.ai.anthropic.apiKey.desc")}
-          >
-            {cfg.has_anthropic_key && !anthropicKeyDraft ? (
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground">
-                  {anthropicKeyJustSaved
-                    ? t("settings.ai.anthropic.apiKey.saved")
-                    : "••••••••"}
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void clearAnthropicKey()}
-                >
-                  {t("settings.ai.clear")}
-                </Button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                <Input
-                  type="password"
-                  className="w-56"
-                  value={anthropicKeyDraft}
-                  onChange={(e) => setAnthropicKeyDraft(e.target.value)}
-                  placeholder={t("settings.ai.anthropic.apiKey.placeholder")}
-                  spellCheck={false}
-                  autoCapitalize="off"
-                />
-                <Button
-                  size="sm"
-                  onClick={() => void saveAnthropicKey()}
-                  disabled={!anthropicKeyDraft}
-                >
-                  {t("settings.ai.save")}
-                </Button>
-              </div>
-            )}
-          </FieldRow>
+            placeholder={t("settings.ai.anthropic.apiKey.placeholder")}
+            savedLabel={t("settings.ai.anthropic.apiKey.saved")}
+            hasKey={cfg.has_anthropic_key}
+            justSaved={anthropicKeyJustSaved}
+            draft={anthropicKeyDraft}
+            setDraft={setAnthropicKeyDraft}
+            onSave={() => void saveAnthropicKey()}
+            onClear={() => void clearAnthropicKey()}
+          />
 
           <FieldRow label={t("settings.ai.test")}>
             <TestStatusBadge state={anthropicTest} />
@@ -1400,6 +1454,58 @@ function AiProviderSection() {
           <ClaudeCodeUsageSection />
         </>
       )}
+
+      {/* Manual "Export to Claude Code" — always available, independent of the
+          active generation provider. claude-code-handoff is no longer a
+          selectable provider; this is the canonical place to configure the
+          command style and preview the command. */}
+      <Separator />
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-0.5">
+          <Label className="text-sm font-medium text-foreground">
+            {t("settings.ai.provider.claudeCodeHandoff")}
+          </Label>
+          <p className="text-[12px] leading-snug text-muted-foreground">
+            {t("settings.ai.claudeCodeHandoff.desc")}
+          </p>
+        </div>
+        <FieldRow
+          label={t("settings.ai.claudeCodeHandoff.variant")}
+          description={t("settings.ai.claudeCodeHandoff.variantDesc")}
+        >
+          <Select
+            value={cfg.claude_code_handoff_variant}
+            onValueChange={(v) =>
+              v && void changeHandoffVariant(v as ClaudeHandoffVariant)
+            }
+          >
+            <SelectTrigger size="sm" className="min-w-56">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="cli">{t("claudeCode.variantCli")}</SelectItem>
+              <SelectItem value="desktop">
+                {t("claudeCode.variantDesktop")}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </FieldRow>
+        <FieldRow
+          label={t("settings.ai.claudeCodeHandoff.preview")}
+          description={t("settings.ai.claudeCodeHandoff.previewDesc")}
+        >
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!selectedMeetingId}
+            onClick={() => selectedMeetingId && openHandoff(selectedMeetingId)}
+          >
+            {selectedMeetingId
+              ? t("settings.ai.claudeCodeHandoff.previewBtn")
+              : t("settings.ai.claudeCodeHandoff.previewNoMeeting")}
+          </Button>
+        </FieldRow>
+      </div>
     </SettingCard>
   );
 }
@@ -1650,7 +1756,6 @@ function CompanyKbSection() {
       setUrlDraft("");
       return s;
     });
-  const sync = () => void run(() => window.scribe.llm.syncCompanyKb());
 
   return (
     <SettingCard
@@ -1674,18 +1779,6 @@ function CompanyKbSection() {
       <div className="flex items-center justify-between gap-3 py-1">
         <CompanyKbStatusLine status={status} />
         <div className="flex shrink-0 items-center gap-2">
-          {status?.cloned && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={sync}
-              disabled={busy}
-            >
-              {busy
-                ? t("settings.ai.companyKb.busy")
-                : t("settings.ai.companyKb.sync")}
-            </Button>
-          )}
           {status?.configured ? (
             <Button
               size="sm"
@@ -2977,14 +3070,18 @@ function CalendarSetupWizard(props: {
       ),
     },
     {
-      title: "Enable the Google Calendar API",
+      title: "Enable the Google Calendar + Meet APIs",
       body: (
         <>
           Open{" "}
           <ExternalLink href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com">
             APIs & Services → Library → Google Calendar API
           </ExternalLink>{" "}
-          and click <Mono>Enable</Mono>.
+          and click <Mono>Enable</Mono>. Do the same for the{" "}
+          <ExternalLink href="https://console.cloud.google.com/apis/library/meet.googleapis.com">
+            Google Meet API
+          </ExternalLink>{" "}
+          (needed to import Meet transcripts).
         </>
       ),
     },
@@ -2997,8 +3094,9 @@ function CalendarSetupWizard(props: {
             APIs & Services → OAuth consent screen
           </ExternalLink>
           : pick <Mono>External</Mono>, add your email, add the scopes{" "}
-          <Mono>calendar.readonly</Mono>, <Mono>userinfo.email</Mono>,{" "}
-          <Mono>openid</Mono>. Add yourself as a Test user.
+          <Mono>calendar.readonly</Mono>, <Mono>meetings.space.readonly</Mono>,{" "}
+          <Mono>userinfo.email</Mono>, <Mono>openid</Mono>. Add yourself as a
+          Test user.
         </>
       ),
     },

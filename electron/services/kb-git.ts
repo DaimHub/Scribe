@@ -1,14 +1,9 @@
 import { app } from "electron";
 import { existsSync } from "node:fs";
-import { appendFile, mkdir, readFile, rm } from "node:fs/promises";
+import { appendFile, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { simpleGit, type SimpleGit } from "simple-git";
-import {
-  getKbCompanyPath,
-  getKbCompanyRepoUrl,
-  setKbCompanyPath,
-  setKbCompanyRepoUrl,
-} from "./settings.js";
+import { getKbCompanyPath, setKbCompanyPath } from "./settings.js";
 
 /**
  * Company knowledge base backed by a git repo.
@@ -91,25 +86,7 @@ async function ensurePersoIgnored(companyDir: string): Promise<void> {
   ).catch(() => undefined);
 }
 
-function isCloned(paths: CompanyKbPaths): boolean {
-  // The working tree's .git is a gitlink file (separate-git-dir), so the real
-  // signal is the external git dir plus the working tree both existing.
-  return existsSync(paths.gitDir) && existsSync(paths.company);
-}
-
-/**
- * SAFETY LOCK — the app must NOT mutate git on the KB repos.
- *
- * An earlier auto-`git add -A` + auto-push wiped a remote: when the working
- * tree didn't match HEAD (after a re-clone / a manual push the app's clone
- * never pulled), `add -A` staged mass *deletions*, committed an empty tree,
- * and pushed it. Until versioning is redesigned around a user-managed repo
- * folder, every git WRITE here (commit / push / merge / clone-on-autosync) is
- * a no-op. Read-only status + log remain so the UI can still show history.
- */
-const GIT_WRITE_DISABLED: boolean = true;
-
-// --- Git op serialization -------------------------------------------------
+// --- Git op serialization (read-only ops: status + log) -------------------
 
 let lock: Promise<unknown> = Promise.resolve();
 
@@ -153,9 +130,6 @@ export interface CompanyKbStatus {
   lastError: string | null;
 }
 
-let lastPullMs: number | null = null;
-let lastError: string | null = null;
-
 /** Compute status. Assumes it runs inside the lock (or where no git op is in
  *  flight) — it shells out to `git status`. */
 async function computeStatus(): Promise<CompanyKbStatus> {
@@ -174,8 +148,8 @@ async function computeStatus(): Promise<CompanyKbStatus> {
     behind: 0,
     dirty: false,
     conflicted: [],
-    lastPullMs,
-    lastError,
+    lastPullMs: null,
+    lastError: null,
   };
   if (!isRepo) return status;
   try {
@@ -193,109 +167,6 @@ async function computeStatus(): Promise<CompanyKbStatus> {
 
 export function getCompanyKbStatus(): Promise<CompanyKbStatus> {
   return withLock(computeStatus);
-}
-
-// --- Clone / setup --------------------------------------------------------
-
-/** Clone the configured company repo if not already present, creating the
- *  2-section layout. Idempotent — a no-op when already cloned. */
-export function ensureCompanyKbCloned(): Promise<CompanyKbStatus> {
-  return withLock(async () => {
-    if (GIT_WRITE_DISABLED) return computeStatus();
-    const repoUrl = await getKbCompanyRepoUrl();
-    if (!repoUrl) throw new Error("No company KB repo URL configured.");
-    const paths = await resolveCompanyKbPaths();
-    await mkdir(paths.root, { recursive: true });
-    await mkdir(paths.privateDir, { recursive: true });
-    await mkdir(path.dirname(paths.gitDir), { recursive: true });
-    if (!isCloned(paths)) {
-      // A separate-git-dir left over from a previous root (no matching working
-      // tree) makes clone fail — drop it so we re-clone cleanly.
-      if (existsSync(paths.gitDir) && !existsSync(paths.company)) {
-        await rm(paths.gitDir, { recursive: true, force: true });
-      }
-      await gitFor(paths.root).clone(repoUrl, paths.company, [
-        `--separate-git-dir=${paths.gitDir}`,
-      ]);
-      lastPullMs = Date.now();
-      lastError = null;
-    }
-    return computeStatus();
-  });
-}
-
-// --- Pull (background-safe, fast-forward only) ----------------------------
-
-/** Fetch + fast-forward the company tree from the remote. Never merges a
- *  diverged history and (with ifClean) never touches a dirty tree, so it's
- *  safe to run unattended — divergence is left for manual sync. Best-effort:
- *  offline / not-configured just records the error and returns. */
-export function pullCompanyKb(opts: { ifClean?: boolean } = {}): Promise<void> {
-  return withLock(async () => {
-    if (GIT_WRITE_DISABLED) return;
-    const repoUrl = await getKbCompanyRepoUrl();
-    const paths = await resolveCompanyKbPaths();
-    if (!repoUrl || !isCloned(paths)) return;
-    try {
-      const git = gitFor(paths.company);
-      if (opts.ifClean && !(await git.status()).isClean()) return;
-      await git.fetch();
-      // Fast-forward only — refuse to create merge commits in the background.
-      await git
-        .raw(["merge", "--ff-only", "@{u}"])
-        .catch(() => undefined /* diverged or no upstream → manual sync */);
-      lastPullMs = Date.now();
-      lastError = null;
-    } catch (e) {
-      lastError = e instanceof Error ? e.message : String(e);
-    }
-  });
-}
-
-/** Pre-generation pull: keep the KB current before the notes agent reads it,
- *  but debounce so back-to-back generations don't each hit the network. */
-export async function pullCompanyKbForGeneration(): Promise<void> {
-  if (lastPullMs && Date.now() - lastPullMs < 60_000) return;
-  await pullCompanyKb({ ifClean: true });
-}
-
-// --- Push (share company commits) -----------------------------------------
-
-let pushTimer: NodeJS.Timeout | null = null;
-
-/** Debounced push of the company repo — coalesces a burst of note commits into
- *  one network push a few seconds later so "Team" notes actually reach the
- *  remote without a push per keystroke. */
-function schedulePush(): void {
-  if (GIT_WRITE_DISABLED) return;
-  if (pushTimer) return;
-  pushTimer = setTimeout(() => {
-    pushTimer = null;
-    void pushCompanyKb().catch(() => undefined);
-  }, 5000);
-  pushTimer.unref?.();
-}
-
-/** Push committed company changes to the remote. Best-effort: offline / no
- *  upstream / auth failure just records the error. */
-export function pushCompanyKb(): Promise<void> {
-  return withLock(async () => {
-    if (GIT_WRITE_DISABLED) return;
-    const paths = await resolveCompanyKbPaths();
-    if (!isCloned(paths)) return;
-    try {
-      const git = gitFor(paths.company);
-      const st = await git.status();
-      if (st.tracking && st.ahead > 0) {
-        await git.raw(["push"]);
-      } else if (!st.tracking && st.current) {
-        await git.raw(["push", "-u", "origin", st.current]);
-      }
-      lastError = null;
-    } catch (e) {
-      lastError = e instanceof Error ? e.message : String(e);
-    }
-  });
 }
 
 export interface KbCommit extends NoteCommit {
@@ -334,66 +205,209 @@ export function recentKbActivity(limit = 25): Promise<KbCommit[]> {
   });
 }
 
-// --- Manual full sync (commit local edits, merge, push) -------------------
+// --- Source control: explicit, guard-railed writes ------------------------
+//
+// The app may COMMIT / PUSH / PULL the company repo, but ONLY on an explicit
+// user action and NEVER automatically. Hard rules carried over from the
+// data-loss postmortem (an auto `git add -A` + push once committed an empty
+// tree):
+//   • never `git add -A` / `git add .` — stage only the exact paths passed in;
+//   • never commit an empty path set or an empty message;
+//   • operate only on the company repo; perso/ is gitignored AND filtered here
+//     so a personal note can never be staged/pushed;
+//   • push/pull are explicit; pull merges (never auto-rebase) and surfaces
+//     conflicts rather than resolving them.
+// Auth is delegated to the system git credential helper / SSH agent.
 
-/** User-triggered sync: commit any local edits in company/, merge the remote,
- *  and push. On merge conflict the working tree is left for the user to
- *  resolve and nothing is pushed; the conflicted files are reported. */
-export function syncCompanyKb(): Promise<CompanyKbStatus> {
+/** A repo-relative path that must never be staged — perso/ notes are
+ *  local-only. Defensive: perso/ is already gitignored. */
+function isPersoPath(rel: string): boolean {
+  const p = rel.replace(/\\/g, "/");
+  return p === "perso" || p.startsWith("perso/");
+}
+
+export interface KbChange {
+  /** Path relative to the company repo root (forward slashes, as git reports). */
+  path: string;
+  /** Absolute path on disk. */
+  absPath: string;
+  status:
+    | "modified"
+    | "added"
+    | "deleted"
+    | "renamed"
+    | "untracked"
+    | "conflicted";
+  /** Whether the change is staged in the index. */
+  staged: boolean;
+}
+
+/** Uncommitted changes in the company repo, for the source-control panel.
+ *  perso/ never appears (gitignored). Empty when there's no company git repo. */
+export function listKbChanges(): Promise<KbChange[]> {
   return withLock(async () => {
-    if (GIT_WRITE_DISABLED) return computeStatus();
-    const repoUrl = await getKbCompanyRepoUrl();
     const paths = await resolveCompanyKbPaths();
-    if (!repoUrl) throw new Error("No company KB repo URL configured.");
-    if (!isCloned(paths)) throw new Error("Company KB is not cloned yet.");
-    const git = gitFor(paths.company);
-    try {
-      if (!(await git.status()).isClean()) {
-        await git.add(["-A"]);
-        await git.commit(`scribe: KB edits ${new Date().toISOString()}`);
+    if (!existsSync(path.join(paths.company, ".git"))) return [];
+    const st = await gitFor(paths.company).status();
+    const conflicted = new Set(st.conflicted);
+    const changes: KbChange[] = [];
+    for (const f of st.files) {
+      const rel = f.path;
+      if (isPersoPath(rel)) continue;
+      let status: KbChange["status"];
+      if (conflicted.has(rel)) status = "conflicted";
+      else if (f.index === "?" && f.working_dir === "?") status = "untracked";
+      else {
+        const code =
+          f.index !== " " && f.index !== "?" ? f.index : f.working_dir;
+        status =
+          code === "A"
+            ? "added"
+            : code === "D"
+              ? "deleted"
+              : code === "R"
+                ? "renamed"
+                : "modified";
       }
-      await git.fetch();
-      try {
-        await git.raw(["merge", "@{u}"]);
-      } catch {
-        const conflicted = (await git.status()).conflicted;
-        if (conflicted.length) {
-          lastError = `Merge conflict in ${conflicted.length} file(s) — resolve them in ${paths.company}, then sync again.`;
-          return computeStatus();
-        }
-        // No upstream yet (fresh remote) — fall through to push to create it.
-      }
-      const post = await git.status();
-      if (post.ahead > 0 || !post.tracking) {
-        const branch = post.current ?? "HEAD";
-        if (post.tracking) {
-          await git.raw(["push"]);
-        } else {
-          await git.raw(["push", "-u", "origin", branch]);
-        }
-      }
-      lastPullMs = Date.now();
-      lastError = null;
-    } catch (e) {
-      lastError = e instanceof Error ? e.message : String(e);
+      const staged = f.index !== " " && f.index !== "?";
+      changes.push({
+        path: rel,
+        absPath: path.join(paths.company, rel),
+        status,
+        staged,
+      });
     }
-    return computeStatus();
+    changes.sort((a, b) => a.path.localeCompare(b.path));
+    return changes;
   });
 }
 
-// --- Disconnect -----------------------------------------------------------
+export interface KbDiff {
+  /** Untracked file → `text` is its full content (render as all-added). */
+  untracked: boolean;
+  /** Unified diff vs HEAD (tracked) or the full file content (untracked). */
+  text: string;
+}
+
+/** Diff of a single changed file vs HEAD (staged + unstaged), for the review
+ *  pane. Untracked files have no HEAD/index entry, so their full content is
+ *  returned to render as all-added. */
+export function kbFileDiff(relPath: string): Promise<KbDiff> {
+  return withLock(async () => {
+    const paths = await resolveCompanyKbPaths();
+    if (!relPath || isPersoPath(relPath)) return { untracked: false, text: "" };
+    if (!existsSync(path.join(paths.company, ".git")))
+      return { untracked: false, text: "" };
+    const git = gitFor(paths.company);
+    const st = await git.status();
+    if (st.not_added.includes(relPath)) {
+      const text = await readFile(
+        path.join(paths.company, relPath),
+        "utf8",
+      ).catch(() => "");
+      return { untracked: true, text };
+    }
+    const text = await git.diff(["HEAD", "--", relPath]).catch(() => "");
+    return { untracked: false, text };
+  });
+}
+
+export interface KbWriteResult {
+  ok: boolean;
+  /** Stable error code for the UI: "not-a-repo" | "no-files" | "no-message" |
+   *  "conflict" | "git" (with `message` for detail). */
+  error?: string;
+  message?: string;
+  /** For pull: files left with merge conflicts (caller surfaces them). */
+  conflicted?: string[];
+}
+
+/** Stage exactly `relPaths` (NEVER `-A`) and commit them with `message`.
+ *  Refuses empty path sets, empty messages, and perso/ paths. */
+export function commitKbChanges(
+  relPaths: string[],
+  message: string,
+): Promise<KbWriteResult> {
+  return withLock(async () => {
+    const paths = await resolveCompanyKbPaths();
+    if (!existsSync(path.join(paths.company, ".git")))
+      return { ok: false, error: "not-a-repo" };
+    const msg = message.trim();
+    const files = relPaths
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .filter((p) => !isPersoPath(p));
+    if (files.length === 0) return { ok: false, error: "no-files" };
+    if (!msg) return { ok: false, error: "no-message" };
+    const git = gitFor(paths.company);
+    try {
+      await git.add(files); // explicit pathspec only — never -A / .
+      await git.commit(msg, files); // commit only these paths
+      return { ok: true };
+    } catch (e) {
+      return {
+        ok: false,
+        error: "git",
+        message: e instanceof Error ? e.message : String(e),
+      };
+    }
+  });
+}
+
+/** Push the current branch to its upstream (explicit user action). */
+export function pushCompanyKb(): Promise<KbWriteResult> {
+  return withLock(async () => {
+    const paths = await resolveCompanyKbPaths();
+    if (!existsSync(path.join(paths.company, ".git")))
+      return { ok: false, error: "not-a-repo" };
+    try {
+      await gitFor(paths.company).push();
+      return { ok: true };
+    } catch (e) {
+      return {
+        ok: false,
+        error: "git",
+        message: e instanceof Error ? e.message : String(e),
+      };
+    }
+  });
+}
+
+/** Pull + merge (never rebase). On conflict, leaves the tree as git did and
+ *  returns the conflicted paths — never auto-resolves. */
+export function pullCompanyKb(): Promise<KbWriteResult> {
+  return withLock(async () => {
+    const paths = await resolveCompanyKbPaths();
+    if (!existsSync(path.join(paths.company, ".git")))
+      return { ok: false, error: "not-a-repo" };
+    const git = gitFor(paths.company);
+    try {
+      await git.pull();
+      return { ok: true };
+    } catch (e) {
+      const st = await git.status().catch(() => null);
+      if (st && st.conflicted.length)
+        return { ok: false, error: "conflict", conflicted: st.conflicted };
+      return {
+        ok: false,
+        error: "git",
+        message: e instanceof Error ? e.message : String(e),
+      };
+    }
+  });
+}
+
+// --- Configure the company KB folder --------------------------------------
 
 /** Point the company KB at a user-managed folder (their own git clone / synced
  *  folder / Obsidian vault). The app ONLY writes .md files there — it never
- *  clones/commits/pushes; the user's own git tooling handles versioning. Also
- *  clears any legacy repo URL so the old auto-clone/push flow stays off. */
+ *  clones/commits/pushes; the user's own git tooling handles versioning. */
 export async function setCompanyKbPath(
   folderPath: string,
 ): Promise<CompanyKbStatus> {
   const trimmed = folderPath.trim();
   if (!trimmed) return clearCompanyKb();
   await setKbCompanyPath(trimmed);
-  await setKbCompanyRepoUrl(null);
   await mkdir(path.join(trimmed, "meetings"), { recursive: true }).catch(
     () => undefined,
   );
@@ -407,36 +421,10 @@ export async function setCompanyKbPath(
 /** Forget the company KB folder (the files on disk are left untouched). */
 export async function clearCompanyKb(): Promise<CompanyKbStatus> {
   await setKbCompanyPath(null);
-  await setKbCompanyRepoUrl(null);
   return getCompanyKbStatus();
 }
 
-// --- Background auto-sync --------------------------------------------------
-
-let autoTimer: NodeJS.Timeout | null = null;
-
-/** Pull on launch and every 15 minutes thereafter (fast-forward only, dirty
- *  tree skipped). Cheap for a small text repo and keeps "others' updates"
- *  flowing in without user action. */
-export function startCompanyKbAutoSync(): void {
-  if (GIT_WRITE_DISABLED) return;
-  if (autoTimer) return;
-  void pullCompanyKb({ ifClean: true }).catch(() => undefined);
-  autoTimer = setInterval(
-    () => void pullCompanyKb({ ifClean: true }).catch(() => undefined),
-    15 * 60_000,
-  );
-  autoTimer.unref?.();
-}
-
-export function stopCompanyKbAutoSync(): void {
-  if (autoTimer) {
-    clearInterval(autoTimer);
-    autoTimer = null;
-  }
-}
-
-// --- Personal repo + per-note commits -------------------------------------
+// --- Personal KB folder ---------------------------------------------------
 
 /** Ensure the personal KB folder exists. When a company folder is configured,
  *  perso/ lives *inside* it (gitignored, never pushed); otherwise it's a
@@ -449,41 +437,6 @@ export function ensurePrivateKb(): Promise<void> {
     await mkdir(path.join(paths.privateDir, "meetings"), { recursive: true });
     const companyPath = await getKbCompanyPath();
     if (companyPath) await ensurePersoIgnored(companyPath);
-  });
-}
-
-/** On launch: if a company repo is configured, make sure it's cloned into the
- *  managed root (re-clones if a previous root left it elsewhere). No-op when
- *  unconfigured. */
-export async function bootstrapCompanyKb(): Promise<void> {
-  if (GIT_WRITE_DISABLED) return;
-  if (await getKbCompanyRepoUrl()) {
-    await ensureCompanyKbCloned().catch((e) =>
-      console.warn("[kb] company clone bootstrap failed:", e),
-    );
-  }
-}
-
-/** Stage + commit current changes in a note repo (company or personal) with a
- *  message. No-op when the tree is clean. Company pushes are left to the
- *  background auto-sync so per-note edits don't each hit the network. */
-export function commitKbNote(
-  repo: "company" | "personal",
-  message: string,
-): Promise<void> {
-  return withLock(async () => {
-    if (GIT_WRITE_DISABLED) return;
-    const paths = await resolveCompanyKbPaths();
-    const dir = repo === "company" ? paths.company : paths.privateDir;
-    if (!existsSync(dir)) return;
-    const git = gitFor(dir);
-    if (!(await git.checkIsRepo().catch(() => false))) return;
-    if ((await git.status()).isClean()) return;
-    await git.add(["-A"]);
-    await git.commit(message);
-    // Share "Team" notes: push (debounced) so they reach the remote without a
-    // push per edit. Personal stays local (no remote).
-    if (repo === "company") schedulePush();
   });
 }
 

@@ -9,13 +9,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Analytics01Icon,
-  ArrowDown01Icon,
   Calendar03Icon,
   Copy01Icon,
   Delete02Icon,
   MoreHorizontalIcon,
   PlusSignIcon,
-  SparklesIcon,
   UserCircleIcon,
 } from "@hugeicons/core-free-icons";
 import { useScribe } from "@/lib/store";
@@ -30,8 +28,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { TemplateMenuItems } from "./template-menu-items";
-import { useTemplatesList } from "@/lib/use-templates-list";
+import { TemplatePickerButton } from "./template-picker-button";
 import { AnthropicModelPicker, useAskMode } from "./anthropic-model-picker";
 import {
   AssigneePicker,
@@ -428,7 +425,7 @@ function NotesEmptyOrLoading({ detail }: { detail: MeetingDetail }) {
           className="w-56 items-start text-left"
         />
       )}
-      <GenerateButton
+      <TemplatePickerButton
         currentTemplateId={detail.meeting.notes_template_id}
         hasTranscript={hasTranscript}
         isBusy={isBusy || (hasTranscript && askMode && chosenModel === null)}
@@ -455,60 +452,3 @@ function NotesEmptyOrLoading({ detail }: { detail: MeetingDetail }) {
   );
 }
 
-/** Generate / Process button that, when clicked, opens a template picker
- *  popup. Clicking a template = persist on the meeting + invoke the
- *  parent's onPick (which kicks off generate/process). Uses the dropdown
- *  pattern instead of a separate inline picker so the template choice is
- *  bound to the action — no orphan state once notes exist. */
-function GenerateButton({
-  currentTemplateId,
-  hasTranscript,
-  isBusy,
-  onPick,
-}: {
-  currentTemplateId: string | null;
-  hasTranscript: boolean;
-  isBusy: boolean;
-  onPick: (templateId: string) => void;
-}) {
-  const t = useT();
-  const { templates, defaultId } = useTemplatesList();
-  const selectedId = currentTemplateId ?? defaultId;
-  const label = isBusy
-    ? t("summary.processing")
-    : hasTranscript
-      ? t("summary.generateNotes")
-      : t("summary.processMeeting");
-
-  // Fallback when templates haven't loaded yet — plain button with the
-  // backend's default template applied implicitly.
-  if (!templates) {
-    return (
-      <Button size="sm" className="mt-2 gap-1.5" disabled={isBusy}>
-        <HugeiconsIcon icon={SparklesIcon} className="size-3.5" />
-        {label}
-      </Button>
-    );
-  }
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={(props) => (
-          <Button {...props} size="sm" className="mt-2 gap-1.5" disabled={isBusy}>
-            <HugeiconsIcon icon={SparklesIcon} className="size-3.5" />
-            {label}
-            <HugeiconsIcon icon={ArrowDown01Icon} className="size-3" />
-          </Button>
-        )}
-      />
-      <DropdownMenuContent align="center">
-        <TemplateMenuItems
-          templates={templates}
-          selectedId={selectedId}
-          onPick={onPick}
-        />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}

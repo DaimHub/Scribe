@@ -5,6 +5,7 @@ import {
   clearLinkForEvent,
   clearLinkForMeeting,
   deleteCalendarAccount as dbDeleteAccount,
+  deleteSharedCalendarGhosts,
   getCalendarAccount,
   getCalendarEventForMeeting,
   getMeeting,
@@ -33,6 +34,13 @@ import {
 
 const OAUTH_SCOPES = [
   "https://www.googleapis.com/auth/calendar.readonly",
+  // Read past conference records, transcripts and participants (Meet import).
+  "https://www.googleapis.com/auth/meetings.space.readonly",
+  // Read the Gemini "meeting notes" Doc attached to a calendar event, so we can
+  // import a transcript for meetings the user was invited to but didn't attend
+  // (the Meet API only exposes conferences the account actually participated
+  // in; the notes Doc is shared with all invitees via Drive instead).
+  "https://www.googleapis.com/auth/documents.readonly",
   "https://www.googleapis.com/auth/userinfo.email",
   "openid",
 ];
@@ -334,6 +342,14 @@ async function getValidAccessToken(account: CalendarAccountRow): Promise<string>
   return refreshed.accessToken;
 }
 
+/** Public accessor: a valid (refreshed) Google access token for an account id.
+ *  Reused by the Meet API client (electron/services/meet.ts). */
+export async function getGoogleAccessToken(accountId: string): Promise<string> {
+  const account = getCalendarAccount(accountId);
+  if (!account) throw new Error(`No Google account: ${accountId}`);
+  return getValidAccessToken(account);
+}
+
 async function fetchUserInfo(accessToken: string): Promise<GoogleUserInfo> {
   const res = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -353,6 +369,8 @@ interface GoogleCalendarEvent {
   end?: { dateTime?: string; date?: string };
   attendees?: GoogleCalendarAttendee[];
   status?: string;
+  /** default | outOfOffice | focusTime | workingLocation | birthday | fromGmail */
+  eventType?: string;
 }
 
 interface GoogleCalendarAttendee {
@@ -372,6 +390,20 @@ function dateToMs(d?: { dateTime?: string; date?: string }): number | null {
   return null;
 }
 
+/** Event types that aren't meetings and would only clutter the agenda:
+ *  working-location pins (Office/Home) and all-day birthdays. We keep
+ *  `default` (events the user owns or was invited to), plus `fromGmail`,
+ *  `outOfOffice` and `focusTime`. */
+const NON_MEETING_EVENT_TYPES = new Set(["workingLocation", "birthday"]);
+
+/**
+ * Sync events for an account from its PRIMARY calendar only. The primary
+ * calendar holds exactly the events the user owns or was invited to — which is
+ * the whole requirement. (Syncing the full calendarList was a mistake: shared
+ * team calendars flooded the agenda with colleagues' working-location and
+ * presence events.) Pages through the entire [fromMs, toMs] window so a busy
+ * calendar never loses its tail past the 250-row page cap.
+ */
 export async function syncAccountEvents(opts: {
   accountId: string;
   fromMs: number;
@@ -381,42 +413,58 @@ export async function syncAccountEvents(opts: {
   if (!account) throw new Error("Account not found");
   const token = await getValidAccessToken(account);
 
-  const params = new URLSearchParams({
-    singleEvents: "true",
-    orderBy: "startTime",
-    timeMin: new Date(opts.fromMs).toISOString(),
-    timeMax: new Date(opts.toMs).toISOString(),
-    maxResults: "250",
-  });
+  // Purge any ghosts left by the reverted "sync every calendar" experiment so
+  // a stale build (or a leftover row) can never keep them around.
+  const purged = deleteSharedCalendarGhosts(account.id);
+  if (purged > 0) {
+    console.log(`[calendar] purged ${purged} stale shared-calendar ghost(s)`);
+  }
 
-  const res = await fetch(
-    `https://www.googleapis.com/calendar/v3/calendars/primary/events?${params}`,
-    { headers: { Authorization: `Bearer ${token}` } },
-  );
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Calendar list failed: ${res.status} ${text}`);
-  }
-  const json = (await res.json()) as { items?: GoogleCalendarEvent[] };
+  let pageToken: string | undefined;
   let count = 0;
-  for (const ev of json.items ?? []) {
-    if (ev.status === "cancelled") continue;
-    const start = dateToMs(ev.start);
-    const end = dateToMs(ev.end);
-    if (start == null || end == null) continue;
-    upsertCalendarEvent({
-      accountId: account.id,
-      sourceEventId: ev.id,
-      title: ev.summary ?? "(no title)",
-      description: ev.description ?? null,
-      location: ev.location ?? null,
-      startAtMs: start,
-      endAtMs: end,
-      hangoutLink: ev.hangoutLink ?? ev.htmlLink ?? null,
-      attendeesJson: ev.attendees ? JSON.stringify(ev.attendees) : null,
+  do {
+    const params = new URLSearchParams({
+      singleEvents: "true",
+      orderBy: "startTime",
+      timeMin: new Date(opts.fromMs).toISOString(),
+      timeMax: new Date(opts.toMs).toISOString(),
+      maxResults: "250",
     });
-    count++;
-  }
+    if (pageToken) params.set("pageToken", pageToken);
+
+    const res = await fetch(
+      `https://www.googleapis.com/calendar/v3/calendars/primary/events?${params}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`Calendar list failed: ${res.status} ${text}`);
+    }
+    const json = (await res.json()) as {
+      items?: GoogleCalendarEvent[];
+      nextPageToken?: string;
+    };
+    for (const ev of json.items ?? []) {
+      if (ev.status === "cancelled") continue;
+      if (ev.eventType && NON_MEETING_EVENT_TYPES.has(ev.eventType)) continue;
+      const start = dateToMs(ev.start);
+      const end = dateToMs(ev.end);
+      if (start == null || end == null) continue;
+      upsertCalendarEvent({
+        accountId: account.id,
+        sourceEventId: ev.id,
+        title: ev.summary ?? "(no title)",
+        description: ev.description ?? null,
+        location: ev.location ?? null,
+        startAtMs: start,
+        endAtMs: end,
+        hangoutLink: ev.hangoutLink ?? ev.htmlLink ?? null,
+        attendeesJson: ev.attendees ? JSON.stringify(ev.attendees) : null,
+      });
+      count++;
+    }
+    pageToken = json.nextPageToken;
+  } while (pageToken);
   return { count };
 }
 

@@ -1,6 +1,5 @@
 "use client";
 
-import { SearchBar } from "./search-bar";
 import { StartScribeButton } from "./start-scribe-button";
 import { Button } from "@/components/ui/button";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -16,11 +15,10 @@ export function TopBar() {
 
   return (
     <div className="relative flex h-12 shrink-0 items-center gap-3 border-b px-3 [-webkit-app-region:drag]">
-      <div className="flex flex-1 justify-center [-webkit-app-region:no-drag]">
-        <div className="w-full max-w-xl">
-          <SearchBar />
-        </div>
-      </div>
+      {/* Spacer keeps the action group right-aligned. The transcription-mode
+          and AI-provider selectors that used to sit here moved to Settings —
+          the top bar stays minimal chrome (search lives in the sidebar). */}
+      <div className="flex-1" />
 
       <div className="flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
         <Button

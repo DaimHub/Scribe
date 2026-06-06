@@ -12,13 +12,10 @@ export const es: Dictionary = {
   "common.retry": "Reintentar",
   "common.reset": "Restablecer",
   "common.clear": "Borrar",
-  "common.connect": "Conectar",
   "common.disconnect": "Desconectar",
-  "common.connected": "Conectado",
   "common.add": "Añadir",
   "common.edit": "Editar",
   "common.close": "Cerrar",
-  "common.error": "Algo salió mal",
   "common.copyFailed": "No se pudo copiar al portapapeles",
   "common.saveFailed": "No se pudo guardar",
 
@@ -34,6 +31,7 @@ export const es: Dictionary = {
 
   // Top bar / recording
   "recording.start": "Iniciar Scribe",
+  "recording.importMeet": "Importar de Meet",
   "recording.chooseVisibility": "Grabar como…",
   "recording.status": "Grabando",
   "recording.startEvent": 'Iniciar "{title}"',
@@ -73,11 +71,8 @@ export const es: Dictionary = {
   "meeting.tab.tasks": "Tareas",
   "meeting.tab.bullets": "Puntos clave",
   "meeting.tab.scratchpad": "Bloc de notas",
-  "meeting.tab.git": "Git",
   "git.empty":
     "Aún no hay nota versionada para esta reunión — genera las notas para crear su archivo Markdown.",
-  "git.section.company": "Equipo — compartido vía git (subido al repo de la empresa)",
-  "git.section.personal": "Personal — solo local, nunca se sube",
   "git.history": "Historial",
   "git.noCommits": "Aún no hay commits.",
   "git.title": "Versionado",
@@ -88,6 +83,38 @@ export const es: Dictionary = {
   "git.meetings": "notas de reunión",
   "git.docs": "docs",
   "git.emptyFolder": "Aún no hay archivos Markdown aquí.",
+  "git.changes": "Cambios",
+  "git.clean": "Nada que confirmar — el árbol de trabajo está limpio.",
+  "git.selectAll": "Seleccionar todo",
+  "git.commit": "Confirmar",
+  "git.commitPlaceholder": "Mensaje de commit",
+  "git.willCommit": "Confirmar {n} archivo(s)",
+  "git.selectToCommit": "Selecciona archivos para confirmar",
+  "git.pull": "Pull",
+  "git.push": "Push",
+  "git.noDiff": "Sin cambios de texto.",
+  "git.pullConflict":
+    "Pull detenido por un conflicto de fusión — resuelve los archivos en conflicto y luego confirma.",
+  "git.errNoMessage": "Escribe un mensaje de commit.",
+  "git.errNoFiles": "Selecciona al menos un archivo para confirmar.",
+  "git.errNotRepo": "La carpeta del equipo no es un repositorio git.",
+  "git.errGeneric": "La operación de git falló.",
+  "gitState.versioned": "Versionado",
+  "gitState.versionedTip":
+    "Controlado por git — al día, sin cambios locales.",
+  "gitState.notVersioned": "Sin versionar",
+  "gitState.notVersionedTip":
+    "La carpeta de la base de conocimiento no es un repositorio git.",
+  "gitState.local": "Local",
+  "gitState.localTip":
+    "Nota personal — solo local, nunca subida al repositorio del equipo.",
+  "gitState.modified": "Modificado",
+  "gitState.untracked": "Sin confirmar",
+  "gitState.added": "Añadido",
+  "gitState.renamed": "Renombrado",
+  "gitState.deleted": "Eliminado",
+  "gitState.conflict": "Conflicto",
+  "gitState.changedTip": "Cambios locales aún sin confirmar.",
   "player.play": "Reproducir",
   "player.pause": "Pausa",
   "player.seek": "Posición",
@@ -129,28 +156,24 @@ export const es: Dictionary = {
   "scratchpad.saved": "Guardado",
 
   // Notes / action items (Tasks tab)
-  "notes.actionItems": "Acciones a realizar",
   "notes.empty.title": "Aún no hay tareas",
   "notes.empty.generate":
     "Genera notas para extraer acciones por orador.",
   "notes.empty.process":
     "Procesa la grabación para transcribir y extraer acciones.",
   "notes.unassigned": "Sin asignar",
-  "notes.markDone": "Marcar como hecho",
-  "notes.markNotDone": "Marcar como no hecho",
 
   // Meeting header
   "header.time": "Hora",
   "header.speakers": "Hablantes",
   "header.status": "Estado",
+  "header.versioning": "Versionado",
   "header.visibility": "Compartir",
   "header.event": "Evento",
   "header.tags": "Etiquetas",
   "header.kb": "Base de conocimiento",
   "kbSection.company": "Equipo",
-  "kb.back": "Atrás",
   "kb.openExternal": "Abrir en externo",
-  "kb.newNote": "Nueva nota",
   "kb.startMeetingNote": "Iniciar nota de reunión",
   "kb.newFolder": "Nueva carpeta",
   "kb.create": "Crear",
@@ -162,15 +185,19 @@ export const es: Dictionary = {
   "kb.dragHandle": "Arrastrar para mover",
   "kb.moveFailed": "No se pudo mover — puede que ya exista un archivo o carpeta con ese nombre ahí.",
   "kb.moveRestart": "Reinicia la app para habilitar mover archivos (la app en ejecución es anterior a esta actualización).",
+  "kbMove.shareTitle": "¿Compartir con el equipo?",
+  "kbMove.shareBody":
+    "Lo mueve a la carpeta del equipo gestionada por git. Tras hacer commit y push, tus colegas lo verán.",
+  "kbMove.shareConfirm": "Mover a Equipo",
+  "kbMove.privateTitle": "¿Hacerlo privado?",
+  "kbMove.privateBody":
+    "Lo saca de la carpeta compartida del equipo y lo devuelve a tus notas locales y privadas. Tus colegas dejarán de recibirlo.",
+  "kbMove.privateConfirm": "Mover a Personal",
   "kbSection.personal": "Personal",
   "header.pipeline": "Pipeline",
-  "header.review": "Revisar",
-  "header.review.oneNeeded": "1 hablante por confirmar",
-  "header.review.manyNeeded": "{count} hablantes por confirmar",
   "header.tagVoices": "Etiquetar voces",
   "header.hide": "Ocultar",
   "header.show": "Mostrar",
-  "header.reviewVerb": "Revisar",
   "header.hidePipeline": "Ocultar detalles del pipeline",
   "header.meetingActions": "Acciones de la reunión",
   "header.reprocess": "Reprocesar reunión",
@@ -254,12 +281,46 @@ export const es: Dictionary = {
   "tasks.duplicate": "Duplicar",
   "tasks.copyAll": "Copiar todo",
   "tasks.more": "Más acciones",
-  "tasks.assignee.set": "Asignar a",
 
   // Calendar
   "calendar.title": "Calendario",
   "calendar.notConnected": "Ningún calendario conectado.",
   "calendar.resync": "Resincronizar",
+  "meet.import": "Importar desde Google Meet",
+  "meet.notConnected": "Conecta primero una cuenta de Google.",
+  "meet.dialogTitle": "Importar una reunión de Google Meet",
+  "meet.dialogDesc":
+    "Elige una reunión reciente: su transcripción pasa por tu flujo de notas habitual.",
+  "meet.loading": "Cargando tus reuniones de Meet…",
+  "meet.empty": "No se encontraron reuniones recientes de Google Meet.",
+  "meet.transcriptReady": "Transcripción lista",
+  "meet.noTranscript": "Sin transcripción aún",
+  "meet.alreadyImported": "Ya importada",
+  "meet.importAction": "Importar",
+  "meet.importing": "Importando…",
+  "meet.fetchTranscript": "Obtener transcripción de Meet",
+  "meet.fetching": "Obteniendo…",
+  "meet.noCode": "No se pudo leer el enlace de Meet de este evento.",
+  "meet.docsFallback":
+    "No disponible vía API de Meet — importar desde un Google Doc adjunto:",
+  "meet.docsNone": "No hay ningún Google Doc adjunto a este evento.",
+  "meet.lookingDocs": "Buscando archivos adjuntos…",
+  "meet.transcriptBadge": "Transcripción",
+  "claudeCode.menuItem": "Generar con Claude Code…",
+  "claudeCode.title": "Generar con Claude Code",
+  "claudeCode.desc":
+    "Ejecuta la generación de notas en TU Claude Code (MCP scribe + skills + KB) para la mejor calidad. Pega el comando de abajo; las notas se escriben de vuelta en Scribe.",
+  "claudeCode.variantCli": "Terminal (CLI)",
+  "claudeCode.variantDesktop": "App Claude Code",
+  "claudeCode.copy": "Copiar",
+  "claudeCode.copied": "¡Copiado!",
+  "claudeCode.hintCli":
+    "Pega en una terminal. Claude Code se abre en tu base de conocimiento y escribe las notas en Scribe.",
+  "claudeCode.hintDesktop":
+    "Abre tu base de conocimiento como proyecto en Claude Code y pega este prompt.",
+  "claudeCode.afterRun":
+    "Cuando Claude termine, vuelve a seleccionar la reunión aquí para ver las notas.",
+  "claudeCode.loading": "Preparando el comando…",
   "calendar.resyncing": "Sincronizando…",
   "calendar.view": "Vista del calendario",
   "calendar.listView": "Vista de lista",
@@ -422,8 +483,20 @@ export const es: Dictionary = {
   "settings.ai.provider.bundled": "Integrado (local)",
   "settings.ai.provider.ollama": "Ollama",
   "settings.ai.provider.openai": "OpenAI-compatible",
-  "settings.ai.provider.anthropic": "API Anthropic (Claude con clave)",
-  "settings.ai.provider.claudeCode": "Claude Code (suscripción)",
+  "settings.ai.provider.anthropic": "API de Claude (clave Anthropic)",
+  "settings.ai.provider.claudeCode": "Claude Code (claude -p)",
+  "settings.ai.provider.claudeCodeHandoff": "Claude copiar (terminal / app)",
+  "settings.ai.claudeCodeHandoff.desc":
+    "No genera en la app: crea un comando listo para pegar en tu propio Claude Code (terminal o aplicación), donde el MCP de scribe y las skills del KB funcionan a máxima calidad. Al terminar, las notas se sincronizan automáticamente.",
+  "settings.ai.claudeCodeHandoff.variant": "Tipo de comando",
+  "settings.ai.claudeCodeHandoff.variantDesc":
+    "Comando de una línea para terminal, o un prompt simple para la app de Claude Code.",
+  "settings.ai.claudeCodeHandoff.preview": "Comando",
+  "settings.ai.claudeCodeHandoff.previewDesc":
+    "Vista previa del comando para la reunión seleccionada.",
+  "settings.ai.claudeCodeHandoff.previewBtn": "Mostrar comando…",
+  "settings.ai.claudeCodeHandoff.previewNoMeeting":
+    "Selecciona una reunión primero",
   "settings.ai.bundled.model": "Modelo",
   "settings.ai.bundled.model.desc":
     "Se guarda en ~/Library/Application Support/Scribe/models. Los modelos más grandes que el Gemma 3 (4B) por defecto deben descargarse explícitamente antes de usarse.",
@@ -490,7 +563,6 @@ export const es: Dictionary = {
   "settings.ai.companyKb.repoPlaceholder": "/Users/tu/kb-equipo",
   "settings.ai.companyKb.connect": "Conectar",
   "settings.ai.companyKb.disconnect": "Desconectar",
-  "settings.ai.companyKb.sync": "Sincronizar",
   "settings.ai.companyKb.busy": "Procesando…",
   "settings.ai.companyKb.notConfigured": "Sin configurar",
   "settings.ai.companyKb.upToDate": "Actualizado",
@@ -522,7 +594,6 @@ export const es: Dictionary = {
   "settings.ai.test.ok": "Conectado",
   "settings.ai.test.fail": "Fallo de conexión",
   "settings.ai.save": "Guardar",
-  "settings.ai.saved": "Guardado",
   "settings.ai.clear": "Borrar",
 
   // Settings — Plantillas de notas
@@ -548,7 +619,6 @@ export const es: Dictionary = {
   "settings.templates.create": "Crear plantilla",
   "settings.templates.confirmDelete":
     "¿Eliminar esta plantilla? Las reuniones que la usan volverán al valor por defecto.",
-  "settings.templates.useGlobal": "Usar por defecto",
 
   // Settings — integración Claude (servidor MCP)
   "settings.mcp.title": "Integración Claude Desktop & Code",
@@ -646,6 +716,11 @@ export const es: Dictionary = {
 
   // Barra superior
   "topbar.refresh": "Actualizar página",
+  "topbar.transcription.label": "Modo de transcripción",
+  "topbar.transcription.local": "Local · Whisper",
+  "topbar.transcription.online": "En línea · Meet",
+  "settings.transcription.mode.desc":
+    "Elige cómo capturas las reuniones: grabar localmente con WhisperX o importar una transcripción de Google Meet.",
 
   // Buscar en la página (Cmd+F)
   "find.placeholder": "Buscar en la página",

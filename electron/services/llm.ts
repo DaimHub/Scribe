@@ -1,4 +1,6 @@
 import { BrowserWindow } from "electron";
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import {
   attachTagToMeeting,
   clearAutoTagsForMeeting,
@@ -23,7 +25,6 @@ import {
 } from "./settings.js";
 import { getActiveProvider } from "./llm-providers/index.js";
 import { FilesystemMcpClient } from "./mcp-client.js";
-import { pullCompanyKbForGeneration } from "./kb-git.js";
 import { materializeMeeting } from "./kb-materialize.js";
 import { resolveTemplate } from "./notes-templates.js";
 
@@ -103,7 +104,89 @@ Example output (for a different meeting; assume "pricing", "launch", and "qa" ar
 
 CRITICAL: never invent assignee names. Use only the "Allowed assignees" listed in each user message. Use "Unassigned" if no one in the transcript clearly owns an action. Do NOT borrow names ("Alice", "Bob", "Maya", "Sam") from the example above — it is structural only.
 
-Only output JSON, no other commentary.`;
+Before producing the JSON you MUST gather grounding context with the available tools — do NOT answer from the transcript alone:
+1. Read the knowledge base's glossary/acronym references with the file tools (look under "00 - Méta", e.g. Acronymes.md and Glossaire.md), plus any other KB note directly relevant to the topics discussed.
+2. Use the scribe MCP server to resolve the people who spoke (canonical names) and to check directly relevant prior context.
+Then NORMALIZE every domain acronym and technical term to its canonical KB spelling — transcripts frequently contain phonetic or garbled renderings of jargon (RTE, aFRR, NEBEF, MARI, …); correct every occurrence and never leave a mis-transcribed domain term in the notes.
+
+STRICT SCOPING — these notes describe exactly ONE meeting: the transcript in the user message, and nothing else. The tools exist for normalization and entity resolution ONLY. NEVER copy another meeting's content, decisions, dates, action items, or attendees into these notes, and never introduce a topic that was not discussed in THIS transcript. If a tool surfaces other meetings, use them only to spell things correctly — ignore their substance.
+
+When done, your FINAL message must be ONLY the JSON object, with no other commentary and no markdown code fences.`;
+
+/** Domain primer injected into the system prompt for the agentic (API) path:
+ *  the KB's own guide + acronym map, plus a firm instruction to normalize
+ *  domain acronyms/terms to their canonical KB spelling. This is what lets the
+ *  model fix garbled transcriptions of jargon (RTE, aFRR, NEBEF, MARI, …). */
+async function buildDomainPrimer(kbPath: string): Promise<string> {
+  const tryRead = async (rel: string): Promise<string | null> => {
+    try {
+      return (await readFile(join(kbPath, rel), "utf8")).trim();
+    } catch {
+      return null;
+    }
+  };
+  const parts: string[] = [];
+  const guide = await tryRead("CLAUDE.md");
+  if (guide) parts.push(`# Knowledge base guide\n\n${guide}`);
+  // KB skills (`.claude/skills/<name>/SKILL.md`) — the team's own KB-navigation
+  // + domain-lexicon guide. We inject them directly because skills don't
+  // auto-load under the hermetic `claude -p` spawn (--setting-sources ""), yet
+  // their critical-lexicon section is exactly what fixes domain jargon.
+  try {
+    const skillsDir = join(kbPath, ".claude", "skills");
+    const entries = await readdir(skillsDir, { withFileTypes: true });
+    for (const e of entries) {
+      if (!e.isDirectory()) continue;
+      const skill = await tryRead(join(".claude", "skills", e.name, "SKILL.md"));
+      if (skill) parts.push(`# Knowledge base skill: ${e.name}\n\n${skill}`);
+    }
+  } catch {
+    // no .claude/skills directory in this KB — fine
+  }
+  const acronyms = await tryRead("00 - Méta/Acronymes.md");
+  if (acronyms) {
+    parts.push(`# Domain acronyms (canonical spellings)\n\n${acronyms}`);
+  }
+  parts.push(
+    "DOMAIN NORMALIZATION — IMPORTANT: normalize every domain acronym and " +
+      "technical term to its canonical spelling from the knowledge base above " +
+      '(and from the glossary files under "00 - Méta" — read them with the ' +
+      "file tools if you need more). The transcript often contains phonetic or " +
+      "garbled renderings of jargon; correct them. Never leave a mis-transcribed " +
+      "domain term in the notes.",
+  );
+  return parts.join("\n\n---\n\n");
+}
+
+/** The agent (running with the full Claude Code system prompt) can wrap its
+ *  JSON answer in prose or a ```json fence. Pull the JSON object back out
+ *  before parsing so the richer agentic output doesn't break note parsing. */
+function extractJsonObject(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  const body = (fenced ? fenced[1] : trimmed).trim();
+  const start = body.indexOf("{");
+  if (start === -1) return body;
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let i = start; i < body.length; i++) {
+    const c = body[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === "\\") esc = true;
+      else if (c === '"') inStr = false;
+    } else if (c === '"') {
+      inStr = true;
+    } else if (c === "{") {
+      depth++;
+    } else if (c === "}") {
+      depth--;
+      if (depth === 0) return body.slice(start, i + 1);
+    }
+  }
+  return body.slice(start);
+}
 
 function buildPrompt(opts: {
   transcript: { start_ms: number; end_ms: number; speaker_id: string | null; text: string }[];
@@ -293,10 +376,11 @@ export async function generateNotes(opts: {
   //     KB folder at provider creation time (via `--add-dir`); we just call
   //     `generate` and the loop happens inside the CLI subprocess.
   //   - "none" (bundled/ollama/openai) → single-shot only.
-  const kbPath =
-    provider.agentMode === "via-tool-host"
-      ? await getKbFilesystemPath()
-      : null;
+  // KB folder, used two ways: the via-tool-host path mounts it as an MCP
+  // filesystem server; BOTH agentic paths inject a domain primer (KB guide +
+  // acronym map) into the system prompt so acronym normalization is guaranteed
+  // even when the agent doesn't open the glossary files itself.
+  const kbPath = await getKbFilesystemPath();
   const willRunAgent =
     provider.agentMode === "built-in" || (provider.agentMode === "via-tool-host" && !!kbPath);
   const baseLabel = provider.labelFor(opts.modelOverride);
@@ -357,12 +441,14 @@ export async function generateNotes(opts: {
       emit(opts.meetingId, stage, pct, note, model ?? badge),
   };
 
-  if (willRunAgent) {
-    // Pull the company KB before the agent reads it, so notes reflect
-    // teammates' latest pushes. Best-effort — offline / dirty / diverged just
-    // proceeds with what's on disk; never blocks generation.
-    await pullCompanyKbForGeneration().catch(() => undefined);
-  }
+  // Domain primer (KB guide + acronym map) injected into the system prompt for
+  // every agentic path, so acronym/jargon normalization is guaranteed even if
+  // the agent never opens the glossary files. Single-shot ("none") providers
+  // skip it — tight context windows, and they can't act on the tool guidance.
+  const primer = willRunAgent && kbPath ? await buildDomainPrimer(kbPath) : null;
+  const agentSystem = primer
+    ? `${baseGenOpts.system}\n\n${primer}`
+    : baseGenOpts.system;
 
   let raw: string;
   let usage: NotesUsage | undefined;
@@ -375,6 +461,7 @@ export async function generateNotes(opts: {
       await mcp.connect(kbPath);
       const out = await provider.agenticGenerate({
         ...baseGenOpts,
+        system: agentSystem,
         toolHost: mcp,
       });
       raw = out.raw;
@@ -382,6 +469,13 @@ export async function generateNotes(opts: {
     } finally {
       await mcp.dispose();
     }
+  } else if (provider.agentMode === "built-in") {
+    // claude-code drives its own agent loop inside the CLI subprocess (KB via
+    // --add-dir, scribe via --mcp-config). Inject the same primer so acronym
+    // normalization doesn't hinge on the agent choosing to read the glossary.
+    const out = await provider.generate({ ...baseGenOpts, system: agentSystem });
+    raw = out.raw;
+    usage = out.usage;
   } else {
     const out = await provider.generate(baseGenOpts);
     raw = out.raw;
@@ -390,7 +484,7 @@ export async function generateNotes(opts: {
 
   let parsed: NotesOutput;
   try {
-    parsed = JSON.parse(raw) as NotesOutput;
+    parsed = JSON.parse(extractJsonObject(raw)) as NotesOutput;
   } catch (err) {
     throw new Error(
       `LLM produced invalid JSON: ${(err as Error).message}\n${raw.slice(0, 300)}`,

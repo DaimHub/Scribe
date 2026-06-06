@@ -3,7 +3,9 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { broadcastTreeInvalidated } from "./broadcast.js";
+import { setMeetingFolder } from "./db.js";
 import { resolveCompanyKbPaths } from "./kb-git.js";
+import { notesUnderPath, rebuildKbIndex } from "./kb-index.js";
 
 /**
  * In-app file/folder management for the knowledge base. Every operation is
@@ -162,9 +164,61 @@ export async function renameKbEntry(
   return dest;
 }
 
-/** Move a file or folder into `destDir` (another KB folder). Returns the new
- *  absolute path, or null if invalid (outside the KB, missing, not a directory,
- *  into itself/a descendant, or a name clash at the destination). */
+/** Inverse of `meetingNotePath`: maps a note's absolute path back to the
+ *  (visibility, kbFolder) it implies. Tests `privateDir` FIRST because perso/
+ *  nests under the company root, so the company prefix would match it too. */
+async function locateForPath(
+  abs: string,
+): Promise<{ visibility: "company" | "personal"; kbFolder: string | null } | null> {
+  const paths = await resolveCompanyKbPaths();
+  const priv = path.resolve(paths.privateDir);
+  const comp = path.resolve(paths.company);
+  const a = path.resolve(abs);
+  let visibility: "company" | "personal";
+  let root: string;
+  if (a === priv || a.startsWith(priv + path.sep)) {
+    visibility = "personal";
+    root = priv;
+  } else if (a === comp || a.startsWith(comp + path.sep)) {
+    visibility = "company";
+    root = comp;
+  } else {
+    return null;
+  }
+  // kbFolder is the note's parent dir relative to the repo root; the default
+  // "meetings/" dir maps back to null (a "loose" meeting).
+  const rel = path.relative(root, path.dirname(a));
+  const kbFolder = !rel || rel === "meetings" ? null : rel;
+  return { visibility, kbFolder };
+}
+
+/** After a file/folder is moved on disk, re-file any meeting notes that lived
+ *  under it so their DB visibility/kb_folder match the new location. The .md
+ *  files are already physically moved by the rename, so we only fix the DB rows
+ *  + rebuild the index — we never re-derive note content (which would clobber a
+ *  teammate's pulled edits). The stale `visibility` in each file's front-matter
+ *  self-heals on the next materialize. No-op when no meeting notes were under
+ *  the moved path (plain reference docs). */
+async function refileMeetingsForMove(
+  oldAbs: string,
+  newAbs: string,
+): Promise<void> {
+  const affected = notesUnderPath(oldAbs);
+  if (affected.length === 0) return;
+  for (const note of affected) {
+    const rel = path.relative(oldAbs, note.absPath); // "" when oldAbs is the file itself
+    const newFileAbs = rel ? path.join(newAbs, rel) : newAbs;
+    const loc = await locateForPath(newFileAbs);
+    if (!loc) continue;
+    setMeetingFolder(note.id, loc.visibility, loc.kbFolder);
+  }
+  await rebuildKbIndex();
+}
+
+/** Move a file or folder into `destDir` (another KB folder, possibly in the
+ *  other section). Returns the new absolute path, or null if invalid (outside
+ *  the KB, missing, not a directory, into itself/a descendant, or a name clash
+ *  at the destination). Cross-section moves re-file any meeting notes inside. */
 export async function moveKbEntry(
   target: string,
   destDir: string,
@@ -182,6 +236,7 @@ export async function moveKbEntry(
   const dest = path.join(destAbs, path.basename(abs));
   if (existsSync(dest)) return null; // never clobber an existing entry
   await rename(abs, dest);
+  await refileMeetingsForMove(abs, dest);
   broadcastTreeInvalidated();
   return dest;
 }

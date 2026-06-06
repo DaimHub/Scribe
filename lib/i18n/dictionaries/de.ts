@@ -12,13 +12,10 @@ export const de: Dictionary = {
   "common.retry": "Erneut versuchen",
   "common.reset": "Zurücksetzen",
   "common.clear": "Leeren",
-  "common.connect": "Verbinden",
   "common.disconnect": "Trennen",
-  "common.connected": "Verbunden",
   "common.add": "Hinzufügen",
   "common.edit": "Bearbeiten",
   "common.close": "Schließen",
-  "common.error": "Etwas ist schiefgelaufen",
   "common.copyFailed": "Konnte nicht in die Zwischenablage kopieren",
   "common.saveFailed": "Speichern fehlgeschlagen",
 
@@ -34,6 +31,7 @@ export const de: Dictionary = {
 
   // Top bar / recording
   "recording.start": "Scribe starten",
+  "recording.importMeet": "Aus Meet importieren",
   "recording.chooseVisibility": "Aufnehmen als…",
   "recording.status": "Aufnahme läuft",
   "recording.startEvent": '„{title}“ starten',
@@ -73,11 +71,8 @@ export const de: Dictionary = {
   "meeting.tab.tasks": "Aufgaben",
   "meeting.tab.bullets": "Kernpunkte",
   "meeting.tab.scratchpad": "Notizblock",
-  "meeting.tab.git": "Git",
   "git.empty":
     "Noch keine versionierte Notiz für dieses Meeting — generiere die Notizen, um die Markdown-Datei zu erstellen.",
-  "git.section.company": "Team — über git geteilt (ins Firmen-Repo gepusht)",
-  "git.section.personal": "Persönlich — nur lokal, nie gepusht",
   "git.history": "Verlauf",
   "git.noCommits": "Noch keine Commits.",
   "git.title": "Versionierung",
@@ -88,6 +83,38 @@ export const de: Dictionary = {
   "git.meetings": "Meeting-Notizen",
   "git.docs": "Dokumente",
   "git.emptyFolder": "Noch keine Markdown-Dateien hier.",
+  "git.changes": "Änderungen",
+  "git.clean": "Nichts zu committen — der Arbeitsbaum ist sauber.",
+  "git.selectAll": "Alle auswählen",
+  "git.commit": "Committen",
+  "git.commitPlaceholder": "Commit-Nachricht",
+  "git.willCommit": "{n} Datei(en) committen",
+  "git.selectToCommit": "Dateien zum Committen auswählen",
+  "git.pull": "Pull",
+  "git.push": "Push",
+  "git.noDiff": "Keine Textänderungen.",
+  "git.pullConflict":
+    "Pull wegen Merge-Konflikt gestoppt — löse die Konfliktdateien, dann committe.",
+  "git.errNoMessage": "Gib eine Commit-Nachricht ein.",
+  "git.errNoFiles": "Wähle mindestens eine Datei zum Committen.",
+  "git.errNotRepo": "Der Firmenordner ist kein git-Repository.",
+  "git.errGeneric": "Git-Vorgang fehlgeschlagen.",
+  "gitState.versioned": "Versioniert",
+  "gitState.versionedTip":
+    "Von git verfolgt — aktuell, keine lokalen Änderungen.",
+  "gitState.notVersioned": "Nicht versioniert",
+  "gitState.notVersionedTip":
+    "Der Wissensdatenbank-Ordner ist kein git-Repository.",
+  "gitState.local": "Lokal",
+  "gitState.localTip":
+    "Persönliche Notiz — nur lokal, nie ins Team-Repo gepusht.",
+  "gitState.modified": "Geändert",
+  "gitState.untracked": "Nicht committet",
+  "gitState.added": "Hinzugefügt",
+  "gitState.renamed": "Umbenannt",
+  "gitState.deleted": "Gelöscht",
+  "gitState.conflict": "Konflikt",
+  "gitState.changedTip": "Lokale Änderungen noch nicht committet.",
   "player.play": "Wiedergabe",
   "player.pause": "Pause",
   "player.seek": "Position",
@@ -129,28 +156,24 @@ export const de: Dictionary = {
   "scratchpad.saved": "Gespeichert",
 
   // Notes / action items (Tasks tab)
-  "notes.actionItems": "Aktionspunkte",
   "notes.empty.title": "Noch keine Aufgaben",
   "notes.empty.generate":
     "Generiere Notizen, um Aktionspunkte je Sprecher zu extrahieren.",
   "notes.empty.process":
     "Verarbeite die Aufnahme, um zu transkribieren und Aktionspunkte zu extrahieren.",
   "notes.unassigned": "Nicht zugewiesen",
-  "notes.markDone": "Als erledigt markieren",
-  "notes.markNotDone": "Als nicht erledigt markieren",
 
   // Meeting header
   "header.time": "Zeit",
   "header.speakers": "Sprecher",
   "header.status": "Status",
+  "header.versioning": "Versionierung",
   "header.visibility": "Freigabe",
   "header.event": "Termin",
   "header.tags": "Tags",
   "header.kb": "Wissensdatenbank",
   "kbSection.company": "Team",
-  "kb.back": "Zurück",
   "kb.openExternal": "Extern öffnen",
-  "kb.newNote": "Neue Notiz",
   "kb.startMeetingNote": "Besprechungsnotiz starten",
   "kb.newFolder": "Neuer Ordner",
   "kb.create": "Erstellen",
@@ -162,15 +185,19 @@ export const de: Dictionary = {
   "kb.dragHandle": "Zum Verschieben ziehen",
   "kb.moveFailed": "Verschieben fehlgeschlagen — eine Datei oder ein Ordner mit diesem Namen existiert dort möglicherweise bereits.",
   "kb.moveRestart": "Starte die App neu, um das Verschieben zu aktivieren (die laufende App ist älter als diese Änderung).",
+  "kbMove.shareTitle": "Mit dem Team teilen?",
+  "kbMove.shareBody":
+    "Verschiebt es in den von Git verwalteten Team-Ordner. Nach Commit und Push sehen es deine Kolleg:innen.",
+  "kbMove.shareConfirm": "Ins Team verschieben",
+  "kbMove.privateTitle": "Privat machen?",
+  "kbMove.privateBody":
+    "Verschiebt es aus dem geteilten Team-Ordner zurück in deine lokalen, privaten Notizen. Deine Kolleg:innen erhalten es nicht mehr.",
+  "kbMove.privateConfirm": "Zu Persönlich verschieben",
   "kbSection.personal": "Persönlich",
   "header.pipeline": "Pipeline",
-  "header.review": "Prüfen",
-  "header.review.oneNeeded": "1 Sprecher zu bestätigen",
-  "header.review.manyNeeded": "{count} Sprecher zu bestätigen",
   "header.tagVoices": "Stimmen zuordnen",
   "header.hide": "Ausblenden",
   "header.show": "Einblenden",
-  "header.reviewVerb": "Prüfen",
   "header.hidePipeline": "Pipeline-Details ausblenden",
   "header.meetingActions": "Aktionen für Besprechung",
   "header.reprocess": "Besprechung neu verarbeiten",
@@ -255,12 +282,46 @@ export const de: Dictionary = {
   "tasks.duplicate": "Duplizieren",
   "tasks.copyAll": "Alles kopieren",
   "tasks.more": "Mehr Aktionen",
-  "tasks.assignee.set": "Zuweisen an",
 
   // Calendar
   "calendar.title": "Kalender",
   "calendar.notConnected": "Kein Kalender verbunden.",
   "calendar.resync": "Erneut synchronisieren",
+  "meet.import": "Aus Google Meet importieren",
+  "meet.notConnected": "Verbinde zuerst ein Google-Konto.",
+  "meet.dialogTitle": "Eine Google-Meet-Besprechung importieren",
+  "meet.dialogDesc":
+    "Wähle eine kürzliche Besprechung — ihr Transkript durchläuft deine übliche Notiz-Pipeline.",
+  "meet.loading": "Lade deine Meet-Besprechungen…",
+  "meet.empty": "Keine aktuellen Google-Meet-Besprechungen gefunden.",
+  "meet.transcriptReady": "Transkript bereit",
+  "meet.noTranscript": "Noch kein Transkript",
+  "meet.alreadyImported": "Bereits importiert",
+  "meet.importAction": "Importieren",
+  "meet.importing": "Importiere…",
+  "meet.fetchTranscript": "Meet-Transkript abrufen",
+  "meet.fetching": "Rufe ab…",
+  "meet.noCode": "Der Meet-Link dieses Termins konnte nicht gelesen werden.",
+  "meet.docsFallback":
+    "Nicht über die Meet-API — aus angehängtem Google-Dokument importieren:",
+  "meet.docsNone": "An diesem Termin ist kein Google-Dokument angehängt.",
+  "meet.lookingDocs": "Suche nach Anhängen…",
+  "meet.transcriptBadge": "Transkript",
+  "claudeCode.menuItem": "Mit Claude Code generieren…",
+  "claudeCode.title": "Mit Claude Code generieren",
+  "claudeCode.desc":
+    "Führe die Notizerstellung in DEINEM Claude Code aus (scribe-MCP + Skills + KB) für beste Qualität. Füge den Befehl unten ein; die Notizen werden zurück in Scribe geschrieben.",
+  "claudeCode.variantCli": "Terminal (CLI)",
+  "claudeCode.variantDesktop": "Claude Code App",
+  "claudeCode.copy": "Kopieren",
+  "claudeCode.copied": "Kopiert!",
+  "claudeCode.hintCli":
+    "In ein Terminal einfügen. Claude Code öffnet sich in deiner Wissensdatenbank und schreibt die Notizen zurück in Scribe.",
+  "claudeCode.hintDesktop":
+    "Öffne deine Wissensdatenbank als Projekt in Claude Code und füge diesen Prompt ein.",
+  "claudeCode.afterRun":
+    "Wenn Claude fertig ist, wähle das Meeting hier erneut aus, um die Notizen zu sehen.",
+  "claudeCode.loading": "Befehl wird vorbereitet…",
   "calendar.resyncing": "Synchronisierung…",
   "calendar.view": "Kalenderansicht",
   "calendar.listView": "Listenansicht",
@@ -423,8 +484,20 @@ export const de: Dictionary = {
   "settings.ai.provider.bundled": "Eingebaut (lokal)",
   "settings.ai.provider.ollama": "Ollama",
   "settings.ai.provider.openai": "OpenAI-kompatibel",
-  "settings.ai.provider.anthropic": "Anthropic-API (Claude mit API-Key)",
-  "settings.ai.provider.claudeCode": "Claude Code (Abo)",
+  "settings.ai.provider.anthropic": "Claude-API (Anthropic-Key)",
+  "settings.ai.provider.claudeCode": "Claude Code (claude -p)",
+  "settings.ai.provider.claudeCodeHandoff": "Claude kopieren (Terminal / App)",
+  "settings.ai.claudeCodeHandoff.desc":
+    "Generiert nicht in der App — erstellt einen fertigen Befehl, den du in dein eigenes Claude Code (Terminal oder App) einfügst, wo der scribe-MCP und die KB-Skills in voller Qualität laufen. Danach werden die Notizen automatisch synchronisiert.",
+  "settings.ai.claudeCodeHandoff.variant": "Befehlsart",
+  "settings.ai.claudeCodeHandoff.variantDesc":
+    "Terminal-Einzeiler oder ein einfacher Prompt für die Claude-Code-App.",
+  "settings.ai.claudeCodeHandoff.preview": "Befehl",
+  "settings.ai.claudeCodeHandoff.previewDesc":
+    "Vorschau des Kopierbefehls für die ausgewählte Besprechung.",
+  "settings.ai.claudeCodeHandoff.previewBtn": "Befehl anzeigen…",
+  "settings.ai.claudeCodeHandoff.previewNoMeeting":
+    "Zuerst eine Besprechung auswählen",
   "settings.ai.bundled.model": "Modell",
   "settings.ai.bundled.model.desc":
     "Wird unter ~/Library/Application Support/Scribe/models gespeichert. Modelle, die größer als das Standard-Gemma 3 (4B) sind, müssen vor der Nutzung explizit heruntergeladen werden.",
@@ -491,7 +564,6 @@ export const de: Dictionary = {
   "settings.ai.companyKb.repoPlaceholder": "/Users/du/team-kb",
   "settings.ai.companyKb.connect": "Verbinden",
   "settings.ai.companyKb.disconnect": "Trennen",
-  "settings.ai.companyKb.sync": "Synchronisieren",
   "settings.ai.companyKb.busy": "Läuft…",
   "settings.ai.companyKb.notConfigured": "Nicht konfiguriert",
   "settings.ai.companyKb.upToDate": "Aktuell",
@@ -523,7 +595,6 @@ export const de: Dictionary = {
   "settings.ai.test.ok": "Verbunden",
   "settings.ai.test.fail": "Verbindung fehlgeschlagen",
   "settings.ai.save": "Speichern",
-  "settings.ai.saved": "Gespeichert",
   "settings.ai.clear": "Löschen",
 
   // Settings — Notiz-Vorlagen
@@ -549,7 +620,6 @@ export const de: Dictionary = {
   "settings.templates.create": "Vorlage erstellen",
   "settings.templates.confirmDelete":
     "Diese Vorlage löschen? Meetings, die sie nutzen, fallen auf die Standard-Vorlage zurück.",
-  "settings.templates.useGlobal": "Standard verwenden",
 
   // Settings — Claude-Integration (MCP-Server)
   "settings.mcp.title": "Claude Desktop & Code Integration",
@@ -647,6 +717,11 @@ export const de: Dictionary = {
 
   // Obere Leiste
   "topbar.refresh": "Seite aktualisieren",
+  "topbar.transcription.label": "Transkriptionsmodus",
+  "topbar.transcription.local": "Lokal · Whisper",
+  "topbar.transcription.online": "Online · Meet",
+  "settings.transcription.mode.desc":
+    "Wähle, wie du Meetings erfasst: lokal mit WhisperX aufnehmen oder ein Transkript aus Google Meet importieren.",
 
   // Auf der Seite suchen (Cmd+F)
   "find.placeholder": "Auf der Seite suchen",

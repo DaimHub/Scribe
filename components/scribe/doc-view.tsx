@@ -18,6 +18,7 @@ import {
   LinkSquare02Icon,
 } from "@hugeicons/core-free-icons";
 import type { KbFile } from "@/lib/scribe-global";
+import { GitStateBadge, useKbGitStatusCtx } from "@/lib/kb-git-status";
 
 function tabLabel(p: string): string {
   return p.split("/").pop()?.replace(/\.(md|markdown)$/i, "") ?? p;
@@ -42,6 +43,7 @@ export function DocView() {
   const openDoc = useScribe((s) => s.openDoc);
   const closeDoc = useScribe((s) => s.closeDoc);
   const reportError = useScribe((s) => s.reportError);
+  const git = useKbGitStatusCtx();
   const t = useT();
 
   const [file, setFile] = useState<KbFile | null>(null);
@@ -277,9 +279,12 @@ export function DocView() {
                     )}
                   </div>
                 </div>
-                <h1 className="text-2xl font-bold tracking-tight">
-                  {file.name}
-                </h1>
+                <div className="flex flex-wrap items-center gap-3">
+                  <h1 className="text-2xl font-bold tracking-tight">
+                    {file.name}
+                  </h1>
+                  <GitStateBadge state={git.fileState(file.path)} />
+                </div>
               </div>
               {editing ? (
                 <MarkdownEditor

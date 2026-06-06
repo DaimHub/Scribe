@@ -10,13 +10,10 @@ export const en = {
   "common.retry": "Retry",
   "common.reset": "Reset",
   "common.clear": "Clear",
-  "common.connect": "Connect",
   "common.disconnect": "Disconnect",
-  "common.connected": "Connected",
   "common.add": "Add",
   "common.edit": "Edit",
   "common.close": "Close",
-  "common.error": "Something went wrong",
   "common.copyFailed": "Couldn't copy to clipboard",
   "common.saveFailed": "Couldn't save",
 
@@ -32,6 +29,7 @@ export const en = {
 
   // Top bar / recording
   "recording.start": "Start Scribe",
+  "recording.importMeet": "Import from Meet",
   "recording.chooseVisibility": "Record as…",
   "recording.status": "Recording",
   "recording.startEvent": 'Start "{title}"',
@@ -70,11 +68,8 @@ export const en = {
   "meeting.tab.tasks": "Tasks",
   "meeting.tab.bullets": "Key points",
   "meeting.tab.scratchpad": "Scratch pad",
-  "meeting.tab.git": "Git",
   "git.empty":
     "No versioned note for this meeting yet — generate the notes to create its Markdown file.",
-  "git.section.company": "Team — shared via git (pushed to the company repo)",
-  "git.section.personal": "Personal — local only, never pushed",
   "git.history": "History",
   "git.noCommits": "No commits yet.",
   "git.title": "Versioning",
@@ -85,6 +80,37 @@ export const en = {
   "git.meetings": "meeting notes",
   "git.docs": "docs",
   "git.emptyFolder": "No Markdown files here yet.",
+  "git.changes": "Changes",
+  "git.clean": "Nothing to commit — your working tree is clean.",
+  "git.selectAll": "Select all",
+  "git.commit": "Commit",
+  "git.commitPlaceholder": "Commit message",
+  "git.willCommit": "Commit {n} file(s)",
+  "git.selectToCommit": "Select files to commit",
+  "git.pull": "Pull",
+  "git.push": "Push",
+  "git.noDiff": "No textual changes.",
+  "git.pullConflict":
+    "Pull stopped on a merge conflict — resolve the conflicting files, then commit.",
+  "git.errNoMessage": "Enter a commit message.",
+  "git.errNoFiles": "Select at least one file to commit.",
+  "git.errNotRepo": "The company folder isn’t a git repository.",
+  "git.errGeneric": "Git operation failed.",
+  "gitState.versioned": "Versioned",
+  "gitState.versionedTip": "Tracked by git — up to date, no local changes.",
+  "gitState.notVersioned": "Not versioned",
+  "gitState.notVersionedTip":
+    "The knowledge-base folder isn’t a git repository.",
+  "gitState.local": "Local",
+  "gitState.localTip":
+    "Personal note — local only, never pushed to the team repo.",
+  "gitState.modified": "Modified",
+  "gitState.untracked": "Uncommitted",
+  "gitState.added": "Added",
+  "gitState.renamed": "Renamed",
+  "gitState.deleted": "Deleted",
+  "gitState.conflict": "Conflict",
+  "gitState.changedTip": "Local changes not yet committed.",
   "player.play": "Play",
   "player.pause": "Pause",
   "player.seek": "Seek",
@@ -126,27 +152,23 @@ export const en = {
   "scratchpad.saved": "Saved",
 
   // Notes / action items (Tasks tab)
-  "notes.actionItems": "Action items",
   "notes.empty.title": "No tasks yet",
   "notes.empty.generate": "Generate notes to extract action items per speaker.",
   "notes.empty.process":
     "Process the recording to transcribe and extract action items.",
   "notes.unassigned": "Unassigned",
-  "notes.markDone": "Mark as done",
-  "notes.markNotDone": "Mark as not done",
 
   // Meeting header
   "header.time": "Time",
   "header.speakers": "Speakers",
   "header.status": "Status",
+  "header.versioning": "Versioning",
   "header.visibility": "Sharing",
   "header.event": "Event",
   "header.tags": "Tags",
   "header.kb": "Knowledge base",
   "kbSection.company": "Team",
-  "kb.back": "Back",
   "kb.openExternal": "Open externally",
-  "kb.newNote": "New note",
   "kb.startMeetingNote": "Start meeting note",
   "kb.newFolder": "New folder",
   "kb.create": "Create",
@@ -158,15 +180,19 @@ export const en = {
   "kb.dragHandle": "Drag to move",
   "kb.moveFailed": "Couldn’t move — a file or folder with that name may already exist there.",
   "kb.moveRestart": "Restart the app to enable moving files (the running app predates this update).",
+  "kbMove.shareTitle": "Share with the team?",
+  "kbMove.shareBody":
+    "This moves it into the team folder tracked by git. Once you commit and push, your colleagues will see it.",
+  "kbMove.shareConfirm": "Move to Team",
+  "kbMove.privateTitle": "Make it private?",
+  "kbMove.privateBody":
+    "This moves it out of the shared team folder, back into your local, private notes. Your colleagues will no longer receive it.",
+  "kbMove.privateConfirm": "Move to Personal",
   "kbSection.personal": "Personal",
   "header.pipeline": "Pipeline",
-  "header.review": "Review",
-  "header.review.oneNeeded": "1 speaker needs your input",
-  "header.review.manyNeeded": "{count} speakers need your input",
   "header.tagVoices": "Tag voices",
   "header.hide": "Hide",
   "header.show": "Show",
-  "header.reviewVerb": "Review",
   "header.hidePipeline": "Hide pipeline details",
   "header.meetingActions": "Meeting actions",
   "header.reprocess": "Re-process meeting",
@@ -248,12 +274,45 @@ export const en = {
   "tasks.duplicate": "Duplicate",
   "tasks.copyAll": "Copy all",
   "tasks.more": "More actions",
-  "tasks.assignee.set": "Assign to",
 
   // Calendar
   "calendar.title": "Calendar",
   "calendar.notConnected": "No calendar connected.",
   "calendar.resync": "Resync",
+  "meet.import": "Import from Google Meet",
+  "meet.notConnected": "Connect a Google account first.",
+  "meet.dialogTitle": "Import a Google Meet recording",
+  "meet.dialogDesc":
+    "Pick a recent meeting — its transcript runs through your usual notes pipeline.",
+  "meet.loading": "Loading your Meet meetings…",
+  "meet.empty": "No recent Google Meet meetings found.",
+  "meet.transcriptReady": "Transcript ready",
+  "meet.noTranscript": "No transcript yet",
+  "meet.alreadyImported": "Already imported",
+  "meet.importAction": "Import",
+  "meet.importing": "Importing…",
+  "meet.fetchTranscript": "Fetch Meet transcript",
+  "meet.fetching": "Fetching…",
+  "meet.noCode": "Could not read the Meet link for this event.",
+  "meet.docsFallback": "Not on the Meet API — import from an attached Google Doc:",
+  "meet.docsNone": "No Google Doc is attached to this event.",
+  "meet.lookingDocs": "Looking for attachments…",
+  "meet.transcriptBadge": "Transcript",
+  "claudeCode.menuItem": "Generate via Claude Code…",
+  "claudeCode.title": "Generate via Claude Code",
+  "claudeCode.desc":
+    "Run note generation in YOUR Claude Code (scribe MCP + skills + KB) for best quality. Paste the command below; the notes are written back into Scribe.",
+  "claudeCode.variantCli": "Terminal (CLI)",
+  "claudeCode.variantDesktop": "Claude Code app",
+  "claudeCode.copy": "Copy",
+  "claudeCode.copied": "Copied!",
+  "claudeCode.hintCli":
+    "Paste into a terminal. Claude Code opens in your knowledge base and writes the notes back into Scribe.",
+  "claudeCode.hintDesktop":
+    "Open your knowledge base as the project in Claude Code, then paste this prompt.",
+  "claudeCode.afterRun":
+    "When Claude finishes, re-select the meeting here to see the notes.",
+  "claudeCode.loading": "Preparing the command…",
   "calendar.resyncing": "Syncing…",
   "calendar.view": "Calendar view",
   "calendar.listView": "List view",
@@ -414,8 +473,19 @@ export const en = {
   "settings.ai.provider.bundled": "Bundled (on-device)",
   "settings.ai.provider.ollama": "Ollama",
   "settings.ai.provider.openai": "OpenAI-compatible",
-  "settings.ai.provider.anthropic": "Anthropic API (Claude with API key)",
-  "settings.ai.provider.claudeCode": "Claude Code (subscription)",
+  "settings.ai.provider.anthropic": "Claude API (Anthropic key)",
+  "settings.ai.provider.claudeCode": "Claude Code (claude -p)",
+  "settings.ai.provider.claudeCodeHandoff": "Claude copy (terminal / desktop)",
+  "settings.ai.claudeCodeHandoff.desc":
+    "Doesn't generate in-app — it builds a ready-to-run command you paste into your own Claude Code (terminal or desktop app), where the scribe MCP and KB skills run at full quality. When it finishes, the notes sync back automatically.",
+  "settings.ai.claudeCodeHandoff.variant": "Command style",
+  "settings.ai.claudeCodeHandoff.variantDesc":
+    "Terminal one-liner, or a bare prompt for the Claude Code desktop app.",
+  "settings.ai.claudeCodeHandoff.preview": "Command",
+  "settings.ai.claudeCodeHandoff.previewDesc":
+    "Preview the copy-command for the selected meeting.",
+  "settings.ai.claudeCodeHandoff.previewBtn": "Show command…",
+  "settings.ai.claudeCodeHandoff.previewNoMeeting": "Select a meeting first",
   "settings.ai.bundled.model": "Model",
   "settings.ai.bundled.model.desc":
     "Stored under ~/Library/Application Support/Scribe/models. Models larger than the default Gemma 3 (4B) need to be downloaded explicitly before they can be used.",
@@ -482,7 +552,6 @@ export const en = {
   "settings.ai.companyKb.repoPlaceholder": "/Users/you/company-kb",
   "settings.ai.companyKb.connect": "Connect",
   "settings.ai.companyKb.disconnect": "Disconnect",
-  "settings.ai.companyKb.sync": "Sync now",
   "settings.ai.companyKb.busy": "Working…",
   "settings.ai.companyKb.notConfigured": "Not configured",
   "settings.ai.companyKb.upToDate": "Up to date",
@@ -514,7 +583,6 @@ export const en = {
   "settings.ai.test.ok": "Connected",
   "settings.ai.test.fail": "Connection failed",
   "settings.ai.save": "Save",
-  "settings.ai.saved": "Saved",
   "settings.ai.clear": "Clear",
 
   // Settings — Notes templates
@@ -540,7 +608,6 @@ export const en = {
   "settings.templates.create": "Create template",
   "settings.templates.confirmDelete":
     "Delete this template? Meetings that use it will fall back to the default.",
-  "settings.templates.useGlobal": "Use default",
 
   // Settings — Claude integration (MCP server)
   "settings.mcp.title": "Claude Desktop & Code integration",
@@ -637,6 +704,11 @@ export const en = {
 
   // Top bar
   "topbar.refresh": "Refresh page",
+  "topbar.transcription.label": "Transcription mode",
+  "topbar.transcription.local": "Local · Whisper",
+  "topbar.transcription.online": "Online · Meet",
+  "settings.transcription.mode.desc":
+    "Choose how you capture meetings: record locally with WhisperX, or import a transcript from Google Meet.",
 
   // Find-in-page bar (Cmd+F)
   "find.placeholder": "Find on page",

@@ -121,7 +121,13 @@ export interface LlmProviderInstance {
   /** Stable identifier of the provider kind. Mostly used by UI badges; the
    *  dispatcher in `llm.ts` keys off `agentMode` instead so a new provider
    *  can be added without touching dispatch code. */
-  kind: "bundled" | "ollama" | "openai" | "anthropic" | "claude-code";
+  kind:
+    | "bundled"
+    | "ollama"
+    | "openai"
+    | "anthropic"
+    | "claude-code"
+    | "claude-code-handoff";
   /** Short label rendered as the pipeline badge on the meeting header.
    *  E.g. "gemma · 3-4b", "ollama · llama3.2:3b", "openai · gpt-4o-mini". */
   label: string;

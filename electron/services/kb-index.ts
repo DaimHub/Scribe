@@ -181,6 +181,29 @@ export function getNoteLocation(
     : null;
 }
 
+/** Meeting notes whose file currently lives at `absPrefix` or under it. Used to
+ *  re-file meetings after a folder/file is moved on disk (the index still holds
+ *  the pre-move paths at call time, so callers pass the OLD absolute path). */
+export function notesUnderPath(
+  absPrefix: string,
+): { id: string; repo: "company" | "personal"; absPath: string }[] {
+  ensureSchema();
+  const p = path.resolve(absPrefix);
+  const rows = initDb()
+    .prepare("SELECT id, repo, abs_path FROM kb_notes")
+    .all() as { id: string; repo: string; abs_path: string }[];
+  return rows
+    .filter((r) => {
+      const a = path.resolve(r.abs_path);
+      return a === p || a.startsWith(p + path.sep);
+    })
+    .map((r) => ({
+      id: r.id,
+      repo: r.repo as "company" | "personal",
+      absPath: r.abs_path,
+    }));
+}
+
 export interface KbEntry {
   kind: "meeting" | "doc";
   title: string;

@@ -225,10 +225,14 @@ export function createAnthropicProvider(opts: {
             ]
           : undefined;
 
+      // Newer models (Opus 4.6/4.7/4.8, Sonnet 4.6) reject non-default
+      // temperature (HTTP 400) — omit it for them. No thinking on this path:
+      // it forces tool_choice, which is incompatible with extended thinking.
+      const adaptiveModel = /opus-4-[678]|sonnet-4-6/.test(model);
       const body = {
         model,
         max_tokens: genOpts.maxTokens ?? 4000,
-        temperature: genOpts.temperature ?? 0.2,
+        ...(adaptiveModel ? {} : { temperature: genOpts.temperature ?? 0.2 }),
         ...(systemBlocks ? { system: systemBlocks } : {}),
         messages: [{ role: "user" as const, content: genOpts.prompt }],
         tools: [
@@ -345,10 +349,23 @@ export function createAnthropicProvider(opts: {
           label,
         );
 
+        // Thinking config is model-dependent (the main quality lever — deep
+        // reasoning before committing, esp. for normalizing domain acronyms).
+        // Opus 4.6/4.7/4.8 + Sonnet 4.6 use *adaptive* thinking with
+        // output_config.effort and REJECT any non-default temperature/top_p/
+        // top_k (HTTP 400), so those are omitted. effort "high" is the default
+        // (strong reasoning); bump to "xhigh" for deeper KB exploration. Older
+        // models (Opus 4.5, Haiku 4.5) keep conventional sampling.
+        const adaptiveEffortModel = /opus-4-[678]|sonnet-4-6/.test(model);
         const body = {
           model,
           max_tokens: genOpts.maxTokens ?? 4000,
-          temperature: genOpts.temperature ?? 0.2,
+          ...(adaptiveEffortModel
+            ? {
+                thinking: { type: "adaptive" as const },
+                output_config: { effort: "high" as const },
+              }
+            : { temperature: genOpts.temperature ?? 0.2 }),
           ...(systemBlocks ? { system: systemBlocks } : {}),
           messages,
           tools,

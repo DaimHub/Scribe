@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useScribe } from "@/lib/store";
 import type { CalendarEventRow } from "@/lib/scribe-global";
 import { EventPopover } from "./event-popover";
+import { MeetImportDialog } from "./meet-import-dialog";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
@@ -81,6 +82,10 @@ export function CalendarView() {
       if (typeof document !== "undefined" && document.hidden) return;
       void resyncCalendars(fromMs, toMs);
     };
+    // Sync straight away when the view opens or the visible window changes
+    // (e.g. navigating to another month), so events are already there without
+    // a manual refresh. resyncCalendars() no-ops if a sync is already running.
+    tick();
     const id = window.setInterval(tick, CALENDAR_AUTO_RESYNC_MS);
     return () => window.clearInterval(id);
   }, [accounts.length, fromMs, toMs, resyncCalendars]);
@@ -97,6 +102,7 @@ export function CalendarView() {
             {t("calendar.title")}
           </h1>
           <div className="ml-auto flex items-center gap-2">
+            <MeetImportDialog />
             <Button
               size="sm"
               variant="outline"

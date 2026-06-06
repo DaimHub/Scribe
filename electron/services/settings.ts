@@ -14,7 +14,17 @@ export type LlmProvider =
   | "ollama"
   | "openai"
   | "anthropic"
-  | "claude-code";
+  | "claude-code"
+  // "Claude copy" — not an in-app generator. When active, the renderer opens
+  // the copy-command handoff dialog instead of calling generate(); the factory
+  // returns a stub whose generate() throws (defensive). See claude-handoff.ts.
+  | "claude-code-handoff";
+
+/** Where a meeting's transcript comes from. "local" = record audio + WhisperX;
+ *  "online" = pull a Google Meet transcript via the Calendar/Docs API. Purely a
+ *  UI default that drives which capture action is primary — both paths stay
+ *  available regardless. */
+export type TranscriptionMode = "local" | "online";
 
 export const DEFAULT_DISPLAY_LANGUAGE: DisplayLanguage = "en";
 export const DEFAULT_AI_LANGUAGE: AiLanguage = "auto";
@@ -27,6 +37,9 @@ export const DEFAULT_OPENAI_ENDPOINT = "https://api.openai.com/v1";
 export const DEFAULT_ANTHROPIC_ENDPOINT = "https://api.anthropic.com/v1";
 export const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6";
 export const DEFAULT_CLAUDE_CODE_MODEL = "claude-sonnet-4-6";
+export type ClaudeHandoffVariant = "cli" | "desktop";
+export const DEFAULT_CLAUDE_CODE_HANDOFF_VARIANT: ClaudeHandoffVariant = "cli";
+export const DEFAULT_TRANSCRIPTION_MODE: TranscriptionMode = "local";
 
 const DISPLAY_LANGUAGES: ReadonlySet<DisplayLanguage> = new Set([
   "en",
@@ -41,12 +54,24 @@ const AI_LANGUAGES: ReadonlySet<AiLanguage> = new Set([
   "es",
   "de",
 ]);
+// "claude-code-handoff" is intentionally NOT in this set. It doesn't generate
+// in-app — it's a manual export action (meeting header → "Generate via Claude
+// Code…", or Settings → the Claude Code export subsection), not a selectable
+// generation engine. Excluding it here means getLlmProviderConfig() coerces any
+// previously-persisted "claude-code-handoff" value back to DEFAULT_LLM_PROVIDER
+// on read, and setLlmProvider() rejects it. The LlmProvider union and the stub
+// factory keep the case only as a defensive guard.
 const LLM_PROVIDERS: ReadonlySet<LlmProvider> = new Set([
   "bundled",
   "ollama",
   "openai",
   "anthropic",
   "claude-code",
+]);
+
+const TRANSCRIPTION_MODES: ReadonlySet<TranscriptionMode> = new Set([
+  "local",
+  "online",
 ]);
 
 export interface LlmProviderConfig {
@@ -61,6 +86,8 @@ export interface LlmProviderConfig {
   anthropic_model: string | null;
   has_anthropic_key: boolean;
   claude_code_model: string;
+  /** Preferred variant of the "Claude copy" handoff command. */
+  claude_code_handoff_variant: ClaudeHandoffVariant;
 }
 
 interface Settings {
@@ -83,16 +110,17 @@ interface Settings {
    *  prefer different defaults between API and CLI flows (e.g. Opus on
    *  subscription where it's free under Max, Sonnet on metered API). */
   claude_code_model?: string;
+  /** Preferred variant for the "Claude copy" (claude-code-handoff) provider's
+   *  copy-command: "cli" (terminal one-liner) or "desktop" (bare prompt). */
+  claude_code_handoff_variant?: ClaudeHandoffVariant;
+  /** Default transcription source surfaced by the top-bar selector. Drives the
+   *  primary capture action only; both local + online paths remain usable. */
+  transcription_mode?: TranscriptionMode;
   /** Absolute path to a folder the agent can read during notes generation.
    *  When provider=anthropic this is exposed via an MCP filesystem server;
    *  when provider=claude-code it's passed as `--add-dir`. Empty/unset
    *  disables KB access. */
   kb_filesystem_path?: string;
-  /** Remote git URL of the shared company knowledge base. When set, Scribe
-   *  clones it into `<kb_filesystem_path>/company` and keeps it synced; the
-   *  sibling `<kb_filesystem_path>/private` folder stays local (never pushed).
-   *  Both are read by the notes agent; only `company/` is version-controlled. */
-  kb_company_repo_url?: string;
   /** Folder path for the shared company KB — a directory the USER manages
    *  (their own git clone / synced folder / Obsidian vault). Scribe only
    *  writes .md files into it; commit/push is the user's responsibility. This
@@ -236,6 +264,8 @@ export async function getLlmProviderConfig(): Promise<LlmProviderConfig> {
     anthropic_model: s.anthropic_model ?? DEFAULT_ANTHROPIC_MODEL,
     has_anthropic_key: !!s.anthropic_api_key_enc,
     claude_code_model: s.claude_code_model || DEFAULT_CLAUDE_CODE_MODEL,
+    claude_code_handoff_variant:
+      s.claude_code_handoff_variant || DEFAULT_CLAUDE_CODE_HANDOFF_VARIANT,
   };
 }
 
@@ -369,6 +399,33 @@ export async function setClaudeCodeConfig(opts: {
   await save(s);
 }
 
+export async function setClaudeCodeHandoffConfig(opts: {
+  variant?: ClaudeHandoffVariant;
+}): Promise<void> {
+  const s = await load();
+  if (opts.variant !== undefined) {
+    s.claude_code_handoff_variant = opts.variant;
+  }
+  await save(s);
+}
+
+export async function getTranscriptionMode(): Promise<TranscriptionMode> {
+  const s = await load();
+  const v = s.transcription_mode;
+  return v && TRANSCRIPTION_MODES.has(v) ? v : DEFAULT_TRANSCRIPTION_MODE;
+}
+
+export async function setTranscriptionMode(
+  mode: TranscriptionMode,
+): Promise<void> {
+  if (!TRANSCRIPTION_MODES.has(mode)) {
+    throw new Error(`unknown transcription mode: ${mode}`);
+  }
+  const s = await load();
+  s.transcription_mode = mode;
+  await save(s);
+}
+
 export async function getKbFilesystemPath(): Promise<string | null> {
   const s = await load();
   const v = s.kb_filesystem_path?.trim();
@@ -397,12 +454,6 @@ export async function setKbMigrated(v: boolean): Promise<void> {
   await save(s);
 }
 
-export async function getKbCompanyRepoUrl(): Promise<string | null> {
-  const s = await load();
-  const v = s.kb_company_repo_url?.trim();
-  return v ? v : null;
-}
-
 export async function getKbCompanyPath(): Promise<string | null> {
   const s = await load();
   const v = s.kb_company_path?.trim();
@@ -416,17 +467,6 @@ export async function setKbCompanyPath(p: string | null): Promise<void> {
     delete s.kb_company_path;
   } else {
     s.kb_company_path = trimmed;
-  }
-  await save(s);
-}
-
-export async function setKbCompanyRepoUrl(url: string | null): Promise<void> {
-  const s = await load();
-  const trimmed = url?.trim();
-  if (!trimmed) {
-    delete s.kb_company_repo_url;
-  } else {
-    s.kb_company_repo_url = trimmed;
   }
   await save(s);
 }

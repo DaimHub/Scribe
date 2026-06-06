@@ -44,6 +44,9 @@ export interface MeetingRow {
   /** Free-form user scratch pad (plain markdown text). User-owned; never
    *  touched by the LLM pipeline. Settable in-app and via MCP `set_scratchpad`. */
   scratchpad: string | null;
+  /** How the meeting entered Scribe: "recording" (local audio + WhisperX) or
+   *  "meet" (imported from a Google Meet transcript; no local audio). */
+  source: "recording" | "meet";
 }
 
 export interface Pipeline {
@@ -435,6 +438,14 @@ export function initDb(): DatabaseSync {
     // Relative path (within the meeting's repo) of the KB folder its note is
     // filed under. NULL = loose (note in meetings/, shown at the section root).
     db.exec("ALTER TABLE meetings ADD COLUMN kb_folder TEXT");
+  }
+  if (!hasCol("source")) {
+    // How the meeting entered Scribe: 'recording' (local mic/system capture +
+    // WhisperX) or 'meet' (imported from a Google Meet transcript, no audio).
+    // Default 'recording' for all pre-existing rows.
+    db.exec(
+      "ALTER TABLE meetings ADD COLUMN source TEXT NOT NULL DEFAULT 'recording'",
+    );
   }
   const folderCols = db
     .prepare("PRAGMA table_info(folders)")
@@ -923,6 +934,32 @@ export function createMeeting(opts: {
   broadcastTreeInvalidated();
 }
 
+export function createImportedMeeting(opts: {
+  id: string;
+  title: string;
+  startedAtMs: number;
+  endedAtMs: number | null;
+  durationMs: number | null;
+  source: "meet";
+  visibility?: "company" | "personal";
+}): void {
+  const d = initDb();
+  d.prepare(
+    `INSERT INTO meetings
+       (id, title, started_at_ms, ended_at_ms, duration_ms, status, visibility, source)
+     VALUES (?, ?, ?, ?, ?, 'diarized', ?, ?)`,
+  ).run(
+    opts.id,
+    opts.title,
+    opts.startedAtMs,
+    opts.endedAtMs,
+    opts.durationMs,
+    opts.visibility ?? "personal",
+    opts.source,
+  );
+  broadcastTreeInvalidated();
+}
+
 export function finalizeMeeting(opts: {
   id: string;
   endedAtMs: number;
@@ -1362,6 +1399,29 @@ export function createVoiceLibraryEntry(opts: {
     created_at_ms: now,
     updated_at_ms: now,
   };
+}
+
+export function findPersonByDisplayName(
+  displayName: string,
+): VoiceLibraryRow | null {
+  initDb();
+  const norm = displayName.trim().toLowerCase();
+  if (!norm) return null;
+  return (
+    listVoiceLibrary().find(
+      (p) => p.display_name.trim().toLowerCase() === norm,
+    ) ?? null
+  );
+}
+
+export function findPersonByEmail(email: string): VoiceLibraryRow | null {
+  initDb();
+  const norm = email.trim().toLowerCase();
+  if (!norm) return null;
+  return (
+    listVoiceLibrary().find((p) => p.email?.trim().toLowerCase() === norm) ??
+    null
+  );
 }
 
 export function renameVoiceLibraryEntry(id: string, displayName: string): void {
@@ -1840,6 +1900,24 @@ export function clearLinkForMeeting(meetingId: string): void {
   initDb()
     .prepare(`UPDATE calendar_events SET meeting_id = NULL WHERE meeting_id = ?`)
     .run(meetingId);
+}
+
+/**
+ * Self-heal: remove calendar events left behind by the short-lived "sync every
+ * calendar" experiment, which namespaced non-primary events as
+ * `${calendarId}::${eventId}`. Sync is primary-only again, so any row whose
+ * source_event_id contains "::" is a stale ghost from a shared team calendar
+ * (colleagues' working-location / presence events). Google's own event ids
+ * never contain "::", so this only ever matches those ghosts. Returns the
+ * number of rows removed.
+ */
+export function deleteSharedCalendarGhosts(accountId: string): number {
+  const res = initDb()
+    .prepare(
+      `DELETE FROM calendar_events WHERE account_id = ? AND source_event_id LIKE '%::%'`,
+    )
+    .run(accountId);
+  return Number(res.changes);
 }
 
 // --- Search ------------------------------------------------------------------

@@ -25,6 +25,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { MeetingSections } from "./meeting-sections";
 import { PinnedSection } from "./tree/pinned-section";
+import { SearchBar } from "./search-bar";
 import { TagsSection } from "./tags-section";
 import { Wordmark } from "./wordmark";
 
@@ -44,6 +45,12 @@ export function ScribeSidebar() {
       </SidebarHeader>
 
       <SidebarContent className="gap-0">
+        {/* Search moved here from the top bar; the freed top-bar space now holds
+            the Transcription / AI mode selectors. */}
+        <div className="px-2 pt-1 pb-1.5">
+          <SearchBar />
+        </div>
+
         <SectionNav active={activeSection} onChange={setActiveSection} />
 
         <div className="max-h-[40%] shrink-0 overflow-y-auto">

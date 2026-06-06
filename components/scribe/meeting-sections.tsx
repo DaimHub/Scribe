@@ -45,9 +45,22 @@ import {
   KB_DRAG_MIME,
   decodeKbDrag,
   encodeKbDrag,
+  encodeKbMeetingDrag,
   useKbMove,
   type KbSection,
 } from "@/lib/kb-dnd";
+import { useKbCrossSectionMove } from "@/components/scribe/kb-cross-section-dialog";
+import {
+  countFiles,
+  looseMeetings,
+  meetingsInFolder,
+  relTo,
+} from "@/lib/kb-tree";
+import {
+  GitStatusBadge,
+  gitStatusClass,
+  useKbGitStatusCtx,
+} from "@/lib/kb-git-status";
 
 const STATUS_DOT: Record<MeetingStatus, string> = {
   recording: "bg-red-500 animate-pulse",
@@ -71,9 +84,12 @@ type TreeActions = {
 
 function MeetingRowItem({
   meeting,
+  section,
   indentPx = 8,
 }: {
   meeting: MeetingRow;
+  /** Section the row lives in — encoded into the drag so drops stay in-section. */
+  section: KbSection;
   indentPx?: number;
 }) {
   const selectedId = useScribe((s) => s.selectedId);
@@ -84,6 +100,7 @@ function MeetingRowItem({
   const allTags = useScribe((s) => s.allTags);
   const t = useT();
   const isSelected = selectedId === meeting.id;
+  const gitSt = useKbGitStatusCtx().meetingStatus(meeting.id);
 
   const tagDots = useMemo(() => {
     const ids = tagPairs
@@ -98,10 +115,19 @@ function MeetingRowItem({
 
   return (
     <div
+      draggable
+      title={t("kb.dragHandle")}
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData(
+          KB_DRAG_MIME,
+          encodeKbMeetingDrag(section, meeting.id),
+        );
+      }}
       onClick={() => void selectMeeting(meeting.id)}
       style={{ paddingLeft: `${indentPx}px` }}
       className={cn(
-        "group/mtgrow flex cursor-default items-center gap-1.5 rounded-md py-1 pr-2 text-sm transition-colors",
+        "group/mtgrow flex cursor-grab items-center gap-1.5 rounded-md py-1 pr-2 text-sm transition-colors select-none active:cursor-grabbing",
         isSelected ? "bg-card" : "hover:bg-card/60",
       )}
     >
@@ -118,7 +144,17 @@ function MeetingRowItem({
           style={{ background: c }}
         />
       ))}
-      <span className="flex-1 truncate font-medium">{meeting.title}</span>
+      <span
+        className={cn(
+          "flex-1 truncate font-medium",
+          gitSt && gitStatusClass(gitSt),
+        )}
+      >
+        {meeting.title}
+      </span>
+      {gitSt && (
+        <GitStatusBadge status={gitSt} className="group-hover/mtgrow:hidden" />
+      )}
       {meeting.duration_ms != null && (
         <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground opacity-0 group-hover/mtgrow:opacity-100">
           {formatDuration(meeting.duration_ms)}
@@ -195,6 +231,7 @@ function SidebarTreeNode({
   actions,
   section,
   onMove,
+  onMoveMeeting,
   dropTarget,
   setDropTarget,
   sectionRoot,
@@ -204,7 +241,14 @@ function SidebarTreeNode({
   depth: number;
   actions: TreeActions;
   section: KbSection;
-  onMove: (src: string, destDir: string) => void;
+  onMove: (src: string, destDir: string, fromSection: KbSection) => void;
+  /** Move a meeting note into this section's folder (relative path; null = root).
+   *  `fromSection` is the meeting's current section, to detect a Perso↔Team cross. */
+  onMoveMeeting: (
+    meetingId: string,
+    kbFolder: string | null,
+    fromSection: KbSection,
+  ) => void;
   dropTarget: string | null;
   setDropTarget: (p: string | null) => void;
   /** This section's repo root — to derive the node's path relative to it. */
@@ -221,6 +265,10 @@ function SidebarTreeNode({
   const selected = isFile && activeDocPath === node.path;
   // Path relative to the section root — the key a meeting's kb_folder matches.
   const relPath = relTo(sectionRoot, node.path);
+  // VS Code-style git decorations (company/ only; perso/ is gitignored).
+  const git = useKbGitStatusCtx();
+  const fileSt = isFile ? git.pathStatus(node.path) : undefined;
+  const folderChanged = !isFile && git.folderHasChange(node.path);
 
   return (
     // Folders are drop zones across their whole subtree (stopPropagation keeps
@@ -249,9 +297,13 @@ function SidebarTreeNode({
         e.stopPropagation();
         setDropTarget(null);
         const d = decodeKbDrag(e.dataTransfer.getData(KB_DRAG_MIME));
-        if (!d || d.section !== section) return;
+        if (!d) return;
+        if (d.meetingId) {
+          onMoveMeeting(d.meetingId, relPath, d.section);
+          return;
+        }
         if (d.path === node.path || node.path.startsWith(d.path + "/")) return;
-        onMove(d.path, node.path);
+        onMove(d.path, node.path, d.section);
       }}
     >
       <div
@@ -295,7 +347,20 @@ function SidebarTreeNode({
             />
           </>
         )}
-        <span className="flex-1 truncate">{node.name}</span>
+        <span
+          className={cn("flex-1 truncate", fileSt && gitStatusClass(fileSt))}
+        >
+          {node.name}
+        </span>
+        {fileSt && (
+          <GitStatusBadge status={fileSt} className="group-hover/kbrow:hidden" />
+        )}
+        {folderChanged && (
+          <span
+            title={t("git.changes")}
+            className="size-1.5 shrink-0 rounded-full bg-amber-500 group-hover/kbrow:hidden"
+          />
+        )}
         <div
           className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/kbrow:opacity-100"
           onClick={(e) => e.stopPropagation()}
@@ -332,6 +397,7 @@ function SidebarTreeNode({
             <MeetingRowItem
               key={m.id}
               meeting={m}
+              section={section}
               indentPx={(depth + 1) * 12 + 8}
             />
           ))}
@@ -343,6 +409,7 @@ function SidebarTreeNode({
               actions={actions}
               section={section}
               onMove={onMove}
+              onMoveMeeting={onMoveMeeting}
               dropTarget={dropTarget}
               setDropTarget={setDropTarget}
               sectionRoot={sectionRoot}
@@ -435,6 +502,24 @@ export function MeetingSections() {
   const [dialog, setDialog] = useState<KbDialogState | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const move = useKbMove();
+  const moveMeeting = useScribe((s) => s.moveMeetingToFolder);
+  const gitCtx = useKbGitStatusCtx();
+  const { requestCross, crossDialog } = useKbCrossSectionMove();
+  // Wrap the raw movers with the Perso↔Team confirmation. `to` is the drop
+  // target's section; `from` is the dragged item's. Same-section moves skip the
+  // prompt and run immediately.
+  const moveEntry = (
+    src: string,
+    destDir: string,
+    from: KbSection,
+    to: KbSection,
+  ) => requestCross(from, to, () => move(src, destDir));
+  const moveMeetingX = (
+    meetingId: string,
+    from: KbSection,
+    to: KbSection,
+    kbFolder: string | null,
+  ) => requestCross(from, to, () => void moveMeeting(meetingId, to, kbFolder));
 
   // The KB docs arborescence (folders + Markdown files), per section. Meeting
   // notes are excluded from the tree (they show as meetings below); this is the
@@ -544,8 +629,9 @@ export function MeetingSections() {
           e.preventDefault();
           setDropTarget(null);
           const d = decodeKbDrag(e.dataTransfer.getData(KB_DRAG_MIME));
-          if (!rootPath || !d || d.section !== key) return;
-          move(d.path, rootPath);
+          if (!rootPath || !d) return;
+          if (d.meetingId) moveMeetingX(d.meetingId, d.section, key, null);
+          else moveEntry(d.path, rootPath, d.section, key);
         }}
       >
         <button
@@ -565,6 +651,14 @@ export function MeetingSections() {
           <span className="ml-1 font-normal text-sidebar-foreground/35">
             {items.length + countFiles(nodes)}
           </span>
+          {rootPath && gitCtx.folderChangeCount(rootPath) > 0 && (
+            <span
+              title={t("git.changes")}
+              className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500/15 px-1 text-[10px] font-semibold tabular-nums text-amber-600 dark:text-amber-400"
+            >
+              {gitCtx.folderChangeCount(rootPath)}
+            </span>
+          )}
         </button>
         {rootPath && (
           <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover/kbsec:opacity-100">
@@ -602,12 +696,13 @@ export function MeetingSections() {
             e.preventDefault();
             setDropTarget(null);
             const d = decodeKbDrag(e.dataTransfer.getData(KB_DRAG_MIME));
-            if (!rootPath || !d || d.section !== key) return;
-            move(d.path, rootPath);
+            if (!rootPath || !d) return;
+            if (d.meetingId) moveMeetingX(d.meetingId, d.section, key, null);
+            else moveEntry(d.path, rootPath, d.section, key);
           }}
         >
           {looseMeetings(items, nodes, rootPath).map((m) => (
-            <MeetingRowItem key={m.id} meeting={m} />
+            <MeetingRowItem key={m.id} meeting={m} section={key} />
           ))}
           {nodes.map((n) => (
             <SidebarTreeNode
@@ -616,7 +711,10 @@ export function MeetingSections() {
               depth={0}
               actions={actions}
               section={key}
-              onMove={move}
+              onMove={(src, destDir, from) => moveEntry(src, destDir, from, key)}
+              onMoveMeeting={(meetingId, kbFolder, from) =>
+                moveMeetingX(meetingId, from, key, kbFolder)
+              }
               dropTarget={dropTarget}
               setDropTarget={setDropTarget}
               sectionRoot={rootPath}
@@ -649,59 +747,10 @@ export function MeetingSections() {
         onClose={() => setDialog(null)}
         onSubmit={(name) => void submitDialog(name)}
       />
-    </div>
+      {crossDialog}
+      </div>
   );
 }
 
-/** Path of `abs` relative to a section's repo root (the key a meeting's
- *  kb_folder matches). */
-function relTo(root: string, abs: string): string {
-  return abs.startsWith(root)
-    ? abs.slice(root.length).replace(/^[/\\]+/, "")
-    : abs;
-}
-
-/** Meetings whose note is filed exactly under `relPath`. */
-function meetingsInFolder(
-  items: MeetingRow[],
-  relPath: string,
-): MeetingRow[] {
-  return items.filter((m) => m.kb_folder === relPath);
-}
-
-/** Every folder's relative path present in the tree. */
-function collectFolderRels(
-  nodes: KbTreeNode[],
-  root: string,
-  out: Set<string>,
-): Set<string> {
-  for (const n of nodes) {
-    if (n.type === "dir") {
-      out.add(relTo(root, n.path));
-      collectFolderRels(n.children ?? [], root, out);
-    }
-  }
-  return out;
-}
-
-/** Meetings rendered at the section root: the loose ones (no kb_folder) plus any
- *  whose folder no longer exists (e.g. it was moved/renamed) — so a meeting is
- *  never lost, it just falls back to the top of its section. */
-function looseMeetings(
-  items: MeetingRow[],
-  nodes: KbTreeNode[],
-  root: string,
-): MeetingRow[] {
-  const rels = collectFolderRels(nodes, root, new Set());
-  return items.filter((m) => !m.kb_folder || !rels.has(m.kb_folder));
-}
-
-/** Count Markdown files in a KB tree (recursively). */
-function countFiles(nodes: KbTreeNode[]): number {
-  let n = 0;
-  for (const node of nodes) {
-    if (node.type === "file") n += 1;
-    else if (node.children) n += countFiles(node.children);
-  }
-  return n;
-}
+// Tree helpers (relTo / meetingsInFolder / looseMeetings / countFiles) live in
+// @/lib/kb-tree, shared with the Git/versioning dashboard.

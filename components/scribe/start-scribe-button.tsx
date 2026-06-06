@@ -11,7 +11,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { FlashIcon, RecordIcon } from "@hugeicons/core-free-icons";
+import { FlashIcon, RecordIcon, Video01Icon } from "@hugeicons/core-free-icons";
 import { useT } from "@/lib/i18n";
 
 /**
@@ -25,6 +25,8 @@ export function StartScribeButton() {
   const stopRecording = useScribe((s) => s.stopRecording);
   const recording = useScribe((s) => s.recording);
   const activeEvent = useScribe((s) => s.activeCalendarEvent);
+  const transcriptionMode = useScribe((s) => s.transcriptionMode);
+  const setActiveSection = useScribe((s) => s.setActiveSection);
   const t = useT();
 
   const isRecording = recording.kind === "recording";
@@ -61,6 +63,22 @@ export function StartScribeButton() {
           className={cn("size-3.5", isRecording && "animate-pulse")}
         />
         {label}
+      </Button>
+    );
+  }
+
+  // Online transcription mode: the primary action isn't a local recording —
+  // it's importing a Google Meet transcript, which lives in the calendar view
+  // (events + the "Import from Meet" dialog). Route the user there.
+  if (transcriptionMode === "online") {
+    return (
+      <Button
+        size="sm"
+        className="h-8 gap-1.5 [-webkit-app-region:no-drag]"
+        onClick={() => setActiveSection("calendar")}
+      >
+        <HugeiconsIcon icon={Video01Icon} className="size-3.5" />
+        {t("recording.importMeet")}
       </Button>
     );
   }

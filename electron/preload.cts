@@ -311,6 +311,12 @@ const scribe = {
       visibility: "company" | "personal",
     ): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("meetings:setVisibility", id, visibility),
+    setFolder: (
+      id: string,
+      visibility: "company" | "personal",
+      kbFolder: string | null,
+    ): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("meetings:setFolder", id, visibility, kbFolder),
     getNoteHistory: (
       id: string,
     ): Promise<
@@ -542,6 +548,71 @@ const scribe = {
       ipcRenderer.invoke("calendar:listAttendees", meetingId),
   },
 
+  meet: {
+    listConferences: (opts?: {
+      accountId?: string;
+      fromMs?: number;
+      toMs?: number;
+    }): Promise<{
+      accountId: string;
+      conferences: Array<{
+        name: string;
+        startTime: string | null;
+        endTime: string | null;
+        hasTranscript: boolean;
+        alreadyImported: boolean;
+      }>;
+    }> => ipcRenderer.invoke("meet:listConferences", opts),
+    import: (opts: {
+      conferenceName: string;
+      accountId?: string;
+      autoGenerateNotes?: boolean;
+    }): Promise<{
+      meetingId: string;
+      alreadyExisted: boolean;
+      segments: number;
+      speakers: number;
+      notesGenerated: boolean;
+    }> => ipcRenderer.invoke("meet:import", opts),
+    importByMeetingCode: (opts: {
+      meetingCode: string;
+      accountId?: string;
+      nearMs?: number;
+      title?: string;
+      autoGenerateNotes?: boolean;
+    }): Promise<{
+      meetingId: string;
+      alreadyExisted: boolean;
+      segments: number;
+      speakers: number;
+      notesGenerated: boolean;
+    }> => ipcRenderer.invoke("meet:importByMeetingCode", opts),
+    listEventDocs: (opts: {
+      sourceEventId: string;
+      accountId?: string;
+    }): Promise<{
+      attachments: Array<{
+        fileId: string;
+        title: string;
+        mimeType: string;
+        looksLikeTranscript: boolean;
+      }>;
+    }> => ipcRenderer.invoke("meet:listEventDocs", opts),
+    importFromDoc: (opts: {
+      sourceEventId: string;
+      fileId: string;
+      accountId?: string;
+      title?: string;
+      autoGenerateNotes?: boolean;
+    }): Promise<{
+      meetingId: string;
+      alreadyExisted: boolean;
+      segments: number;
+      speakers: number;
+      notesGenerated: boolean;
+    }> => ipcRenderer.invoke("meet:importFromDoc", opts),
+  },
+
   tree: {
     list: (): Promise<TreeSnapshot> => ipcRenderer.invoke("tree:list"),
     move: (target: MoveTarget): Promise<{ ok: boolean }> =>
@@ -597,6 +668,12 @@ const scribe = {
       ipcRenderer.invoke("settings:getAiLanguage"),
     setAiLanguage: (lang: AiLanguage): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("settings:setAiLanguage", lang),
+    getTranscriptionMode: (): Promise<"local" | "online"> =>
+      ipcRenderer.invoke("settings:getTranscriptionMode"),
+    setTranscriptionMode: (
+      mode: "local" | "online",
+    ): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("settings:setTranscriptionMode", mode),
   },
 
   transcribe: {
@@ -645,6 +722,16 @@ const scribe = {
       decisions: number;
       actionItems: number;
     }> => ipcRenderer.invoke("llm:generate", meetingId, opts),
+    buildClaudeCommand: (args: {
+      meetingId: string;
+      variant: "cli" | "desktop";
+    }): Promise<{
+      variant: "cli" | "desktop";
+      command: string;
+      prompt: string;
+      meetingTitle: string;
+      kbPath: string | null;
+    }> => ipcRenderer.invoke("llm:buildClaudeCommand", args),
     onProgress: (
       cb: (payload: {
         meetingId: string;
@@ -689,7 +776,8 @@ const scribe = {
         | "ollama"
         | "openai"
         | "anthropic"
-        | "claude-code",
+        | "claude-code"
+        | "claude-code-handoff",
     ): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("llm:setProvider", provider),
     setBundledModel: (model: string): Promise<{ ok: boolean }> =>
@@ -745,8 +833,6 @@ const scribe = {
       ipcRenderer.invoke("llm:setCompanyKbPath", folderPath),
     clearCompanyKbPath: (): Promise<CompanyKbStatus> =>
       ipcRenderer.invoke("llm:clearCompanyKbPath"),
-    syncCompanyKb: (): Promise<CompanyKbStatus> =>
-      ipcRenderer.invoke("llm:syncCompanyKb"),
     listKbEntries: (): Promise<{ company: KbEntry[]; personal: KbEntry[] }> =>
       ipcRenderer.invoke("llm:listKbEntries"),
     listKbTree: (): Promise<{
@@ -783,6 +869,41 @@ const scribe = {
         message: string;
       }>
     > => ipcRenderer.invoke("llm:recentKbCommits"),
+    listKbChanges: (): Promise<
+      Array<{
+        path: string;
+        absPath: string;
+        status:
+          | "modified"
+          | "added"
+          | "deleted"
+          | "renamed"
+          | "untracked"
+          | "conflicted";
+        staged: boolean;
+      }>
+    > => ipcRenderer.invoke("llm:listKbChanges"),
+    kbFileDiff: (
+      relPath: string,
+    ): Promise<{ untracked: boolean; text: string }> =>
+      ipcRenderer.invoke("llm:kbFileDiff", relPath),
+    commitKb: (
+      relPaths: string[],
+      message: string,
+    ): Promise<{
+      ok: boolean;
+      error?: string;
+      message?: string;
+      conflicted?: string[];
+    }> => ipcRenderer.invoke("llm:commitKb", relPaths, message),
+    pushKb: (): Promise<{ ok: boolean; error?: string; message?: string }> =>
+      ipcRenderer.invoke("llm:pushKb"),
+    pullKb: (): Promise<{
+      ok: boolean;
+      error?: string;
+      message?: string;
+      conflicted?: string[];
+    }> => ipcRenderer.invoke("llm:pullKb"),
     detectClaudeCode: (): Promise<{
       installed: boolean;
       authed: boolean;
@@ -793,6 +914,10 @@ const scribe = {
       model?: string;
     }): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("llm:setClaudeCodeConfig", opts),
+    setClaudeCodeHandoffConfig: (opts: {
+      variant?: "cli" | "desktop";
+    }): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("llm:setClaudeCodeHandoffConfig", opts),
     listClaudeCodeModels: (): Promise<string[]> =>
       ipcRenderer.invoke("llm:listClaudeCodeModels"),
     getUsageStats: (filter?: {

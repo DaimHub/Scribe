@@ -10,11 +10,7 @@ import {
   listTagsForMeeting,
   listTasks,
 } from "./db.js";
-import {
-  commitKbNote,
-  ensurePrivateKb,
-  resolveCompanyKbPaths,
-} from "./kb-git.js";
+import { ensurePrivateKb, resolveCompanyKbPaths } from "./kb-git.js";
 import { getNoteLocation, reindexNoteFile } from "./kb-index.js";
 import {
   meetingNotePath,
@@ -158,15 +154,62 @@ function buildNote(meetingId: string): {
   };
 }
 
+/** Relocate a meeting's EXISTING note file to the path its current DB
+ *  visibility/kb_folder imply, preserving the file body verbatim. Needed for
+ *  *file-native* notes (e.g. an imported Meet/Gemini doc whose content lives in
+ *  the .md, with no DB summary): buildNote() returns null for them, so
+ *  materializeMeeting() can't rebuild them — but a visibility/folder/title
+ *  change still has to MOVE/RENAME the .md. Mirrors the MCP's writeMeetingNote
+ *  (rebuildBody:false): overlay the managed front-matter (title/visibility),
+ *  keep the body + any unknown keys, write to the new path, drop the stale copy.
+ *  Returns the new path, or null when there is no existing file to move. */
+async function relocateExistingNote(meetingId: string): Promise<string | null> {
+  const prev = getNoteLocation(meetingId);
+  if (!prev || !existsSync(prev.absPath)) return null;
+  const m = getMeeting(meetingId);
+  if (!m) return null;
+  const visibility: "company" | "personal" =
+    m.visibility === "company" ? "company" : "personal";
+  if (visibility === "personal") await ensurePrivateKb();
+  const paths = await resolveCompanyKbPaths();
+  const repoDir = visibility === "company" ? paths.company : paths.privateDir;
+  if (!existsSync(repoDir)) return null;
+  let parsed;
+  try {
+    parsed = await readNoteFile(prev.absPath);
+  } catch {
+    return null;
+  }
+  // Overlay the managed fields a move/rename changes; keep the body + any keys
+  // the user/import added. (The DB is the source of truth for title/visibility.)
+  const fm: NoteFrontMatter = {
+    ...parsed.frontMatter,
+    id: m.id,
+    title: m.title,
+    visibility,
+  };
+  const abs = meetingNotePath(repoDir, fm, m.kb_folder ?? null);
+  const moved = path.resolve(abs) !== path.resolve(prev.absPath);
+  const changed = await writeNoteFile(abs, fm, parsed.body);
+  if (changed || moved) await reindexNoteFile(visibility, abs);
+  if (moved && existsSync(prev.absPath)) {
+    await rm(prev.absPath).catch(() => undefined);
+  }
+  return abs;
+}
+
 /** Write a meeting's notes to its .md file (company/ or private/), refresh the
  *  index, and (unless commit === false) commit. Returns the file path, or null
  *  if the meeting has no shareable notes / the target repo isn't set up. */
 export async function materializeMeeting(
   meetingId: string,
-  opts: { commit?: boolean; force?: boolean } = {},
+  opts: { force?: boolean } = {},
 ): Promise<string | null> {
   const built = buildNote(meetingId);
-  if (!built) return null;
+  // No DB-derived notes (raw recording, or a file-native imported doc). If a
+  // note file already exists, still relocate it to match a visibility/folder
+  // change; otherwise there's nothing to write.
+  if (!built) return relocateExistingNote(meetingId);
   if (built.repo === "personal") await ensurePrivateKb();
   const paths = await resolveCompanyKbPaths();
   const repoDir = built.repo === "company" ? paths.company : paths.privateDir;
@@ -189,11 +232,6 @@ export async function materializeMeeting(
   const changed = await writeNoteFile(abs, built.fm, built.body);
   if (changed) {
     await reindexNoteFile(built.repo, abs);
-    if (opts.commit !== false) {
-      await commitKbNote(built.repo, `${built.fm.title}: notes`).catch((e) =>
-        console.warn("[kb] note commit failed:", e),
-      );
-    }
   }
   // If the note moved (visibility OR folder change), drop the stale copy at its
   // previous path. `prev` is the actual old location from the index, so this
@@ -204,10 +242,6 @@ export async function materializeMeeting(
     existsSync(prev.absPath)
   ) {
     await rm(prev.absPath).catch(() => undefined);
-    await commitKbNote(
-      prev.repo,
-      `${built.fm.title}: moved to ${built.repo}`,
-    ).catch(() => undefined);
   }
   return abs;
 }
@@ -231,9 +265,6 @@ export async function setNoteBody(
   const changed = await writeNoteFile(loc.absPath, fm, body);
   if (changed) {
     await reindexNoteFile(loc.repo, loc.absPath);
-    await commitKbNote(loc.repo, `${fm.title ?? "note"}: edited`).catch(
-      () => undefined,
-    );
   }
   return changed;
 }
@@ -243,7 +274,7 @@ export async function setNoteBody(
  *  from edits made while the app was closed. */
 export async function resyncAllMeetings(): Promise<void> {
   for (const m of listMeetings()) {
-    await materializeMeeting(m.id, { commit: true }).catch(() => undefined);
+    await materializeMeeting(m.id).catch(() => undefined);
   }
 }
 
@@ -265,15 +296,9 @@ export async function migrateMeetingsToFiles(): Promise<{ migrated: number }> {
   await backupDbOnce();
   let migrated = 0;
   for (const m of listMeetings()) {
-    const abs = await materializeMeeting(m.id, { commit: false }).catch(
-      () => null,
-    );
+    const abs = await materializeMeeting(m.id).catch(() => null);
     if (abs) migrated++;
   }
-  await commitKbNote(
-    "personal",
-    `scribe: import ${migrated} existing meeting(s)`,
-  ).catch(() => undefined);
   await setKbMigrated(true);
   return { migrated };
 }
