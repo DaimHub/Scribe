@@ -18,7 +18,7 @@ Deux dépôts git :
 ```
 kb/
 ├── company/   git + remote        → partagé, poussé, versionné
-│   ├── reference/*.md             docs curés (glossaire Symphonics…)
+│   ├── reference/*.md             docs curés (glossaire métier…)
 │   └── meetings/<date>-<slug>-<id8>.md
 └── private/   git local (no remote) → versionné localement, jamais poussé
     ├── reference/*.md
@@ -26,7 +26,7 @@ kb/
 ```
 
 L'agent de notes lit **les deux** (contexte). Git ne contient **que** les notes
-+ docs. Compatible Obsidian (vault) — aligné avec le vault Symphonics existant.
++ docs. Compatible Obsidian (vault) — aligné avec un vault Obsidian existant.
 
 ## 2. Placement de la donnée (par nature)
 
@@ -50,17 +50,17 @@ title: Daily stand up
 date: 2026-05-28T10:04:00+02:00
 duration_ms: 1458000
 visibility: company               # company | personal (= quel dépôt)
-participants: [Julien L, Ken, Julien C]
-tags: [MARI, Daily]
+participants: [Alex, Sam, Jordan]
+tags: [Projet, Daily]
 calendar_event:                   # optionnel
   id: …
   title: Daily stand up
   start: 2026-05-28T10:00:00+02:00
   end: 2026-05-28T10:30:00+02:00
 action_items:
-  - text: Finaliser le test RTE
+  - text: Finaliser le test de charge
     done: false
-    assignee: Julien
+    assignee: Alex
     priority: 2
     due: 2026-05-29
 source:
@@ -70,8 +70,8 @@ source:
 ---
 
 ## Résumé exécutif
-- **Facturation, nouvelle mission de David** — Ken confie à David la
-  facturation de la fourniture (et MA)…
+- **Nouveau projet, périmètre élargi** — Alex confie à Sam la
+  préparation du prochain lancement…
 
 ## Résumé
 Prose…

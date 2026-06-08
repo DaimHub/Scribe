@@ -1,6 +1,6 @@
 // Build a copy-paste command/prompt that hands a meeting off to the user's own
 // INTERACTIVE Claude Code (CLI or desktop app). Interactive Claude Code — with
-// the scribe MCP and the symphonics / scribe-mcp skills auto-loaded — produces
+// the scribe MCP and the KB's own skills (scribe-mcp + any domain skill) auto-loaded — produces
 // markedly better, more consistent notes than the embedded headless `claude -p`
 // (which decides per run whether to even use its tools). Rather than ship a
 // weaker embedded agent, we generate a prompt the user runs in their real
@@ -19,6 +19,8 @@ import {
   getKbFilesystemPath,
   type AiLanguage,
 } from "./settings.js";
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
 
 export type ClaudeHandoffVariant = "cli" | "desktop";
 
@@ -56,6 +58,24 @@ function condense(instructions: string, max = 600): string {
   return t.length > max ? `${t.slice(0, max).trimEnd()}…` : t;
 }
 
+/** Names of the KB's project skills (`<kb>/.claude/skills/<name>/`). The CLI
+ *  handoff `cd`s into the KB so interactive Claude auto-loads these by their
+ *  description; naming them in the prompt is an extra nudge to actually use the
+ *  domain skill. Empty when the KB has none (or there's no KB) — the prompt
+ *  then just points at the knowledge base itself. Nothing is hard-coded: the
+ *  handoff surfaces whatever skills THIS KB happens to ship. */
+async function listKbSkillNames(kbPath: string | null): Promise<string[]> {
+  if (!kbPath) return [];
+  try {
+    const entries = await readdir(join(kbPath, ".claude", "skills"), {
+      withFileTypes: true,
+    });
+    return entries.filter((e) => e.isDirectory()).map((e) => e.name);
+  } catch {
+    return [];
+  }
+}
+
 export async function buildClaudeHandoff(opts: {
   meetingId: string;
   variant: ClaudeHandoffVariant;
@@ -72,6 +92,13 @@ export async function buildClaudeHandoff(opts: {
     .map((s) => s.display_name)
     .filter((n): n is string => !!n);
   const tagNames = listAllTags().map((t) => t.name);
+  const skillNames = await listKbSkillNames(kbPath);
+  // Reference whatever domain skills THIS KB actually ships (nothing hard-coded);
+  // fall back to just "the knowledge base" when it has none.
+  const kbHint =
+    skillNames.length > 0
+      ? `Sers-toi de la base de connaissance et de ses skills (${skillNames.join(", ")})`
+      : "Sers-toi de la base de connaissance";
 
   const dateStr = new Date(meeting.started_at_ms).toLocaleDateString("fr-FR", {
     weekday: "long",
@@ -108,7 +135,7 @@ export async function buildClaudeHandoff(opts: {
     "",
     "Étapes :",
     `1. Lis le transcript et les intervenants via le MCP scribe (mcp__scribe__get_transcript et mcp__scribe__get_meeting sur \`${opts.meetingId}\`).`,
-    "2. Sers-toi du skill symphonics et de la base de connaissance pour corriger TOUS les acronymes et le jargon métier mal transcrits.",
+    `2. ${kbHint} pour corriger TOUS les acronymes et le jargon métier mal transcrits.`,
     "3. Écris le résultat DANS Scribe via le MCP scribe : mcp__scribe__set_summary (résumé exécutif + résumé + sections + décisions), mcp__scribe__set_bullets (key points), mcp__scribe__add_action_items (tâches — attribue chaque tâche à la vraie personne dès qu'elle est identifiable, même si plusieurs ont parlé via un micro de salle partagé), mcp__scribe__tag_meeting.",
     "",
     "Ne traite QUE cette réunion. N'invente rien qui ne soit pas dans le transcript ; les outils KB/MCP servent uniquement à corriger le vocabulaire métier et à identifier les personnes.",
@@ -116,12 +143,18 @@ export async function buildClaudeHandoff(opts: {
 
   let command: string;
   if (opts.variant === "cli") {
-    const inner = `claude "${shellDoubleQuote(prompt)}"`;
+    // Collapse the prompt to a SINGLE line for the shell command. Embedding the
+    // multi-line prompt inside `claude "…"` makes an interactive shell drop into
+    // `dquote>` continuation on every newline (with ZLE re-render corruption)
+    // when the command is typed/pasted into the embedded terminal or Terminal.app.
+    // Newlines are cosmetic for the model, so flatten them to spaces.
+    const cliPrompt = prompt.replace(/\s*\n\s*/g, " ").trim();
+    const inner = `claude "${shellDoubleQuote(cliPrompt)}"`;
     command = kbPath ? `cd "${shellDoubleQuote(kbPath)}" && ${inner}` : inner;
   } else {
     // Desktop: the bare prompt is the cleanest paste into a Claude Code
     // session; the dialog tells the user to open the KB as the workspace so
-    // the symphonics project-skill loads.
+    // the KB's project skills load.
     command = prompt;
   }
 
@@ -131,5 +164,36 @@ export async function buildClaudeHandoff(opts: {
     prompt,
     meetingTitle: meeting.title,
     kbPath: kbPath ?? null,
+  };
+}
+
+/** Deep link that opens the Claude desktop app with the handoff prompt prefilled. */
+export interface ClaudeDeepLinks {
+  /** claude://code/new — opens the Claude desktop (GUI) app. */
+  desktopUrl: string;
+  kbPath: string | null;
+  prompt: string;
+}
+
+// q-param cap: claude://code/new accepts ≤14000 chars.
+const DEEP_LINK_Q_MAX_DESKTOP = 14000;
+
+/** Build the `claude://code/new` deep link for a meeting handoff. The prompt is
+ *  prefilled into the Claude desktop app but NOT auto-sent (the user reviews +
+ *  hits Enter), so no accessibility permission or synthetic keystrokes are involved. */
+export async function buildClaudeDeepLinks(opts: {
+  meetingId: string;
+}): Promise<ClaudeDeepLinks> {
+  // Reuse the same meeting-aware prompt + resolved KB folder as the copy flow.
+  const { prompt, kbPath } = await buildClaudeHandoff({
+    meetingId: opts.meetingId,
+    variant: "desktop",
+  });
+  const qDesktop = encodeURIComponent(prompt.slice(0, DEEP_LINK_Q_MAX_DESKTOP));
+  const folder = kbPath ? `&folder=${encodeURIComponent(kbPath)}` : "";
+  return {
+    desktopUrl: `claude://code/new?q=${qDesktop}${folder}`,
+    kbPath: kbPath ?? null,
+    prompt,
   };
 }

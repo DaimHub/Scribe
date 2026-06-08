@@ -58,6 +58,9 @@ export const es: Dictionary = {
   "toast.systemAudioTitle": "Audio del sistema no capturado",
   "toast.systemAudioBody": "Tu micrófono se está grabando, pero los demás participantes no. Concede a Scribe el permiso de Grabación de pantalla y vuelve a iniciar la grabación.",
   "toast.openScreenSettings": "Abrir ajustes de Grabación de pantalla",
+  "toast.micUnavailableTitle": "Acceso al micrófono desactivado",
+  "toast.micUnavailableBody": "La grabación no capturará tu voz. Concede a Scribe el permiso de Micrófono y vuelve a iniciar la grabación.",
+  "toast.openMicSettings": "Abrir ajustes de Micrófono",
 
   // Lazy view fallback
   "view.loading": "Cargando…",
@@ -321,6 +324,13 @@ export const es: Dictionary = {
   "claudeCode.afterRun":
     "Cuando Claude termine, vuelve a seleccionar la reunión aquí para ver las notas.",
   "claudeCode.loading": "Preparando el comando…",
+  "claudeCode.runInTerminal": "Ejecutar en la terminal de Scribe",
+  "claudeCode.openClaudeApp": "Abrir la app de Claude",
+  "claudeCode.launching":
+    "Abriendo Claude… si no ocurre nada, usa Copiar o Ejecutar en la terminal.",
+  "terminal.title": "Terminal",
+  "terminal.restart": "Reiniciar",
+  "terminal.close": "Cerrar la terminal",
   "calendar.resyncing": "Sincronizando…",
   "calendar.view": "Vista del calendario",
   "calendar.listView": "Vista de lista",
@@ -541,22 +551,11 @@ export const es: Dictionary = {
   "settings.ai.anthropic.model.placeholder": "Seleccionar modelo",
   "settings.ai.anthropic.noModels":
     "Sin modelos. Verifica la clave y refresca.",
-  "settings.ai.kb.label": "Carpeta de base de conocimientos",
-  "settings.ai.kb.desc":
-    "Ruta absoluta a una carpeta que el agente puede leer al generar las notas. El agente busca y lee archivos bajo demanda mediante MCP. Déjalo vacío para un resumen de un solo paso.",
-  "settings.ai.kb.placeholder": "/Users/tu/Notas",
-  "settings.ai.kb.check": "Verificación de carpeta",
-  "settings.ai.kb.check.desc":
-    "Comprueba que la carpeta existe, es legible y contiene archivos. Gratis — sin llamada al LLM.",
-  "settings.ai.kb.check.button": "Verificar",
-  "settings.ai.kb.check.ok": "Todo bien",
-  "settings.ai.kb.check.missing": "Ruta no encontrada",
-  "settings.ai.kb.check.notDir": "La ruta no es una carpeta",
-  "settings.ai.kb.check.noAccess": "No legible",
-  "settings.ai.kb.check.empty": "Sin archivos legibles",
-  "settings.ai.kb.check.error": "Verificación fallida",
-  "settings.ai.kb.check.sample": "ej.",
   "settings.ai.companyKb.label": "Base de conocimiento del equipo (Git)",
+  "kbGate.title": "Elige una carpeta de base de conocimiento",
+  "kbGate.desc":
+    "La grabación y la generación de notas están desactivadas hasta que elijas la carpeta donde Scribe guarda tus notas.",
+  "kbGate.chooseFolder": "Elegir carpeta…",
   "settings.ai.companyKb.repoLabel": "Carpeta",
   "settings.ai.companyKb.desc":
     "Comparte una base de conocimiento con tu equipo mediante un repositorio Git. Scribe la clona en una carpeta company/ que lee el agente de notas, junto a una carpeta private/ que permanece local y nunca se sube.",
@@ -654,7 +653,7 @@ export const es: Dictionary = {
   // Settings — Claude skill
   "settings.mcp.skill.title": "Skill Claude",
   "settings.mcp.skill.desc":
-    "Instala el skill `scribe-mcp` globalmente para Claude Desktop y Claude Code. Enseña a Claude cuándo usar las herramientas MCP de Scribe — listar reuniones, reescribir resúmenes, añadir action items en masa — y cómo combinarlas con tu vocabulario Symphonics.",
+    "Instala el skill `scribe-mcp` globalmente para Claude Desktop y Claude Code. Enseña a Claude cuándo usar las herramientas MCP de Scribe — listar reuniones, reescribir resúmenes, añadir action items en masa — y cómo combinarlas con tu propio vocabulario de dominio.",
   "settings.mcp.skill.status": "Estado",
   "settings.mcp.skill.status.desc":
     "Indica si el skill empaquetado coincide con el instalado bajo ~/.claude/skills/.",
@@ -715,7 +714,7 @@ export const es: Dictionary = {
   "palette.lang.de": "Idioma: Deutsch",
 
   // Barra superior
-  "topbar.refresh": "Actualizar página",
+  "topbar.terminal": "Terminal",
   "topbar.transcription.label": "Modo de transcripción",
   "topbar.transcription.local": "Local · Whisper",
   "topbar.transcription.online": "En línea · Meet",

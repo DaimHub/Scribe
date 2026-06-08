@@ -4,7 +4,12 @@ import path from "node:path";
 import { broadcast, broadcastTreeInvalidated } from "./broadcast.js";
 import { initDb } from "./db.js";
 import { resolveCompanyKbPaths } from "./kb-git.js";
-import { readNoteFile, scanMeetingNotes, type ParsedNote } from "./kb-store.js";
+import {
+  readNoteFile,
+  scanMeetingNotes,
+  type NoteActionItem,
+  type ParsedNote,
+} from "./kb-store.js";
 
 /**
  * SQLite index over the file-native note layer (see docs/file-native-kb.md).
@@ -141,9 +146,14 @@ export async function reindexNoteFile(
 /** The file-native note content for a meeting (the canonical source the app
  *  renders instead of the DB columns): the Markdown body + the key-points
  *  bullets from front-matter. Null when the meeting has no note file yet. */
-export function getIndexedNote(
-  meetingId: string,
-): { body: string; key_points: string[] } | null {
+export function getIndexedNote(meetingId: string):
+  | {
+      body: string;
+      key_points: string[];
+      action_items: NoteActionItem[];
+      scratchpad: string;
+    }
+  | null {
   ensureSchema();
   const row = initDb()
     .prepare("SELECT body, frontmatter_json FROM kb_notes WHERE id = ?")
@@ -152,19 +162,72 @@ export function getIndexedNote(
     | undefined;
   if (!row) return null;
   let key_points: string[] = [];
+  let action_items: NoteActionItem[] = [];
+  let scratchpad = "";
   try {
     const fm = JSON.parse(row.frontmatter_json ?? "{}") as {
       key_points?: unknown;
+      action_items?: unknown;
+      scratchpad?: unknown;
     };
     if (Array.isArray(fm.key_points)) {
       key_points = fm.key_points.filter(
         (x): x is string => typeof x === "string",
       );
     }
+    if (Array.isArray(fm.action_items)) {
+      action_items = fm.action_items as NoteActionItem[];
+    }
+    if (typeof fm.scratchpad === "string") scratchpad = fm.scratchpad;
   } catch {
     /* ignore malformed front-matter */
   }
-  return { body: row.body ?? "", key_points };
+  return { body: row.body ?? "", key_points, action_items, scratchpad };
+}
+
+export interface IndexedActionItem extends NoteActionItem {
+  meeting_id: string;
+  meeting_title: string;
+  meeting_started_at_ms: number | null;
+  /** Position in the note's action_items array — the stable edit key. */
+  index: number;
+}
+
+/** Flatten every note's `action_items` front-matter across the index — the
+ *  global Tasks view's source (replaces the DB tasks table). Personal todos in
+ *  the `personal-tasks` sentinel note are included like any other note. */
+export function listAllActionItems(): IndexedActionItem[] {
+  ensureSchema();
+  const rows = initDb()
+    .prepare(
+      "SELECT id, title, date_ms, action_items_json FROM kb_notes ORDER BY date_ms DESC",
+    )
+    .all() as Array<{
+    id: string;
+    title: string | null;
+    date_ms: number | null;
+    action_items_json: string | null;
+  }>;
+  const out: IndexedActionItem[] = [];
+  for (const r of rows) {
+    let items: NoteActionItem[] = [];
+    try {
+      const parsed = JSON.parse(r.action_items_json ?? "[]");
+      if (Array.isArray(parsed)) items = parsed as NoteActionItem[];
+    } catch {
+      /* skip malformed */
+    }
+    items.forEach((it, index) => {
+      out.push({
+        ...it,
+        meeting_id: r.id,
+        meeting_title: r.title ?? "",
+        meeting_started_at_ms: r.date_ms,
+        index,
+      });
+    });
+  }
+  return out;
 }
 
 /** Locate a meeting's note file (repo + absolute path) from the index, for
@@ -179,6 +242,13 @@ export function getNoteLocation(
   return row
     ? { repo: row.repo as "company" | "personal", absPath: row.abs_path }
     : null;
+}
+
+/** Drop a note from the index (e.g. when its backing meeting is deleted) so the
+ *  sidebar / file-tree stops listing it as an orphan. */
+export function removeIndexedNote(id: string): void {
+  ensureSchema();
+  initDb().prepare("DELETE FROM kb_notes WHERE id = ?").run(id);
 }
 
 /** Meeting notes whose file currently lives at `absPrefix` or under it. Used to

@@ -906,7 +906,6 @@ function AiProviderSection() {
   const [anthropicEndpoint, setAnthropicEndpoint] = useState("");
   const [anthropicKeyDraft, setAnthropicKeyDraft] = useState("");
   const [anthropicKeyJustSaved, setAnthropicKeyJustSaved] = useState(false);
-  const [kbPath, setKbPath] = useState("");
   const [claudeCodeStatus, setClaudeCodeStatus] =
     useState<ClaudeCodeStatus | null>(null);
   const [claudeCodeModels, setClaudeCodeModels] = useState<string[]>([]);
@@ -923,11 +922,6 @@ function AiProviderSection() {
     setOllamaEndpoint(next.ollama_endpoint);
     setOpenaiEndpoint(next.openai_endpoint);
     setAnthropicEndpoint(next.anthropic_endpoint);
-    setKbPath(await window.scribe.llm.getKbFilesystemPath());
-  }
-
-  async function saveKbPath() {
-    await window.scribe.llm.setKbFilesystemPath(kbPath.trim());
   }
 
   async function detectClaudeCode() {
@@ -1369,22 +1363,6 @@ function AiProviderSection() {
               {t("settings.ai.anthropic.noModels")}
             </p>
           )}
-
-          <FieldRow
-            label={t("settings.ai.kb.label")}
-            description={t("settings.ai.kb.desc")}
-          >
-            <Input
-              className="w-72"
-              value={kbPath}
-              onChange={(e) => setKbPath(e.target.value)}
-              onBlur={() => void saveKbPath()}
-              placeholder={t("settings.ai.kb.placeholder")}
-              spellCheck={false}
-              autoCapitalize="off"
-            />
-          </FieldRow>
-          <KbCheckRow pathDraft={kbPath} />
         </>
       )}
 
@@ -1434,22 +1412,6 @@ function AiProviderSection() {
               </SelectContent>
             </Select>
           </FieldRow>
-
-          <FieldRow
-            label={t("settings.ai.kb.label")}
-            description={t("settings.ai.claudeCode.kbDesc")}
-          >
-            <Input
-              className="w-72"
-              value={kbPath}
-              onChange={(e) => setKbPath(e.target.value)}
-              onBlur={() => void saveKbPath()}
-              placeholder={t("settings.ai.kb.placeholder")}
-              spellCheck={false}
-              autoCapitalize="off"
-            />
-          </FieldRow>
-          <KbCheckRow pathDraft={kbPath} />
 
           <ClaudeCodeUsageSection />
         </>
@@ -1636,29 +1598,6 @@ function ClaudeCodeUsageSection() {
   );
 }
 
-type KbCheckResult =
-  | {
-      ok: false;
-      reason: "missing" | "not_dir" | "no_access" | "empty" | "error";
-      message: string;
-    }
-  | {
-      ok: true;
-      path: string;
-      files: number;
-      truncated: boolean;
-      size_bytes: number;
-      extensions: Record<string, number>;
-      sample: string[];
-    };
-
-function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
-  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
-}
-
 /**
  * "Check folder" action — validates the KB path the user typed in by
  * doing a bounded fs walk on the main process side. Render-side state so
@@ -1741,6 +1680,9 @@ function CompanyKbSection() {
     setBusy(true);
     try {
       setStatus(await op());
+      // Keep the global gate (Start button / banner) in sync when the KB folder
+      // is connected or cleared from here.
+      void useScribe.getState().refreshKbStatus();
     } finally {
       setBusy(false);
     }
@@ -1750,6 +1692,13 @@ function CompanyKbSection() {
     const url = urlDraft.trim();
     if (url) void run(() => window.scribe.llm.setCompanyKbPath(url));
   };
+  const pickFolder = () =>
+    void (async () => {
+      const picked = await window.scribe.llm.pickKbFolder();
+      if (!picked) return;
+      setUrlDraft(picked);
+      await run(() => window.scribe.llm.setCompanyKbPath(picked));
+    })();
   const disconnect = () =>
     void run(async () => {
       const s = await window.scribe.llm.clearCompanyKbPath();
@@ -1766,15 +1715,20 @@ function CompanyKbSection() {
         label={t("settings.ai.companyKb.repoLabel")}
         description={status?.root ?? undefined}
       >
-        <Input
-          className="w-72"
-          value={urlDraft}
-          onChange={(e) => setUrlDraft(e.target.value)}
-          placeholder={t("settings.ai.companyKb.repoPlaceholder")}
-          spellCheck={false}
-          autoCapitalize="off"
-          disabled={busy}
-        />
+        <div className="flex items-center gap-2">
+          <Input
+            className="w-72"
+            value={urlDraft}
+            onChange={(e) => setUrlDraft(e.target.value)}
+            placeholder={t("settings.ai.companyKb.repoPlaceholder")}
+            spellCheck={false}
+            autoCapitalize="off"
+            disabled={busy}
+          />
+          <Button size="sm" variant="outline" onClick={pickFolder} disabled={busy}>
+            {t("kbGate.chooseFolder")}
+          </Button>
+        </div>
       </FieldRow>
       <div className="flex items-center justify-between gap-3 py-1">
         <CompanyKbStatusLine status={status} />
@@ -1802,106 +1756,6 @@ function CompanyKbSection() {
         </div>
       </div>
     </SettingCard>
-  );
-}
-
-function KbCheckRow({ pathDraft }: { pathDraft: string }) {
-  const t = useT();
-  const [result, setResult] = useState<KbCheckResult | null>(null);
-  const [running, setRunning] = useState(false);
-
-  async function run() {
-    setRunning(true);
-    try {
-      const r = await window.scribe.llm.checkKbFilesystem(
-        pathDraft.trim() || undefined,
-      );
-      setResult(r);
-    } catch (err) {
-      setResult({
-        ok: false,
-        reason: "error",
-        message: err instanceof Error ? err.message : String(err),
-      });
-    } finally {
-      setRunning(false);
-    }
-  }
-
-  return (
-    <FieldRow
-      label={t("settings.ai.kb.check")}
-      description={t("settings.ai.kb.check.desc")}
-    >
-      <div className="flex flex-col items-end gap-1.5">
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => void run()}
-          disabled={running || !pathDraft.trim()}
-        >
-          <HugeiconsIcon icon={Refresh01Icon} className="size-3.5" />
-          {t("settings.ai.kb.check.button")}
-        </Button>
-        {result && <KbCheckBadge result={result} />}
-      </div>
-    </FieldRow>
-  );
-}
-
-function KbCheckBadge({ result }: { result: KbCheckResult }) {
-  const t = useT();
-  if (!result.ok) {
-    const label =
-      result.reason === "missing"
-        ? t("settings.ai.kb.check.missing")
-        : result.reason === "not_dir"
-          ? t("settings.ai.kb.check.notDir")
-          : result.reason === "no_access"
-            ? t("settings.ai.kb.check.noAccess")
-            : result.reason === "empty"
-              ? t("settings.ai.kb.check.empty")
-              : t("settings.ai.kb.check.error");
-    return (
-      <div
-        className="max-w-[18rem] text-right text-xs text-destructive"
-        title={result.message}
-      >
-        {label}
-        <div className="truncate font-mono text-[10px] opacity-70">
-          {result.message}
-        </div>
-      </div>
-    );
-  }
-  // Sort extensions by count desc, keep top 4.
-  const topExts = Object.entries(result.extensions)
-    .sort(([, a], [, b]) => b - a)
-    .slice(0, 4)
-    .map(([ext, n]) => `${ext || "(no ext)"} ${n}`)
-    .join(" · ");
-  return (
-    <div
-      className="flex max-w-[18rem] flex-col items-end gap-0.5 text-right text-[11px]"
-      title={result.sample.join("\n")}
-    >
-      <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-        <HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3.5" />
-        {t("settings.ai.kb.check.ok")}
-      </span>
-      <span className="font-mono text-muted-foreground">
-        {result.files}
-        {result.truncated ? "+" : ""} files · {formatBytes(result.size_bytes)}
-      </span>
-      {topExts && (
-        <span className="font-mono text-muted-foreground">{topExts}</span>
-      )}
-      {result.sample.length > 0 && (
-        <span className="truncate font-mono text-[10px] text-muted-foreground/70">
-          {t("settings.ai.kb.check.sample")}: {result.sample.slice(0, 3).join(", ")}
-        </span>
-      )}
-    </div>
   );
 }
 

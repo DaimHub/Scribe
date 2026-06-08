@@ -58,6 +58,9 @@ export const de: Dictionary = {
   "toast.systemAudioTitle": "Systemaudio nicht erfasst",
   "toast.systemAudioBody": "Dein Mikrofon wird aufgenommen, die anderen Teilnehmer jedoch nicht. Erteile Scribe die Berechtigung zur Bildschirmaufnahme und starte die Aufnahme erneut.",
   "toast.openScreenSettings": "Bildschirmaufnahme-Einstellungen öffnen",
+  "toast.micUnavailableTitle": "Mikrofonzugriff ist deaktiviert",
+  "toast.micUnavailableBody": "Die Aufnahme erfasst deine Stimme nicht. Erteile Scribe die Mikrofon-Berechtigung und starte die Aufnahme erneut.",
+  "toast.openMicSettings": "Mikrofon-Einstellungen öffnen",
 
   // Lazy view fallback
   "view.loading": "Wird geladen…",
@@ -322,6 +325,13 @@ export const de: Dictionary = {
   "claudeCode.afterRun":
     "Wenn Claude fertig ist, wähle das Meeting hier erneut aus, um die Notizen zu sehen.",
   "claudeCode.loading": "Befehl wird vorbereitet…",
+  "claudeCode.runInTerminal": "Im Scribe-Terminal ausführen",
+  "claudeCode.openClaudeApp": "Claude-App öffnen",
+  "claudeCode.launching":
+    "Claude wird geöffnet… Wenn nichts passiert, nutze Kopieren oder Im Terminal ausführen.",
+  "terminal.title": "Terminal",
+  "terminal.restart": "Neu starten",
+  "terminal.close": "Terminal schließen",
   "calendar.resyncing": "Synchronisierung…",
   "calendar.view": "Kalenderansicht",
   "calendar.listView": "Listenansicht",
@@ -542,22 +552,11 @@ export const de: Dictionary = {
   "settings.ai.anthropic.model.placeholder": "Modell wählen",
   "settings.ai.anthropic.noModels":
     "Keine Modelle erhalten. Schlüssel prüfen und aktualisieren.",
-  "settings.ai.kb.label": "Knowledge-Base-Ordner",
-  "settings.ai.kb.desc":
-    "Absoluter Pfad zu einem Ordner, den der Agent beim Erzeugen der Notizen lesen darf. Der Agent sucht und liest Dateien bedarfsweise via MCP. Leer lassen für eine einfache Single-Shot-Zusammenfassung.",
-  "settings.ai.kb.placeholder": "/Users/du/Notizen",
-  "settings.ai.kb.check": "Ordner prüfen",
-  "settings.ai.kb.check.desc":
-    "Prüft, ob der Ordner existiert, lesbar ist und Dateien enthält. Kostenlos — kein LLM-Aufruf.",
-  "settings.ai.kb.check.button": "Prüfen",
-  "settings.ai.kb.check.ok": "Sieht gut aus",
-  "settings.ai.kb.check.missing": "Pfad nicht gefunden",
-  "settings.ai.kb.check.notDir": "Pfad ist kein Ordner",
-  "settings.ai.kb.check.noAccess": "Nicht lesbar",
-  "settings.ai.kb.check.empty": "Keine lesbaren Dateien",
-  "settings.ai.kb.check.error": "Prüfung fehlgeschlagen",
-  "settings.ai.kb.check.sample": "z.B.",
   "settings.ai.companyKb.label": "Firmen-Wissensdatenbank (Git)",
+  "kbGate.title": "Wähle einen Wissensdatenbank-Ordner",
+  "kbGate.desc":
+    "Aufnahme und Notizerstellung sind deaktiviert, bis du den Ordner wählst, in den Scribe deine Notizen schreibt.",
+  "kbGate.chooseFolder": "Ordner wählen…",
   "settings.ai.companyKb.repoLabel": "Ordner",
   "settings.ai.companyKb.desc":
     "Teile eine Wissensdatenbank über ein Git-Repository mit deinem Team. Scribe klont sie in einen Ordner company/, den der Notiz-Agent liest, neben einem Ordner private/, der lokal bleibt und nie gepusht wird.",
@@ -655,7 +654,7 @@ export const de: Dictionary = {
   // Settings — Claude skill
   "settings.mcp.skill.title": "Claude-Skill",
   "settings.mcp.skill.desc":
-    "Installiert das `scribe-mcp`-Skill global für Claude Desktop und Claude Code. Es bringt Claude bei, wann es Scribes MCP-Tools nutzen soll — Meetings auflisten, Zusammenfassungen umschreiben, Aufgaben im Batch hinzufügen — und wie es das mit deinem Symphonics-Vokabular kombiniert.",
+    "Installiert das `scribe-mcp`-Skill global für Claude Desktop und Claude Code. Es bringt Claude bei, wann es Scribes MCP-Tools nutzen soll — Meetings auflisten, Zusammenfassungen umschreiben, Aufgaben im Batch hinzufügen — und wie es das mit deinem eigenen Fachvokabular kombiniert.",
   "settings.mcp.skill.status": "Status",
   "settings.mcp.skill.status.desc":
     "Zeigt, ob das mitgelieferte Skill mit dem unter ~/.claude/skills/ installierten übereinstimmt.",
@@ -716,7 +715,7 @@ export const de: Dictionary = {
   "palette.lang.de": "Sprache: Deutsch",
 
   // Obere Leiste
-  "topbar.refresh": "Seite aktualisieren",
+  "topbar.terminal": "Terminal",
   "topbar.transcription.label": "Transkriptionsmodus",
   "topbar.transcription.local": "Lokal · Whisper",
   "topbar.transcription.online": "Online · Meet",

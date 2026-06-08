@@ -4,16 +4,12 @@ import { join } from "node:path";
 import {
   attachTagToMeeting,
   clearAutoTagsForMeeting,
-  deleteTasksForMeeting,
   getMeeting,
   getMeLibraryId,
-  insertTask,
   listAllTags,
   listSpeakers,
   listTranscript,
-  setBullets,
   setStatus,
-  setSummary,
   transaction,
   updatePipeline,
   type NotesUsage,
@@ -25,7 +21,11 @@ import {
 } from "./settings.js";
 import { getActiveProvider } from "./llm-providers/index.js";
 import { FilesystemMcpClient } from "./mcp-client.js";
-import { materializeMeeting } from "./kb-materialize.js";
+import {
+  writeGeneratedNote,
+  type MeetingSummaryShape,
+} from "./kb-materialize.js";
+import { type NoteActionItem } from "./kb-store.js";
 import { resolveTemplate } from "./notes-templates.js";
 
 export { disposeCachedLlmModel } from "./llm-providers/index.js";
@@ -105,9 +105,9 @@ Example output (for a different meeting; assume "pricing", "launch", and "qa" ar
 CRITICAL: never invent assignee names. Use only the "Allowed assignees" listed in each user message. Use "Unassigned" if no one in the transcript clearly owns an action. Do NOT borrow names ("Alice", "Bob", "Maya", "Sam") from the example above — it is structural only.
 
 Before producing the JSON you MUST gather grounding context with the available tools — do NOT answer from the transcript alone:
-1. Read the knowledge base's glossary/acronym references with the file tools (look under "00 - Méta", e.g. Acronymes.md and Glossaire.md), plus any other KB note directly relevant to the topics discussed.
+1. Read any glossary / acronym / domain-lexicon notes the knowledge base provides with the file tools (the KB's own skill, if it has one, points to them), plus any other KB note directly relevant to the topics discussed.
 2. Use the scribe MCP server to resolve the people who spoke (canonical names) and to check directly relevant prior context.
-Then NORMALIZE every domain acronym and technical term to its canonical KB spelling — transcripts frequently contain phonetic or garbled renderings of jargon (RTE, aFRR, NEBEF, MARI, …); correct every occurrence and never leave a mis-transcribed domain term in the notes.
+Then NORMALIZE every domain acronym and technical term to its canonical KB spelling — transcripts frequently contain phonetic or garbled renderings of domain jargon (acronyms, product names, technical terms); correct every occurrence and never leave a mis-transcribed domain term in the notes.
 
 STRICT SCOPING — these notes describe exactly ONE meeting: the transcript in the user message, and nothing else. The tools exist for normalization and entity resolution ONLY. NEVER copy another meeting's content, decisions, dates, action items, or attendees into these notes, and never introduce a topic that was not discussed in THIS transcript. If a tool surfaces other meetings, use them only to spell things correctly — ignore their substance.
 
@@ -116,7 +116,7 @@ When done, your FINAL message must be ONLY the JSON object, with no other commen
 /** Domain primer injected into the system prompt for the agentic (API) path:
  *  the KB's own guide + acronym map, plus a firm instruction to normalize
  *  domain acronyms/terms to their canonical KB spelling. This is what lets the
- *  model fix garbled transcriptions of jargon (RTE, aFRR, NEBEF, MARI, …). */
+ *  model fix garbled transcriptions of jargon (domain acronyms, product names). */
 async function buildDomainPrimer(kbPath: string): Promise<string> {
   const tryRead = async (rel: string): Promise<string | null> => {
     try {
@@ -143,14 +143,27 @@ async function buildDomainPrimer(kbPath: string): Promise<string> {
   } catch {
     // no .claude/skills directory in this KB — fine
   }
-  const acronyms = await tryRead("00 - Méta/Acronymes.md");
+  // Best-effort: pull a dedicated glossary/acronym note if the KB keeps one
+  // under a common name. The KB's own skill (injected above) is the primary
+  // lexicon source; this is a bonus for KBs that maintain a separate file.
+  let acronyms: string | null = null;
+  for (const rel of [
+    "00 - Méta/Acronymes.md",
+    "Acronymes.md",
+    "Glossaire.md",
+    "Glossary.md",
+    "ACRONYMS.md",
+  ]) {
+    acronyms = await tryRead(rel);
+    if (acronyms) break;
+  }
   if (acronyms) {
     parts.push(`# Domain acronyms (canonical spellings)\n\n${acronyms}`);
   }
   parts.push(
     "DOMAIN NORMALIZATION — IMPORTANT: normalize every domain acronym and " +
       "technical term to its canonical spelling from the knowledge base above " +
-      '(and from the glossary files under "00 - Méta" — read them with the ' +
+      "(and from any glossary/lexicon notes in the knowledge base — read them with the " +
       "file tools if you need more). The transcript often contains phonetic or " +
       "garbled renderings of jargon; correct them. Never leave a mis-transcribed " +
       "domain term in the notes.",
@@ -500,31 +513,24 @@ export async function generateNotes(opts: {
     ...(usage ? { notes_usage: usage } : {}),
   });
 
-  setSummary(opts.meetingId, JSON.stringify({
+  const summary: MeetingSummaryShape = {
     executive_summary: parsed.executive_summary,
     full_summary: parsed.full_summary,
     sections: parsed.sections ?? [],
     decisions: parsed.decisions ?? [],
     generated_at_ms: Date.now(),
-  }));
+  };
 
   // Condensed "key points" ride along in the same LLM pass (zero extra cost)
-  // and land in their own column so the Bullet points tab and the MCP
-  // `set_bullets` tool can read/write them independently of the summary blob.
+  // and land in the note front-matter (the Points clés tab + MCP `set_bullets`).
   const keyPoints = Array.isArray(parsed.key_points)
     ? parsed.key_points.filter((s) => typeof s === "string" && s.trim() !== "")
     : [];
-  setBullets(
-    opts.meetingId,
-    keyPoints.length > 0 ? JSON.stringify(keyPoints) : null,
-  );
 
-  // Refresh auto-attached tags from the model. The model may ONLY pick from
-  // the user's existing tag list — any value that doesn't match an existing
-  // tag (case-insensitive, leading-# stripped) is dropped. We never create a
-  // new tag from transcription; tags are created exclusively by the user.
-  // Manual attachments (auto = 0) are preserved by clearAutoTagsForMeeting
-  // (which only touches auto=1 rows).
+  // Refresh auto-attached tags from the model (tags stay relational in the DB).
+  // The model may ONLY pick from the user's existing tag list — any value that
+  // doesn't match an existing tag (case-insensitive, leading-# stripped) is
+  // dropped. Manual attachments (auto = 0) are preserved by clearAutoTags.
   transaction(() => {
     clearAutoTagsForMeeting(opts.meetingId);
     const seen = new Set<string>();
@@ -543,32 +549,21 @@ export async function generateNotes(opts: {
     }
   });
 
-  transaction(() => {
-    deleteTasksForMeeting(opts.meetingId);
-    for (const item of parsed.action_items) {
-      let assigneeSpeakerId: string | null = null;
-      if (item.assignee && item.assignee !== "Unassigned") {
-        // Strict match against the actual meeting speakers (display_name OR
-        // raw pyannote id). We deliberately do NOT create phantom rows for
-        // unmatched names anymore — the LLM occasionally lifts names from
-        // its example block ("Sam", "Bob", "Maya") when ownership is
-        // ambiguous, and inserting those into the speakers table polluted
-        // the chip with people who never spoke. Dropping the assignee back
-        // to null is much safer than inventing a speaker.
-        const lower = item.assignee.toLowerCase();
-        const match = speakers.find(
-          (s) =>
-            s.display_name.toLowerCase() === lower ||
-            s.speaker_id.toLowerCase() === lower,
-        );
-        if (match) {
-          assigneeSpeakerId = match.speaker_id;
-        }
-        // else: task created without assignee — user can re-assign in the
-        // tasks view if the LLM got it wrong by name only.
-      }
-      insertTask(opts.meetingId, assigneeSpeakerId, item.text);
+  // Action items → note front-matter (file-native). Assignee resolves to a
+  // display-NAME string via a strict match against the meeting's speakers;
+  // unmatched names drop to null (same anti-pollution rule, no phantom rows).
+  const actionItems: NoteActionItem[] = parsed.action_items.map((item) => {
+    let assignee: string | null = null;
+    if (item.assignee && item.assignee !== "Unassigned") {
+      const lower = item.assignee.toLowerCase();
+      const match = speakers.find(
+        (s) =>
+          s.display_name.toLowerCase() === lower ||
+          s.speaker_id.toLowerCase() === lower,
+      );
+      if (match) assignee = match.display_name;
     }
+    return { text: item.text, done: false, assignee, priority: 0, due: null };
   });
 
   setStatus(opts.meetingId, "done");
@@ -580,13 +575,14 @@ export async function generateNotes(opts: {
     badge,
   );
 
-  // Materialize the file-native note from the freshly persisted DB state and
-  // version it. force: a (re)generation intentionally replaces the note,
-  // clearing any prior user_edited freeze. Best-effort: a KB/git hiccup must
-  // not fail a good generation.
-  await materializeMeeting(opts.meetingId, { force: true }).catch(
-    () => undefined,
-  );
+  // Write the file-native note directly — the .md is the source of truth (no DB
+  // summary/bullets/tasks). Best-effort: a KB/git hiccup must not fail a good
+  // generation.
+  await writeGeneratedNote(opts.meetingId, {
+    summary,
+    keyPoints,
+    actionItems,
+  }).catch(() => undefined);
 
   return {
     ok: true,

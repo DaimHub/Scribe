@@ -1,6 +1,7 @@
-import { BrowserWindow, ipcMain } from "electron";
+import { BrowserWindow, dialog, ipcMain } from "electron";
 import { generateNotes } from "../services/llm.js";
 import {
+  buildClaudeDeepLinks,
   buildClaudeHandoff,
   type ClaudeHandoffVariant,
 } from "../services/claude-handoff.js";
@@ -9,7 +10,6 @@ import {
   setMeetingTemplate,
   setStatus,
 } from "../services/db.js";
-import { checkKbFilesystem } from "../services/kb-check.js";
 import { shell } from "electron";
 import {
   clearCompanyKb,
@@ -41,7 +41,6 @@ import {
   clearAnthropicApiKey,
   clearOpenAiApiKey,
   getAnthropicApiKey,
-  getKbFilesystemPath,
   getLlmProviderConfig,
   getOpenAiApiKey,
   setAnthropicApiKey,
@@ -49,7 +48,6 @@ import {
   setBundledLlmModel,
   setClaudeCodeConfig,
   setClaudeCodeHandoffConfig,
-  setKbFilesystemPath,
   setLlmProvider,
   setOllamaConfig,
   setOpenAiApiKey,
@@ -137,6 +135,27 @@ export function registerLlmIpc(): void {
     },
   );
 
+  // Open the Claude desktop app via deep link (claude://code/new) with the
+  // handoff prompt prefilled but NOT auto-sent — the user reviews + hits Enter.
+  // Needs no accessibility permission.
+  ipcMain.handle(
+    "llm:openClaudeDeepLink",
+    async (_e, args: { meetingId: string }) => {
+      try {
+        const { desktopUrl } = await buildClaudeDeepLinks({
+          meetingId: args.meetingId,
+        });
+        await shell.openExternal(desktopUrl);
+        return { ok: true as const };
+      } catch (err) {
+        return {
+          ok: false as const,
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
+    },
+  );
+
   // --- Provider configuration ---------------------------------------------
 
   ipcMain.handle(
@@ -203,33 +222,33 @@ export function registerLlmIpc(): void {
     return { ok: true };
   });
 
-  ipcMain.handle("llm:getKbFilesystemPath", async () => {
-    return (await getKbFilesystemPath()) ?? "";
-  });
-
-  ipcMain.handle("llm:setKbFilesystemPath", async (_e, p: string) => {
-    await setKbFilesystemPath(p || null);
-    return { ok: true };
-  });
-
-  ipcMain.handle("llm:checkKbFilesystem", async (_e, override?: string) => {
-    // When the caller passes a string (typically the in-flight draft from
-    // the Settings input), check that path rather than the persisted one.
-    // Lets the user validate before committing on blur.
-    const p =
-      typeof override === "string" ? override : (await getKbFilesystemPath()) ?? "";
-    return checkKbFilesystem(p);
-  });
-
   // --- Company knowledge base (git-backed) --------------------------------
 
   ipcMain.handle("llm:getCompanyKbStatus", () => getCompanyKbStatus());
 
-  ipcMain.handle("llm:setCompanyKbPath", (_e, folderPath: string) =>
-    setCompanyKbPath(folderPath),
-  );
+  ipcMain.handle("llm:setCompanyKbPath", async (_e, folderPath: string) => {
+    // setCompanyKbPath reopens the DB against the new <kb>/.scribe vault; rebuild
+    // the note index so the renderer tree reflects the new workspace's contents.
+    const status = await setCompanyKbPath(folderPath);
+    await rebuildKbIndex().catch(() => undefined);
+    return status;
+  });
 
   ipcMain.handle("llm:clearCompanyKbPath", () => clearCompanyKb());
+
+  // Native folder picker for choosing the KB folder. Returns the chosen
+  // absolute path (or null on cancel); the renderer chains setCompanyKbPath.
+  ipcMain.handle("llm:pickKbFolder", async () => {
+    const win =
+      BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+    const opts: Electron.OpenDialogOptions = {
+      properties: ["openDirectory", "createDirectory"],
+    };
+    const res = win
+      ? await dialog.showOpenDialog(win, opts)
+      : await dialog.showOpenDialog(opts);
+    return res.canceled || !res.filePaths[0] ? null : res.filePaths[0];
+  });
 
   ipcMain.handle("llm:listKbEntries", () => listKbEntries());
 

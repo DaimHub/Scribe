@@ -17,6 +17,10 @@ files:
 
 asarUnpack:
   - "**/*.node"
+  # node-pty ships a `spawn-helper` Mach-O executable next to pty.node that is
+  # NOT a *.node file — unpack the whole module so it isn't trapped in app.asar
+  # (else the PTY spawn fails with ENOTDIR in the packaged app).
+  - "**/node_modules/@lydell/node-pty*/**"
   - resources/**
   - python-venv/**
 

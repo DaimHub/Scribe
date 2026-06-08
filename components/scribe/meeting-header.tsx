@@ -128,7 +128,8 @@ export function MeetingHeader({ detail }: { detail: MeetingDetail }) {
       detail.meeting.status === "done" ||
       detail.meeting.status === "error");
   const hasTranscript = detail.transcript.length > 0;
-  const hasNotes = detail.tasks.length > 0 || !!detail.meeting.summary_json;
+  const hasNotes =
+    (detail.note?.action_items.length ?? 0) > 0 || !!detail.note?.body;
 
   async function commitTitle() {
     const next = title.trim();

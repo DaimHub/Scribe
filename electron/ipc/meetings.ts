@@ -1,34 +1,33 @@
 import { ipcMain } from "electron";
 import { rm } from "node:fs/promises";
-import path from "node:path";
-import { app } from "electron";
 import {
-  addTask,
   deleteMeeting,
-  deleteTask,
-  duplicateTask,
   getCalendarEventForMeeting,
   getMeeting,
   listMeetings,
   listSpeakers,
-  listTasks,
   listTranscript,
   setMeetingFolder,
   setMeetingVisibility,
-  setScratchpad,
   setStatus,
-  setTaskAssignee,
-  setTaskDone,
-  setTaskDueDate,
-  setTaskPriority,
   setTitle,
-  updateTaskText,
   upsertSpeaker,
   type MeetingRow,
 } from "../services/db.js";
-import { materializeMeeting, setNoteBody } from "../services/kb-materialize.js";
-import { getIndexedNote, getNoteLocation } from "../services/kb-index.js";
+import {
+  materializeMeeting,
+  setNoteBody,
+  updateActionItems,
+  updateNoteScratchpad,
+} from "../services/kb-materialize.js";
+import {
+  getIndexedNote,
+  getNoteLocation,
+  removeIndexedNote,
+} from "../services/kb-index.js";
 import { noteHistory } from "../services/kb-git.js";
+import { broadcastTreeInvalidated } from "../services/broadcast.js";
+import { meetingMediaDir } from "../services/vault-paths.js";
 
 export function registerMeetingsIpc(): void {
   ipcMain.handle("meetings:list", () => listMeetings());
@@ -40,10 +39,9 @@ export function registerMeetingsIpc(): void {
       meeting,
       transcript: listTranscript(id),
       speakers: listSpeakers(id),
-      tasks: listTasks(id),
       linkedEvent: getCalendarEventForMeeting(id),
-      // File-native note (the canonical source for summary + key points). Null
-      // for meetings not yet materialized — the views fall back to the DB.
+      // File-native note (the canonical source for summary, key points, action
+      // items, and scratchpad). Null for meetings with no note file yet.
       note: getIndexedNote(id),
     };
   });
@@ -66,8 +64,8 @@ export function registerMeetingsIpc(): void {
 
   ipcMain.handle(
     "meetings:setScratchpad",
-    (_e, id: string, text: string): { ok: boolean } => {
-      setScratchpad(id, text);
+    async (_e, id: string, text: string): Promise<{ ok: boolean }> => {
+      await updateNoteScratchpad(id, text);
       return { ok: true };
     },
   );
@@ -120,10 +118,20 @@ export function registerMeetingsIpc(): void {
 
   ipcMain.handle("meetings:delete", async (_e, id: string) => {
     const meeting = getMeeting(id);
+    // Capture the note's file location BEFORE removing the DB/index rows.
+    const note = getNoteLocation(id);
     deleteMeeting(id);
     if (meeting) {
-      const dir = path.join(app.getPath("userData"), "meetings", id);
+      const dir = meetingMediaDir(id);
       await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    }
+    // Remove the materialized note file + its stale index row so the sidebar
+    // doesn't keep listing it as an orphan. Company notes are git-tracked, so
+    // the deletion surfaces in the versioning panel for the user to commit.
+    if (note) {
+      await rm(note.absPath, { force: true }).catch(() => undefined);
+      removeIndexedNote(id);
+      broadcastTreeInvalidated();
     }
     return { ok: true };
   });
@@ -136,59 +144,102 @@ export function registerMeetingsIpc(): void {
     },
   );
 
-  ipcMain.handle("tasks:list", (_e, meetingId: string) => listTasks(meetingId));
+  ipcMain.handle(
+    "tasks:list",
+    (_e, meetingId: string) => getIndexedNote(meetingId)?.action_items ?? [],
+  );
 
   ipcMain.handle(
     "tasks:setDone",
-    (_e, taskId: number, done: boolean) => {
-      setTaskDone(taskId, done);
+    async (_e, meetingId: string, index: number, done: boolean) => {
+      await updateActionItems(meetingId, (items) => {
+        if (items[index]) items[index].done = done;
+        return items;
+      });
       return { ok: true };
     },
   );
 
   ipcMain.handle(
     "tasks:add",
-    (_e, meetingId: string, text: string, assigneeSpeakerId: string | null) =>
-      addTask(meetingId, text, assigneeSpeakerId ?? null),
+    async (_e, meetingId: string, text: string, assignee: string | null) => {
+      await updateActionItems(meetingId, (items) => [
+        ...items,
+        {
+          text,
+          done: false,
+          assignee: assignee ?? null,
+          priority: 0,
+          due: null,
+        },
+      ]);
+      return { ok: true };
+    },
   );
 
-  ipcMain.handle("tasks:duplicate", (_e, taskId: number) =>
-    duplicateTask(taskId),
+  ipcMain.handle(
+    "tasks:duplicate",
+    async (_e, meetingId: string, index: number) => {
+      await updateActionItems(meetingId, (items) => {
+        const it = items[index];
+        if (it) items.splice(index + 1, 0, { ...it });
+        return items;
+      });
+      return { ok: true };
+    },
   );
 
-  ipcMain.handle("tasks:delete", (_e, taskId: number) => {
-    deleteTask(taskId);
-    return { ok: true };
-  });
+  ipcMain.handle(
+    "tasks:delete",
+    async (_e, meetingId: string, index: number) => {
+      await updateActionItems(meetingId, (items) =>
+        items.filter((_, i) => i !== index),
+      );
+      return { ok: true };
+    },
+  );
 
   ipcMain.handle(
     "tasks:setPriority",
-    (_e, taskId: number, priority: number) => {
-      setTaskPriority(taskId, priority);
+    async (_e, meetingId: string, index: number, priority: number) => {
+      await updateActionItems(meetingId, (items) => {
+        if (items[index]) items[index].priority = priority;
+        return items;
+      });
       return { ok: true };
     },
   );
 
   ipcMain.handle(
     "tasks:setDueDate",
-    (_e, taskId: number, dueAtMs: number | null) => {
-      setTaskDueDate(taskId, dueAtMs ?? null);
+    async (_e, meetingId: string, index: number, dueAtMs: number | null) => {
+      const due = dueAtMs ? new Date(dueAtMs).toISOString().slice(0, 10) : null;
+      await updateActionItems(meetingId, (items) => {
+        if (items[index]) items[index].due = due;
+        return items;
+      });
       return { ok: true };
     },
   );
 
   ipcMain.handle(
     "tasks:setAssignee",
-    (_e, taskId: number, speakerId: string | null) => {
-      setTaskAssignee(taskId, speakerId ?? null);
+    async (_e, meetingId: string, index: number, name: string | null) => {
+      await updateActionItems(meetingId, (items) => {
+        if (items[index]) items[index].assignee = name ?? null;
+        return items;
+      });
       return { ok: true };
     },
   );
 
   ipcMain.handle(
     "tasks:updateText",
-    (_e, taskId: number, text: string) => {
-      updateTaskText(taskId, text);
+    async (_e, meetingId: string, index: number, text: string) => {
+      await updateActionItems(meetingId, (items) => {
+        if (items[index]) items[index].text = text;
+        return items;
+      });
       return { ok: true };
     },
   );

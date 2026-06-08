@@ -39,7 +39,7 @@ import { useTheme } from "next-themes";
 type IconType = typeof Search01Icon;
 
 const SECTION_ICON: Record<
-  Exclude<SidebarSection, "meetings" | "doc">,
+  Exclude<SidebarSection, "meetings">,
   IconType
 > = {
   tasks: TaskDone01Icon,
@@ -50,7 +50,7 @@ const SECTION_ICON: Record<
 };
 
 const SECTION_LABEL_KEY: Record<
-  Exclude<SidebarSection, "meetings" | "doc">,
+  Exclude<SidebarSection, "meetings">,
   | "nav.tasks"
   | "nav.calendar"
   | "nav.people"
@@ -112,6 +112,7 @@ function CommandPaletteContents({ onClose }: { onClose: () => void }) {
   const activeTagId = useScribe((s) => s.activeTagId);
   const activeSection = useScribe((s) => s.activeSection);
   const selectedId = useScribe((s) => s.selectedId);
+  const activeTab = useScribe((s) => s.activeTab);
   const recording = useScribe((s) => s.recording);
 
   const selectMeeting = useScribe((s) => s.selectMeeting);
@@ -228,9 +229,9 @@ function CommandPaletteContents({ onClose }: { onClose: () => void }) {
     });
   }
 
-  // Tabs only matter while looking at a meeting.
+  // Sub-tabs only matter while a meeting tab is the active workspace tab.
   const tabItems: NavItem[] =
-    activeSection === "meetings" && selectedId
+    activeTab?.kind === "meeting" && selectedId
       ? (["summary", "transcript", "tasks", "bullets", "scratchpad"] as const).map((tab) => ({
           kind: "tab" as const,
           id: tab,
@@ -299,7 +300,7 @@ function CommandPaletteContents({ onClose }: { onClose: () => void }) {
             });
           }
 
-          if (activeSection === "meetings" && selectedId) {
+          if (activeTab?.kind === "meeting" && selectedId) {
             actions.push({
               key: "meeting:process",
               label: t("palette.action.processMeeting"),

@@ -39,8 +39,8 @@ import {
 type Filter = "open" | "done" | "all";
 
 export function TasksView() {
-  const personal = useScribe((s) => s.personalTasks);
-  const meetingTasks = useScribe((s) => s.allMeetingTasks);
+  const personalRaw = useScribe((s) => s.personalTasks);
+  const meetingTasksRaw = useScribe((s) => s.allMeetingTasks);
   const loadPersonal = useScribe((s) => s.loadPersonalTasks);
   const loadMeetingTasks = useScribe((s) => s.loadAllMeetingTasks);
   const createPersonal = useScribe((s) => s.createPersonalTask);
@@ -90,23 +90,48 @@ export function TasksView() {
     return unsub;
   }, [loadMe]);
 
+  // Adapt the file-native rows (NoteActionItem / IndexedActionItem) into the
+  // view shapes below (old field names: due_at_ms, assignee_name, index id).
+  const personal: PersonalTask[] = useMemo(
+    () =>
+      personalRaw.map((p, index) => ({
+        index,
+        text: p.text,
+        done: !!p.done,
+        due_at_ms: p.due ? new Date(p.due).getTime() : null,
+      })),
+    [personalRaw],
+  );
+  const meetingTasks: MeetingTask[] = useMemo(
+    () =>
+      meetingTasksRaw.map((m) => ({
+        meeting_id: m.meeting_id,
+        index: m.index,
+        text: m.text,
+        done: !!m.done,
+        meeting_title: m.meeting_title,
+        meeting_started_at_ms: m.meeting_started_at_ms ?? 0,
+        assignee_name: m.assignee ?? null,
+        priority: m.priority ?? 0,
+        due_at_ms: m.due ? new Date(m.due).getTime() : null,
+      })),
+    [meetingTasksRaw],
+  );
+
   // Selectable assignees: people (other than me) who own at least one meeting
   // action item. Derived from the unfiltered list so the active selection stays
   // listed regardless of the other filters.
   const assigneeOptions = useMemo(() => {
-    const byId = new Map<string, string>();
+    const names = new Set<string>();
     for (const task of meetingTasks) {
-      if (task.assignee_library_id && task.assignee_library_id !== meId) {
-        byId.set(
-          task.assignee_library_id,
-          task.assignee_name ?? task.assignee_library_id,
-        );
+      if (task.assignee_name && task.assignee_name !== meName) {
+        names.add(task.assignee_name);
       }
     }
-    return [...byId.entries()]
-      .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [meetingTasks, meId]);
+    return [...names]
+      .sort((a, b) => a.localeCompare(b))
+      .map((name) => ({ id: name, name }));
+  }, [meetingTasks, meName]);
 
   const q = query.trim().toLowerCase();
 
@@ -128,9 +153,9 @@ export function TasksView() {
   const scopedMeeting = useMemo(() => {
     return meetingTasks.filter((task) => {
       if (assignee === "me") {
-        if (!meetingTaskIsMine(task, meId, meName)) return false;
+        if (!meetingTaskIsMine(task, meName)) return false;
       } else if (assignee !== "all") {
-        if (task.assignee_library_id !== assignee) return false;
+        if (task.assignee_name !== assignee) return false;
       }
       if (priority !== "all" && task.priority !== Number(priority)) return false;
       if (
@@ -394,11 +419,13 @@ export function TasksView() {
                             <ul className="flex flex-col">
                               {items.map((t, i) => (
                                 <PersonalTaskItem
-                                  key={t.id}
+                                  key={t.index}
                                   task={t}
                                   isLast={i === items.length - 1}
-                                  onToggle={(v) => void setPersonalDone(t.id, v)}
-                                  onDelete={() => void deletePersonal(t.id)}
+                                  onToggle={(v) =>
+                                    void setPersonalDone(t.index, v)
+                                  }
+                                  onDelete={() => void deletePersonal(t.index)}
                                 />
                               ))}
                             </ul>
@@ -410,11 +437,11 @@ export function TasksView() {
                     <ul className="flex flex-col">
                       {filteredPersonal.map((t, i) => (
                         <PersonalTaskItem
-                          key={t.id}
+                          key={t.index}
                           task={t}
                           isLast={i === filteredPersonal.length - 1}
-                          onToggle={(v) => void setPersonalDone(t.id, v)}
-                          onDelete={() => void deletePersonal(t.id)}
+                          onToggle={(v) => void setPersonalDone(t.index, v)}
+                          onDelete={() => void deletePersonal(t.index)}
                         />
                       ))}
                     </ul>
@@ -440,10 +467,12 @@ export function TasksView() {
                           <ul className="flex flex-col">
                             {items.map((t, i) => (
                               <MeetingTaskItem
-                                key={t.id}
+                                key={`${t.meeting_id}#${t.index}`}
                                 task={t}
                                 isLast={i === items.length - 1}
-                                onToggle={(v) => void setMeetingDone(t.id, v)}
+                                onToggle={(v) =>
+                                  void setMeetingDone(t.meeting_id, t.index, v)
+                                }
                                 onOpenMeeting={() => {
                                   setActiveSection("meetings");
                                   void selectMeeting(t.meeting_id);
@@ -459,10 +488,12 @@ export function TasksView() {
                   <ul className="flex flex-col">
                     {filteredMeeting.map((t, i) => (
                       <MeetingTaskItem
-                        key={t.id}
+                        key={`${t.meeting_id}#${t.index}`}
                         task={t}
                         isLast={i === filteredMeeting.length - 1}
-                        onToggle={(v) => void setMeetingDone(t.id, v)}
+                        onToggle={(v) =>
+                          void setMeetingDone(t.meeting_id, t.index, v)
+                        }
                         onOpenMeeting={() => {
                           setActiveSection("meetings");
                           void selectMeeting(t.meeting_id);
@@ -566,11 +597,10 @@ function DateBucket({
 }
 
 interface PersonalTask {
-  id: number;
+  index: number;
   text: string;
-  done: 0 | 1;
+  done: boolean;
   due_at_ms: number | null;
-  created_at_ms: number;
 }
 
 function PersonalTaskItem({
@@ -632,14 +662,13 @@ function PersonalTaskItem({
 }
 
 interface MeetingTask {
-  id: number;
-  text: string;
-  done: 0 | 1;
   meeting_id: string;
+  index: number;
+  text: string;
+  done: boolean;
   meeting_title: string;
   meeting_started_at_ms: number;
   assignee_name: string | null;
-  assignee_library_id: string | null;
   priority: number;
   due_at_ms: number | null;
 }
@@ -745,17 +774,13 @@ function startOfDay(ms: number): number {
 // but not yet linked to the voice library.
 function meetingTaskIsMine(
   task: MeetingTask,
-  meId: string | null,
   meName: string | null,
 ): boolean {
-  if (meId && task.assignee_library_id === meId) return true;
-  if (
+  return !!(
     meName &&
     task.assignee_name &&
     task.assignee_name.toLowerCase() === meName.toLowerCase()
-  )
-    return true;
-  return false;
+  );
 }
 
 function bucketPersonalByDate(

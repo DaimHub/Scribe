@@ -1,6 +1,5 @@
-import { app } from "electron";
 import { existsSync } from "node:fs";
-import { copyFile, rm } from "node:fs/promises";
+import { copyFile, readdir, rename, rm, rmdir } from "node:fs/promises";
 import path from "node:path";
 import {
   getCalendarEventForMeeting,
@@ -10,6 +9,7 @@ import {
   listTagsForMeeting,
   listTasks,
 } from "./db.js";
+import { dbPath } from "./vault-paths.js";
 import { ensurePrivateKb, resolveCompanyKbPaths } from "./kb-git.js";
 import { getNoteLocation, reindexNoteFile } from "./kb-index.js";
 import {
@@ -19,7 +19,13 @@ import {
   type NoteActionItem,
   type NoteFrontMatter,
 } from "./kb-store.js";
-import { getKbMigrated, setKbMigrated } from "./settings.js";
+import {
+  getKbCompanyPath,
+  getKbMigrated,
+  getNotesBackfilled,
+  setKbMigrated,
+  setNotesBackfilled,
+} from "./settings.js";
 
 /**
  * Materializer: project a meeting's notes from SQLite into its file-native
@@ -33,7 +39,7 @@ import { getKbMigrated, setKbMigrated } from "./settings.js";
  * files lands in P2b.
  */
 
-interface MeetingSummaryShape {
+export interface MeetingSummaryShape {
   executive_summary?: Array<{ topic: string; detail: string }>;
   full_summary?: string;
   sections?: Array<{ title: string; content: string }>;
@@ -75,6 +81,54 @@ function renderBody(summary: MeetingSummaryShape | null): string {
   // Key points live in front-matter (key_points) — the Points clés tab reads
   // them structured — so they're not duplicated in the body.
   return parts.join("\n").trim();
+}
+
+/** DB-derived "managed" front-matter — fields the DB owns (title, visibility,
+ *  participants, tags, calendar) that resync/generation overlay onto the file.
+ *  EXCLUDES file-owned content (body, key_points, action_items, scratchpad,
+ *  user_edited). Returns null if the meeting row is gone. */
+function dbManagedFrontmatter(meetingId: string): {
+  fm: NoteFrontMatter;
+  repo: "company" | "personal";
+  kbFolder: string | null;
+  generatedBy: string | undefined;
+} | null {
+  const m = getMeeting(meetingId);
+  if (!m) return null;
+  const speakers = listSpeakers(meetingId);
+  const participants = Array.from(
+    new Set(
+      speakers.map((s) => s.display_name).filter((n) => !isGenericSpeaker(n)),
+    ),
+  );
+  const tags = listTagsForMeeting(meetingId).map((t) => t.name);
+  const ev = getCalendarEventForMeeting(meetingId);
+  const pipeline = safeJson<{ notes?: string }>(m.pipeline_json);
+  const visibility: "company" | "personal" =
+    m.visibility === "company" ? "company" : "personal";
+  const fm: NoteFrontMatter = {
+    id: m.id,
+    title: m.title,
+    date: m.started_at_ms ? new Date(m.started_at_ms).toISOString() : undefined,
+    duration_ms: m.duration_ms ?? undefined,
+    visibility,
+    participants: participants.length ? participants : undefined,
+    tags: tags.length ? tags : undefined,
+    calendar_event: ev
+      ? {
+          id: ev.id,
+          title: ev.title,
+          start: new Date(ev.start_at_ms).toISOString(),
+          end: new Date(ev.end_at_ms).toISOString(),
+        }
+      : undefined,
+  };
+  return {
+    fm,
+    repo: visibility,
+    kbFolder: m.kb_folder ?? null,
+    generatedBy: pipeline?.notes ?? undefined,
+  };
 }
 
 function buildNote(meetingId: string): {
@@ -164,15 +218,14 @@ function buildNote(meetingId: string): {
  *  keep the body + any unknown keys, write to the new path, drop the stale copy.
  *  Returns the new path, or null when there is no existing file to move. */
 async function relocateExistingNote(meetingId: string): Promise<string | null> {
+  if (!(await getKbCompanyPath())) return null;
   const prev = getNoteLocation(meetingId);
   if (!prev || !existsSync(prev.absPath)) return null;
-  const m = getMeeting(meetingId);
-  if (!m) return null;
-  const visibility: "company" | "personal" =
-    m.visibility === "company" ? "company" : "personal";
-  if (visibility === "personal") await ensurePrivateKb();
+  const managed = dbManagedFrontmatter(meetingId);
+  if (!managed) return null;
+  if (managed.repo === "personal") await ensurePrivateKb();
   const paths = await resolveCompanyKbPaths();
-  const repoDir = visibility === "company" ? paths.company : paths.privateDir;
+  const repoDir = managed.repo === "company" ? paths.company : paths.privateDir;
   if (!existsSync(repoDir)) return null;
   let parsed;
   try {
@@ -180,31 +233,45 @@ async function relocateExistingNote(meetingId: string): Promise<string | null> {
   } catch {
     return null;
   }
-  // Overlay the managed fields a move/rename changes; keep the body + any keys
-  // the user/import added. (The DB is the source of truth for title/visibility.)
-  const fm: NoteFrontMatter = {
-    ...parsed.frontMatter,
-    id: m.id,
-    title: m.title,
-    visibility,
-  };
-  const abs = meetingNotePath(repoDir, fm, m.kb_folder ?? null);
+  // Refresh the DB-managed front-matter (title/visibility/tags/participants/
+  // calendar); keep the file-owned body + content keys (key_points/action_items/
+  // scratchpad/user_edited/source + unknown keys).
+  const fm: NoteFrontMatter = { ...parsed.frontMatter, ...managed.fm };
+  const abs = meetingNotePath(
+    repoDir,
+    fm,
+    managed.kbFolder,
+    managed.repo === "personal" ? "" : "meetings",
+  );
   const moved = path.resolve(abs) !== path.resolve(prev.absPath);
   const changed = await writeNoteFile(abs, fm, parsed.body);
-  if (changed || moved) await reindexNoteFile(visibility, abs);
+  if (changed || moved) await reindexNoteFile(managed.repo, abs);
   if (moved && existsSync(prev.absPath)) {
     await rm(prev.absPath).catch(() => undefined);
   }
   return abs;
 }
 
-/** Write a meeting's notes to its .md file (company/ or private/), refresh the
- *  index, and (unless commit === false) commit. Returns the file path, or null
- *  if the meeting has no shareable notes / the target repo isn't set up. */
+/** Refresh a meeting's `.md` note. DEFAULT (resync, metadata edits): relocate
+ *  the existing file + refresh only DB-managed front-matter (title/visibility/
+ *  tags/participants/calendar) — the file is the source of truth for body,
+ *  key_points, action_items and scratchpad, so content is NEVER re-derived from
+ *  the DB. Pass `fromDb: true` ONLY for the one-time migrate/backfill, which
+ *  derives the note from the soon-retired DB columns (summary/bullets/tasks).
+ *  Returns the file path, or null if there's nothing to write / no KB. */
 export async function materializeMeeting(
   meetingId: string,
-  opts: { force?: boolean } = {},
+  opts: { force?: boolean; fromDb?: boolean } = {},
 ): Promise<string | null> {
+  // No KB folder configured → never write notes (and never scaffold the hidden
+  // <userData>/kb fallback). The renderer soft-gate normally prevents reaching
+  // here; this is the backend guarantee that personal notes only live in <kb>/perso.
+  if (!(await getKbCompanyPath())) return null;
+  // File-native default: don't touch content. Just relocate + refresh managed
+  // front-matter. This is what resync and metadata-change IPC handlers want;
+  // re-deriving from the DB here would clobber file-edited action items /
+  // scratchpad with stale rows.
+  if (!opts.fromDb) return relocateExistingNote(meetingId);
   const built = buildNote(meetingId);
   // No DB-derived notes (raw recording, or a file-native imported doc). If a
   // note file already exists, still relocate it to match a visibility/folder
@@ -218,7 +285,12 @@ export async function materializeMeeting(
   // repoints it — lets us clean up the stale copy after a visibility OR folder
   // change. It's the actual previous path, so it covers both cases uniformly.
   const prev = getNoteLocation(meetingId);
-  const abs = meetingNotePath(repoDir, built.fm, built.kbFolder);
+  const abs = meetingNotePath(
+    repoDir,
+    built.fm,
+    built.kbFolder,
+    built.repo === "personal" ? "" : "meetings",
+  );
   // Preserve a note the user edited in-app: don't re-derive its body from the
   // DB on resync/MCP-edit. `force` (regeneration) overrides — buildNote omits
   // user_edited, so a forced rewrite clears the flag.
@@ -236,6 +308,68 @@ export async function materializeMeeting(
   // If the note moved (visibility OR folder change), drop the stale copy at its
   // previous path. `prev` is the actual old location from the index, so this
   // covers a cross-repo move (Team↔Personal) and a within-repo folder move.
+  if (
+    prev &&
+    path.resolve(prev.absPath) !== path.resolve(abs) &&
+    existsSync(prev.absPath)
+  ) {
+    await rm(prev.absPath).catch(() => undefined);
+  }
+  return abs;
+}
+
+/** Write a freshly GENERATED note straight to its `.md` (the file-native write
+ *  path — no DB summary/bullets/tasks). Body = rendered summary; key_points +
+ *  action_items go to front-matter. Preserves an existing file's scratchpad +
+ *  unknown keys, but clears `user_edited` (a regeneration intentionally replaces
+ *  the note). Returns the path, or null if no KB / meeting gone. */
+export async function writeGeneratedNote(
+  meetingId: string,
+  gen: {
+    summary: MeetingSummaryShape;
+    keyPoints: string[];
+    actionItems: NoteActionItem[];
+  },
+): Promise<string | null> {
+  if (!(await getKbCompanyPath())) return null;
+  const managed = dbManagedFrontmatter(meetingId);
+  if (!managed) return null;
+  if (managed.repo === "personal") await ensurePrivateKb();
+  const paths = await resolveCompanyKbPaths();
+  const repoDir = managed.repo === "company" ? paths.company : paths.privateDir;
+  if (!existsSync(repoDir)) return null;
+  const prev = getNoteLocation(meetingId);
+  // Carry over scratchpad + any user-added keys from an existing file.
+  let existing: NoteFrontMatter | null = null;
+  if (prev && existsSync(prev.absPath)) {
+    try {
+      existing = (await readNoteFile(prev.absPath)).frontMatter;
+    } catch {
+      /* unreadable — overwrite */
+    }
+  }
+  const fm: NoteFrontMatter = {
+    ...(existing ?? {}),
+    ...managed.fm,
+    key_points: gen.keyPoints.length ? gen.keyPoints : undefined,
+    action_items: gen.actionItems.length ? gen.actionItems : undefined,
+    source: {
+      transcript_shared: false,
+      generated_by: managed.generatedBy,
+      generated_at: gen.summary.generated_at_ms
+        ? new Date(gen.summary.generated_at_ms).toISOString()
+        : undefined,
+    },
+  };
+  delete fm.user_edited; // regeneration unfreezes
+  const abs = meetingNotePath(
+    repoDir,
+    fm,
+    managed.kbFolder,
+    managed.repo === "personal" ? "" : "meetings",
+  );
+  const changed = await writeNoteFile(abs, fm, renderBody(gen.summary));
+  if (changed) await reindexNoteFile(managed.repo, abs);
   if (
     prev &&
     path.resolve(prev.absPath) !== path.resolve(abs) &&
@@ -269,6 +403,142 @@ export async function setNoteBody(
   return changed;
 }
 
+/** Read a meeting's existing note, or synthesize a minimal one from DB-managed
+ *  front-matter when none exists yet (so a user can edit tasks/scratchpad before
+ *  the note is generated). Returns null if no KB / meeting gone. */
+async function readOrInitMeetingNote(meetingId: string): Promise<{
+  absPath: string;
+  repo: "company" | "personal";
+  fm: NoteFrontMatter;
+  body: string;
+} | null> {
+  if (!(await getKbCompanyPath())) return null;
+  const loc = getNoteLocation(meetingId);
+  if (loc && existsSync(loc.absPath)) {
+    try {
+      const parsed = await readNoteFile(loc.absPath);
+      return {
+        absPath: loc.absPath,
+        repo: loc.repo,
+        fm: parsed.frontMatter,
+        body: parsed.body,
+      };
+    } catch {
+      /* unreadable — re-init below */
+    }
+  }
+  const managed = dbManagedFrontmatter(meetingId);
+  if (!managed) return null;
+  if (managed.repo === "personal") await ensurePrivateKb();
+  const paths = await resolveCompanyKbPaths();
+  const repoDir = managed.repo === "company" ? paths.company : paths.privateDir;
+  if (!existsSync(repoDir)) return null;
+  const absPath = meetingNotePath(
+    repoDir,
+    managed.fm,
+    managed.kbFolder,
+    managed.repo === "personal" ? "" : "meetings",
+  );
+  return { absPath, repo: managed.repo, fm: { ...managed.fm }, body: "" };
+}
+
+/** Mutate a meeting note's `action_items` front-matter (the file-native task
+ *  store). Creates the note if missing. Returns false if no KB / meeting gone. */
+export async function updateActionItems(
+  meetingId: string,
+  mutate: (items: NoteActionItem[]) => NoteActionItem[],
+): Promise<boolean> {
+  const note = await readOrInitMeetingNote(meetingId);
+  if (!note) return false;
+  const current = Array.isArray(note.fm.action_items)
+    ? note.fm.action_items
+    : [];
+  const next = mutate(current.map((i) => ({ ...i })));
+  const fm: NoteFrontMatter = {
+    ...note.fm,
+    action_items: next.length ? next : undefined,
+  };
+  const changed = await writeNoteFile(note.absPath, fm, note.body);
+  if (changed) await reindexNoteFile(note.repo, note.absPath);
+  return changed;
+}
+
+/** Save a meeting's scratchpad into its note front-matter (file-native). */
+export async function updateNoteScratchpad(
+  meetingId: string,
+  text: string,
+): Promise<boolean> {
+  const note = await readOrInitMeetingNote(meetingId);
+  if (!note) return false;
+  const fm: NoteFrontMatter = {
+    ...note.fm,
+    scratchpad: text.trim() ? text : undefined,
+  };
+  const changed = await writeNoteFile(note.absPath, fm, note.body);
+  if (changed) await reindexNoteFile(note.repo, note.absPath);
+  return changed;
+}
+
+/** Sentinel id for the loose personal-tasks note (`<perso>/Tasks.md`). */
+export const PERSONAL_TASKS_ID = "personal-tasks";
+
+/** Mutate the personal-tasks list (loose todos with no meeting). Stored as a
+ *  sentinel note `<perso>/Tasks.md` so the index + global Tasks view pick it up
+ *  like any meeting note. */
+export async function updatePersonalTasks(
+  mutate: (items: NoteActionItem[]) => NoteActionItem[],
+): Promise<boolean> {
+  const companyPath = await getKbCompanyPath();
+  if (!companyPath) return false;
+  await ensurePrivateKb();
+  const paths = await resolveCompanyKbPaths();
+  const abs = path.join(paths.privateDir, "Tasks.md");
+  let fm: NoteFrontMatter = {
+    id: PERSONAL_TASKS_ID,
+    title: "Tasks",
+    visibility: "personal",
+  };
+  let items: NoteActionItem[] = [];
+  if (existsSync(abs)) {
+    try {
+      const parsed = await readNoteFile(abs);
+      fm = parsed.frontMatter;
+      if (Array.isArray(fm.action_items)) items = fm.action_items;
+    } catch {
+      /* re-init */
+    }
+  }
+  const next = mutate(items.map((i) => ({ ...i })));
+  const out: NoteFrontMatter = {
+    ...fm,
+    id: PERSONAL_TASKS_ID,
+    title: typeof fm.title === "string" ? fm.title : "Tasks",
+    visibility: "personal",
+    action_items: next.length ? next : undefined,
+  };
+  const changed = await writeNoteFile(abs, out, "");
+  if (changed) await reindexNoteFile("personal", abs);
+  return changed;
+}
+
+/** One-time: backfill existing DB note content into the `.md` files BEFORE the
+ *  DB note columns/tables are retired — materializes summary/bullets/action
+ *  items (preserving hand-edited bodies via the user_edited guard) and copies
+ *  the old DB-only scratchpad into front-matter. Also materializes any meetings
+ *  never yet written to a file. Idempotent via the kb_notes_backfilled flag. */
+export async function backfillAllNotesToFiles(): Promise<void> {
+  if (await getNotesBackfilled()) return;
+  if (!(await getKbCompanyPath())) return; // no KB yet — defer until one is set
+  await backupDbOnce();
+  for (const m of listMeetings()) {
+    await materializeMeeting(m.id, { fromDb: true }).catch(() => undefined);
+    if (m.scratchpad && m.scratchpad.trim()) {
+      await updateNoteScratchpad(m.id, m.scratchpad).catch(() => undefined);
+    }
+  }
+  await setNotesBackfilled(true);
+}
+
 /** Re-materialize every meeting (cheap: unchanged files are skipped). Used to
  *  reconcile the files after MCP edits (which write the DB) and to catch drift
  *  from edits made while the app was closed. */
@@ -278,13 +548,41 @@ export async function resyncAllMeetings(): Promise<void> {
   }
 }
 
-async function backupDbOnce(): Promise<void> {
-  const dataDir = path.join(app.getPath("userData"), "data");
-  const dbPath = path.join(dataDir, "scribe.db");
-  const bak = path.join(dataDir, "scribe.pre-kb-migration.bak");
-  if (existsSync(dbPath) && !existsSync(bak)) {
-    await copyFile(dbPath, bak).catch(() => undefined);
+/** One-time: loose personal notes used to live in `perso/meetings/`; they now
+ *  file at the perso root (matching how the sidebar renders them). Move existing
+ *  files by rename (preserves exact content + any hand edits, unlike a DB
+ *  re-derive), reindex, and drop the empty container. Idempotent. Notes filed
+ *  into real subfolders (a `kb_folder`) are untouched. */
+export async function flattenPersoMeetings(): Promise<void> {
+  const companyPath = await getKbCompanyPath();
+  if (!companyPath) return;
+  const oldDir = path.join(companyPath, "perso", "meetings");
+  if (!existsSync(oldDir)) return;
+  const persoRoot = path.join(companyPath, "perso");
+  for (const name of await readdir(oldDir).catch(() => [] as string[])) {
+    if (!name.endsWith(".md")) continue;
+    const to = path.join(persoRoot, name);
+    if (existsSync(to)) continue; // already moved
+    await rename(path.join(oldDir, name), to).catch(() => undefined);
+    await reindexNoteFile("personal", to).catch(() => undefined);
   }
+  await rmdir(oldDir).catch(() => undefined); // removed only if now empty
+}
+
+async function backupDbOnce(): Promise<void> {
+  // Safety copy of the LIVE DB before the one-time destructive backfill. After
+  // the vault relocation the live DB is <kb>/.scribe/scribe.db (dbPath()), NOT
+  // the legacy <userData>/data/scribe.db — relocateToVaultOnceSync renamed that
+  // away, so the old hardcoded path no longer existed and the backup was being
+  // silently skipped, leaving the backfill with no safety net. Co-locate the
+  // .bak with whichever DB is live, and let a copy failure propagate: both
+  // callers gate their one-time flag on completing, so a failed backup re-defers
+  // the destructive pass next launch instead of running it unprotected.
+  const src = dbPath();
+  if (!existsSync(src)) return; // fresh install — no data to back up
+  const bak = path.join(path.dirname(src), "scribe.pre-kb-migration.bak");
+  if (existsSync(bak)) return; // already backed up once
+  await copyFile(src, bak);
 }
 
 /** One-time export of existing DB meetings to .md files (personal by default).
@@ -292,11 +590,16 @@ async function backupDbOnce(): Promise<void> {
  *  the whole import. */
 export async function migrateMeetingsToFiles(): Promise<{ migrated: number }> {
   if (await getKbMigrated()) return { migrated: 0 };
+  // No KB folder yet → defer this one-time export until one is chosen. Don't set
+  // the migrated flag, so it re-runs after the user picks a KB.
+  if (!(await getKbCompanyPath())) return { migrated: 0 };
   await ensurePrivateKb();
   await backupDbOnce();
   let migrated = 0;
   for (const m of listMeetings()) {
-    const abs = await materializeMeeting(m.id).catch(() => null);
+    const abs = await materializeMeeting(m.id, { fromDb: true }).catch(
+      () => null,
+    );
     if (abs) migrated++;
   }
   await setKbMigrated(true);

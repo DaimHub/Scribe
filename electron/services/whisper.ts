@@ -1,6 +1,7 @@
-import { app, BrowserWindow } from "electron";
+import { BrowserWindow } from "electron";
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
+import { meetingMediaDir } from "./vault-paths.js";
 import {
   clearTranscriptSpeakers,
   deleteSpeakersForMeeting,
@@ -89,11 +90,7 @@ export async function transcribeMeeting(opts: {
     throw new WhisperXNotInstalledError();
   }
 
-  const workDir = path.join(
-    app.getPath("userData"),
-    "meetings",
-    opts.meetingId,
-  );
+  const workDir = meetingMediaDir(opts.meetingId);
   await mkdir(workDir, { recursive: true });
   const mixedPath = path.join(workDir, "mixed-16k.wav");
 
@@ -290,11 +287,7 @@ export async function rediarizeMeeting(opts: {
     );
   }
 
-  const workDir = path.join(
-    app.getPath("userData"),
-    "meetings",
-    opts.meetingId,
-  );
+  const workDir = meetingMediaDir(opts.meetingId);
   await mkdir(workDir, { recursive: true });
   const mixedPath = path.join(workDir, "mixed-16k.wav");
 

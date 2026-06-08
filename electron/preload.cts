@@ -163,13 +163,19 @@ interface PendingReviewSpeaker {
   }>;
 }
 
-interface TaskRow {
-  id: number;
-  meeting_id: string;
-  assignee_speaker_id: string | null;
+interface NoteActionItem {
   text: string;
-  done: 0 | 1;
-  created_at_ms: number;
+  done?: boolean;
+  assignee?: string | null;
+  priority?: number;
+  due?: string | null;
+}
+
+interface IndexedActionItem extends NoteActionItem {
+  meeting_id: string;
+  meeting_title: string;
+  meeting_started_at_ms: number | null;
+  index: number;
 }
 
 interface TagRow {
@@ -178,20 +184,6 @@ interface TagRow {
   color: string | null;
   auto: 0 | 1;
   created_at_ms: number;
-}
-
-interface PersonalTaskRow {
-  id: number;
-  text: string;
-  done: 0 | 1;
-  due_at_ms: number | null;
-  created_at_ms: number;
-}
-
-interface AggregatedTaskRow extends TaskRow {
-  meeting_title: string;
-  meeting_started_at_ms: number;
-  assignee_name: string | null;
 }
 
 interface MeetingSearchHit {
@@ -236,7 +228,6 @@ interface MeetingDetail {
   meeting: MeetingRow;
   transcript: TranscriptRow[];
   speakers: SpeakerRow[];
-  tasks: TaskRow[];
 }
 
 interface MeetingResult {
@@ -294,6 +285,15 @@ const scribe = {
 
     openScreenSettings: (): Promise<void> =>
       ipcRenderer.invoke("audio:openScreenSettings"),
+
+    getMicAccessStatus: (): Promise<ScreenAccessStatus> =>
+      ipcRenderer.invoke("audio:getMicAccessStatus"),
+
+    requestMicAccess: (): Promise<boolean> =>
+      ipcRenderer.invoke("audio:requestMicAccess"),
+
+    openMicSettings: (): Promise<void> =>
+      ipcRenderer.invoke("audio:openMicSettings"),
   },
 
   meetings: {
@@ -414,52 +414,70 @@ const scribe = {
   },
 
   tasks: {
-    list: (meetingId: string): Promise<TaskRow[]> =>
+    list: (meetingId: string): Promise<NoteActionItem[]> =>
       ipcRenderer.invoke("tasks:list", meetingId),
-    setDone: (taskId: number, done: boolean): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("tasks:setDone", taskId, done),
-    listAll: (): Promise<AggregatedTaskRow[]> => ipcRenderer.invoke("tasks:listAll"),
+    setDone: (
+      meetingId: string,
+      index: number,
+      done: boolean,
+    ): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("tasks:setDone", meetingId, index, done),
+    listAll: (): Promise<IndexedActionItem[]> =>
+      ipcRenderer.invoke("tasks:listAll"),
     add: (
       meetingId: string,
       text: string,
-      assigneeSpeakerId: string | null,
-    ): Promise<TaskRow> =>
-      ipcRenderer.invoke("tasks:add", meetingId, text, assigneeSpeakerId),
-    duplicate: (taskId: number): Promise<TaskRow | null> =>
-      ipcRenderer.invoke("tasks:duplicate", taskId),
-    delete: (taskId: number): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("tasks:delete", taskId),
-    setPriority: (taskId: number, priority: number): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("tasks:setPriority", taskId, priority),
+      assignee: string | null,
+    ): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("tasks:add", meetingId, text, assignee),
+    duplicate: (meetingId: string, index: number): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("tasks:duplicate", meetingId, index),
+    delete: (meetingId: string, index: number): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("tasks:delete", meetingId, index),
+    setPriority: (
+      meetingId: string,
+      index: number,
+      priority: number,
+    ): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("tasks:setPriority", meetingId, index, priority),
     setDueDate: (
-      taskId: number,
+      meetingId: string,
+      index: number,
       dueAtMs: number | null,
     ): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("tasks:setDueDate", taskId, dueAtMs),
+      ipcRenderer.invoke("tasks:setDueDate", meetingId, index, dueAtMs),
     setAssignee: (
-      taskId: number,
-      speakerId: string | null,
+      meetingId: string,
+      index: number,
+      name: string | null,
     ): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("tasks:setAssignee", taskId, speakerId),
-    updateText: (taskId: number, text: string): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("tasks:updateText", taskId, text),
+      ipcRenderer.invoke("tasks:setAssignee", meetingId, index, name),
+    updateText: (
+      meetingId: string,
+      index: number,
+      text: string,
+    ): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("tasks:updateText", meetingId, index, text),
   },
 
   personalTasks: {
-    list: (): Promise<PersonalTaskRow[]> =>
+    list: (): Promise<NoteActionItem[]> =>
       ipcRenderer.invoke("personalTasks:list"),
-    create: (opts: { text: string; dueAtMs: number | null }): Promise<PersonalTaskRow> =>
+    create: (opts: {
+      text: string;
+      dueAtMs: number | null;
+    }): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("personalTasks:create", opts),
-    setDone: (id: number, done: boolean): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("personalTasks:setDone", id, done),
+    setDone: (index: number, done: boolean): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("personalTasks:setDone", index, done),
     update: (
-      id: number,
+      index: number,
       text: string,
       dueAtMs: number | null,
     ): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("personalTasks:update", id, text, dueAtMs),
-    delete: (id: number): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("personalTasks:delete", id),
+      ipcRenderer.invoke("personalTasks:update", index, text, dueAtMs),
+    delete: (index: number): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("personalTasks:delete", index),
   },
 
   tags: {
@@ -711,6 +729,35 @@ const scribe = {
     },
   },
 
+  terminal: {
+    create: (opts: {
+      cols: number;
+      rows: number;
+      cwd?: string;
+      initialCommand?: string;
+    }): Promise<void> => ipcRenderer.invoke("terminal:create", opts),
+    input: (data: string): Promise<void> =>
+      ipcRenderer.invoke("terminal:input", data),
+    resize: (cols: number, rows: number): Promise<void> =>
+      ipcRenderer.invoke("terminal:resize", cols, rows),
+    kill: (): Promise<void> => ipcRenderer.invoke("terminal:kill"),
+    onData: (cb: (data: string) => void): (() => void) => {
+      const handler = (_: unknown, data: string) => cb(data);
+      ipcRenderer.on("terminal:data", handler);
+      return () => ipcRenderer.removeListener("terminal:data", handler);
+    },
+    onExit: (
+      cb: (payload: { exitCode: number; signal?: number }) => void,
+    ): (() => void) => {
+      const handler = (
+        _: unknown,
+        payload: { exitCode: number; signal?: number },
+      ) => cb(payload);
+      ipcRenderer.on("terminal:exit", handler);
+      return () => ipcRenderer.removeListener("terminal:exit", handler);
+    },
+  },
+
   llm: {
     generate: (
       meetingId: string,
@@ -732,6 +779,10 @@ const scribe = {
       meetingTitle: string;
       kbPath: string | null;
     }> => ipcRenderer.invoke("llm:buildClaudeCommand", args),
+    openClaudeDeepLink: (args: {
+      meetingId: string;
+    }): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke("llm:openClaudeDeepLink", args),
     onProgress: (
       cb: (payload: {
         meetingId: string;
@@ -805,34 +856,14 @@ const scribe = {
       ipcRenderer.invoke("llm:setAnthropicKey", key),
     clearAnthropicKey: (): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("llm:clearAnthropicKey"),
-    getKbFilesystemPath: (): Promise<string> =>
-      ipcRenderer.invoke("llm:getKbFilesystemPath"),
-    setKbFilesystemPath: (p: string): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("llm:setKbFilesystemPath", p),
-    checkKbFilesystem: (
-      override?: string,
-    ): Promise<
-      | {
-          ok: false;
-          reason: "missing" | "not_dir" | "no_access" | "empty" | "error";
-          message: string;
-        }
-      | {
-          ok: true;
-          path: string;
-          files: number;
-          truncated: boolean;
-          size_bytes: number;
-          extensions: Record<string, number>;
-          sample: string[];
-        }
-    > => ipcRenderer.invoke("llm:checkKbFilesystem", override),
     getCompanyKbStatus: (): Promise<CompanyKbStatus> =>
       ipcRenderer.invoke("llm:getCompanyKbStatus"),
     setCompanyKbPath: (folderPath: string): Promise<CompanyKbStatus> =>
       ipcRenderer.invoke("llm:setCompanyKbPath", folderPath),
     clearCompanyKbPath: (): Promise<CompanyKbStatus> =>
       ipcRenderer.invoke("llm:clearCompanyKbPath"),
+    pickKbFolder: (): Promise<string | null> =>
+      ipcRenderer.invoke("llm:pickKbFolder"),
     listKbEntries: (): Promise<{ company: KbEntry[]; personal: KbEntry[] }> =>
       ipcRenderer.invoke("llm:listKbEntries"),
     listKbTree: (): Promise<{

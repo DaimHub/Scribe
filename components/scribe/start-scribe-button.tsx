@@ -11,7 +11,12 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { FlashIcon, RecordIcon, Video01Icon } from "@hugeicons/core-free-icons";
+import {
+  FlashIcon,
+  Folder01Icon,
+  RecordIcon,
+  Video01Icon,
+} from "@hugeicons/core-free-icons";
 import { useT } from "@/lib/i18n";
 
 /**
@@ -27,6 +32,8 @@ export function StartScribeButton() {
   const activeEvent = useScribe((s) => s.activeCalendarEvent);
   const transcriptionMode = useScribe((s) => s.transcriptionMode);
   const setActiveSection = useScribe((s) => s.setActiveSection);
+  const kbConfigured = useScribe((s) => s.kbConfigured);
+  const chooseKbFolder = useScribe((s) => s.chooseKbFolder);
   const t = useT();
 
   const isRecording = recording.kind === "recording";
@@ -63,6 +70,22 @@ export function StartScribeButton() {
           className={cn("size-3.5", isRecording && "animate-pulse")}
         />
         {label}
+      </Button>
+    );
+  }
+
+  // KB gate: with no KB folder set, recording (and Meet import) have nowhere to
+  // write notes. Surface the folder picker as the primary action instead.
+  if (!kbConfigured) {
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-8 gap-1.5 [-webkit-app-region:no-drag]"
+        onClick={() => void chooseKbFolder()}
+      >
+        <HugeiconsIcon icon={Folder01Icon} className="size-3.5" />
+        {t("kbGate.chooseFolder")}
       </Button>
     );
   }

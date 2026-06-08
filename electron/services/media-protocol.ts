@@ -1,8 +1,9 @@
-import { app, protocol } from "electron";
+import { protocol } from "electron";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import path from "node:path";
+import { meetingMediaDir } from "./vault-paths.js";
 
 export const SCHEME = "scribe-media";
 
@@ -45,12 +46,7 @@ export function installMediaProtocolHandler(): void {
         return new Response(null, { status: 400 });
       }
 
-      const filePath = path.join(
-        app.getPath("userData"),
-        "meetings",
-        meetingId,
-        `${channel}.wav`,
-      );
+      const filePath = path.join(meetingMediaDir(meetingId), `${channel}.wav`);
 
       const stats = await stat(filePath).catch(() => null);
       if (!stats || stats.size === 0) {

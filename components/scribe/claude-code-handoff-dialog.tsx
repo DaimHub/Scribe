@@ -13,7 +13,12 @@ import { Button } from "@/components/ui/button";
 import { useT } from "@/lib/i18n";
 import { useScribe } from "@/lib/store";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Copy01Icon, SourceCodeIcon, Tick02Icon } from "@hugeicons/core-free-icons";
+import {
+  Copy01Icon,
+  SourceCodeIcon,
+  TerminalIcon,
+  Tick02Icon,
+} from "@hugeicons/core-free-icons";
 
 /**
  * Store-owned dialog that builds a copy-paste command to generate a meeting's
@@ -35,6 +40,9 @@ export function ClaudeCodeHandoffDialog() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const runInTerminal = useScribe((s) => s.runInTerminal);
+  const reportError = useScribe((s) => s.reportError);
+  const [launching, setLaunching] = useState(false);
 
   // Seed the variant from the persisted provider preference when the dialog
   // opens (best-effort; defaults to "cli").
@@ -91,6 +99,31 @@ export function ClaudeCodeHandoffDialog() {
     }
   }
 
+  // Run the CLI handoff command in Scribe's embedded terminal (reliable, no OS
+  // permissions). Fetch the CLI form explicitly so it works regardless of which
+  // variant is selected for the copy/preview.
+  async function runInScribeTerminal() {
+    if (!meetingId) return;
+    try {
+      const { command } = await window.scribe.llm.buildClaudeCommand({
+        meetingId,
+        variant: "cli",
+      });
+      runInTerminal(command);
+      closeHandoff();
+    } catch (e: unknown) {
+      reportError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function openClaudeDesktop() {
+    if (!meetingId) return;
+    setLaunching(true);
+    setTimeout(() => setLaunching(false), 4000);
+    const r = await window.scribe.llm.openClaudeDeepLink({ meetingId });
+    if (!r.ok) reportError(r.error ?? "Claude launch failed");
+  }
+
   const hint =
     variant === "cli" ? t("claudeCode.hintCli") : t("claudeCode.hintDesktop");
 
@@ -144,18 +177,47 @@ export function ClaudeCodeHandoffDialog() {
           </Button>
         </div>
 
-        <Button
-          size="sm"
-          className="gap-1.5"
-          disabled={!result || loading}
-          onClick={() => void copy()}
-        >
-          <HugeiconsIcon
-            icon={copied ? Tick02Icon : Copy01Icon}
-            className="size-3.5"
-          />
-          {copied ? t("claudeCode.copied") : t("claudeCode.copy")}
-        </Button>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
+            <Button
+              size="sm"
+              className="gap-1.5"
+              disabled={!result || loading}
+              onClick={() => void runInScribeTerminal()}
+            >
+              <HugeiconsIcon icon={TerminalIcon} className="size-3.5" />
+              {t("claudeCode.runInTerminal")}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="gap-1.5"
+              disabled={!result || loading}
+              onClick={() => void openClaudeDesktop()}
+            >
+              <HugeiconsIcon icon={SourceCodeIcon} className="size-3.5" />
+              {t("claudeCode.openClaudeApp")}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="gap-1.5"
+              disabled={!result || loading}
+              onClick={() => void copy()}
+            >
+              <HugeiconsIcon
+                icon={copied ? Tick02Icon : Copy01Icon}
+                className="size-3.5"
+              />
+              {copied ? t("claudeCode.copied") : t("claudeCode.copy")}
+            </Button>
+          </div>
+          {launching && (
+            <p className="text-[11px] text-muted-foreground">
+              {t("claudeCode.launching")}
+            </p>
+          )}
+        </div>
 
         <div className="flex flex-col gap-1">
           <p className="text-[11px] text-muted-foreground">{hint}</p>

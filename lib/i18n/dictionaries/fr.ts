@@ -58,6 +58,9 @@ export const fr: Dictionary = {
   "toast.systemAudioTitle": "Audio système non capté",
   "toast.systemAudioBody": "Votre micro est bien enregistré, mais pas les autres participants. Autorisez l'enregistrement de l'écran pour Scribe, puis relancez l'enregistrement.",
   "toast.openScreenSettings": "Ouvrir les réglages d'enregistrement de l'écran",
+  "toast.micUnavailableTitle": "Accès au micro désactivé",
+  "toast.micUnavailableBody": "L'enregistrement ne captera pas votre voix. Autorisez le micro pour Scribe, puis relancez l'enregistrement.",
+  "toast.openMicSettings": "Ouvrir les réglages du micro",
 
   // Lazy view fallback
   "view.loading": "Chargement…",
@@ -320,6 +323,13 @@ export const fr: Dictionary = {
   "claudeCode.afterRun":
     "Quand Claude a terminé, re-sélectionne la réunion ici pour voir les notes.",
   "claudeCode.loading": "Préparation de la commande…",
+  "claudeCode.runInTerminal": "Lancer dans le terminal Scribe",
+  "claudeCode.openClaudeApp": "Ouvrir l’app Claude",
+  "claudeCode.launching":
+    "Ouverture de Claude… si rien ne se passe, utilisez Copier ou Lancer dans le terminal.",
+  "terminal.title": "Terminal",
+  "terminal.restart": "Redémarrer",
+  "terminal.close": "Fermer le terminal",
   "calendar.resyncing": "Synchronisation…",
   "calendar.view": "Vue du calendrier",
   "calendar.listView": "Vue en liste",
@@ -539,22 +549,11 @@ export const fr: Dictionary = {
   "settings.ai.anthropic.model.placeholder": "Choisir un modèle",
   "settings.ai.anthropic.noModels":
     "Aucun modèle renvoyé. Vérifie la clé puis rafraîchis.",
-  "settings.ai.kb.label": "Dossier base de connaissances",
-  "settings.ai.kb.desc":
-    "Chemin absolu d'un dossier que l'agent peut lire pendant la génération des notes. L'agent y cherche et lit des fichiers à la demande via MCP. Laisse vide pour un résumé single-shot.",
-  "settings.ai.kb.placeholder": "/Users/toi/Notes",
-  "settings.ai.kb.check": "Vérification du dossier",
-  "settings.ai.kb.check.desc":
-    "Vérifie que le dossier existe, est lisible et contient des fichiers. Gratuit — aucun appel LLM.",
-  "settings.ai.kb.check.button": "Vérifier",
-  "settings.ai.kb.check.ok": "Tout bon",
-  "settings.ai.kb.check.missing": "Chemin introuvable",
-  "settings.ai.kb.check.notDir": "Le chemin n'est pas un dossier",
-  "settings.ai.kb.check.noAccess": "Non lisible",
-  "settings.ai.kb.check.empty": "Aucun fichier lisible",
-  "settings.ai.kb.check.error": "Échec de la vérification",
-  "settings.ai.kb.check.sample": "ex.",
   "settings.ai.companyKb.label": "Base de connaissances d'équipe",
+  "kbGate.title": "Choisissez un dossier de base de connaissances",
+  "kbGate.desc":
+    "L'enregistrement et la génération de notes sont désactivés tant qu'aucun dossier n'est choisi pour vos notes.",
+  "kbGate.chooseFolder": "Choisir un dossier…",
   "settings.ai.companyKb.repoLabel": "Dossier",
   "settings.ai.companyKb.desc":
     "Indique à Scribe un dossier que tu gères (un clone git, un dossier synchronisé, ou un vault Obsidian). Scribe y écrit les notes de réunion ; le commit et le push, c'est toi (ou ton outil git) qui les gères.",
@@ -652,7 +651,7 @@ export const fr: Dictionary = {
   // Settings — Claude skill
   "settings.mcp.skill.title": "Skill Claude",
   "settings.mcp.skill.desc":
-    "Installe la skill `scribe-mcp` globalement pour Claude Desktop et Claude Code. Elle apprend à Claude quand utiliser les outils MCP de Scribe — lister les réunions, réécrire les résumés, ajouter des action items en masse — et comment combiner avec ton vocabulaire Symphonics.",
+    "Installe la skill `scribe-mcp` globalement pour Claude Desktop et Claude Code. Elle apprend à Claude quand utiliser les outils MCP de Scribe — lister les réunions, réécrire les résumés, ajouter des action items en masse — et comment combiner avec ton propre vocabulaire métier.",
   "settings.mcp.skill.status": "État",
   "settings.mcp.skill.status.desc":
     "Indique si la skill bundlée correspond à celle installée sous ~/.claude/skills/.",
@@ -713,7 +712,7 @@ export const fr: Dictionary = {
   "palette.lang.de": "Langue : Deutsch",
 
   // Barre supérieure
-  "topbar.refresh": "Actualiser la page",
+  "topbar.terminal": "Terminal",
   "topbar.transcription.label": "Mode de transcription",
   "topbar.transcription.local": "Local · Whisper",
   "topbar.transcription.online": "En ligne · Meet",

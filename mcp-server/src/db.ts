@@ -139,6 +139,10 @@ export interface CalendarEventRow {
 export function resolveDbPath(): string {
   const override = process.env.SCRIBE_DB_PATH;
   if (override) return override;
+  // Vault: when a KB folder is configured, the DB lives in <kb>/.scribe/ so all
+  // app instances share it. Falls back to the per-instance userData location.
+  const kb = getKbCompanyPathSetting();
+  if (kb) return path.join(kb, ".scribe", "scribe.db");
   return path.join(resolveUserDataDir(), "data", "scribe.db");
 }
 
@@ -480,6 +484,91 @@ export function getNoteForMeeting(meetingId: string): IndexedNoteRow | null {
   }
 }
 
+export interface NoteActionItemRow {
+  meeting_id: string;
+  meeting_title: string;
+  meeting_started_at_ms: number | null;
+  index: number;
+  text: string;
+  done: boolean;
+  assignee: string | null;
+  priority: number;
+  due: string | null;
+}
+
+/** Flatten `action_items` front-matter across all indexed notes — the file-
+ *  native task source (replaces the DB tasks table / listTasksAggregated). */
+export function listAllNoteActionItems(opts: {
+  meetingId?: string;
+  openOnly?: boolean;
+  sinceMs?: number;
+  limit?: number;
+}): NoteActionItemRow[] {
+  let rows: Array<{
+    id: string;
+    title: string | null;
+    date_ms: number | null;
+    action_items_json: string | null;
+  }>;
+  try {
+    const where: string[] = [];
+    const params: (string | number)[] = [];
+    if (opts.meetingId) {
+      where.push("id = ?");
+      params.push(opts.meetingId);
+    } else {
+      // Exclude the loose personal-tasks sentinel note from the cross-meeting
+      // task feed — those are surfaced by list_personal_tasks, not here.
+      where.push("id != ?");
+      params.push("personal-tasks");
+    }
+    if (opts.sinceMs != null) {
+      where.push("date_ms >= ?");
+      params.push(opts.sinceMs);
+    }
+    rows = getDb()
+      .prepare(
+        `SELECT id, title, date_ms, action_items_json FROM kb_notes
+         ${where.length ? "WHERE " + where.join(" AND ") : ""}
+         ORDER BY date_ms DESC`,
+      )
+      .all(...params) as typeof rows;
+  } catch {
+    return [];
+  }
+  const out: NoteActionItemRow[] = [];
+  for (const r of rows) {
+    let items: Array<{
+      text: string;
+      done?: boolean;
+      assignee?: string | null;
+      priority?: number;
+      due?: string | null;
+    }> = [];
+    try {
+      const parsed = JSON.parse(r.action_items_json ?? "[]");
+      if (Array.isArray(parsed)) items = parsed;
+    } catch {
+      /* skip malformed */
+    }
+    items.forEach((it, index) => {
+      if (opts.openOnly && it.done) return;
+      out.push({
+        meeting_id: r.id,
+        meeting_title: r.title ?? "",
+        meeting_started_at_ms: r.date_ms,
+        index,
+        text: it.text,
+        done: !!it.done,
+        assignee: it.assignee ?? null,
+        priority: it.priority ?? 0,
+        due: it.due ?? null,
+      });
+    });
+  }
+  return opts.limit ? out.slice(0, opts.limit) : out;
+}
+
 // =========================================================================
 // WRITE LAYER (Phase 2)
 // =========================================================================
@@ -520,6 +609,16 @@ function readSettings(): ScribeSettings {
 export function getKbCompanyPathSetting(): string | null {
   const v = readSettings().kb_company_path?.trim();
   return v ? v : null;
+}
+
+/** Per-meeting audio dir, mirroring Electron's `vault-paths.meetingMediaDir`:
+ *  `<kb>/.scribe/media/<id>` when a KB is configured, else the legacy userData
+ *  location. */
+export function resolveMediaDir(meetingId: string): string {
+  const kb = getKbCompanyPathSetting();
+  return kb
+    ? path.join(kb, ".scribe", "media", meetingId)
+    : path.join(resolveUserDataDir(), "meetings", meetingId);
 }
 
 /**

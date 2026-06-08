@@ -51,6 +51,8 @@ export interface NoteFrontMatter {
   action_items?: NoteActionItem[];
   /** Condensed "key points" bullets — the Points clés tab. */
   key_points?: string[];
+  /** Free-form personal scratch pad (markdown). User-owned, file-native. */
+  scratchpad?: string;
   /** True once the user has edited the note body in-app. Freezes it from being
    *  re-derived from the DB (materializeMeeting skips it unless forced, e.g. on
    *  regeneration). */
@@ -92,15 +94,18 @@ export function noteFileName(fm: NoteFrontMatter): string {
 }
 
 /** Absolute path of a meeting's note within its repo. Filed under `kbFolder`
- *  (a path relative to the repo root) when set, else the default `meetings/`
- *  dir for "loose" meetings. */
+ *  (a path relative to the repo root) when set, else `looseSub` for "loose"
+ *  meetings — `"meetings"` by default; `""` files them at the repo root. */
 export function meetingNotePath(
   repoDir: string,
   fm: NoteFrontMatter,
   kbFolder?: string | null,
+  looseSub: string = "meetings",
 ): string {
-  const sub = kbFolder && kbFolder.trim() ? kbFolder : "meetings";
-  return path.join(repoDir, sub, noteFileName(fm));
+  const sub = kbFolder && kbFolder.trim() ? kbFolder : looseSub;
+  return sub
+    ? path.join(repoDir, sub, noteFileName(fm))
+    : path.join(repoDir, noteFileName(fm));
 }
 
 /** Serialize front-matter + body into a Markdown file string. */

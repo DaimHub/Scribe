@@ -32,7 +32,8 @@ export function FindBar() {
   // change, meeting tab change, or different meeting selected — so the
   // counter never lies about a DOM the user just navigated away from.
   const viewKey = useScribe(
-    (s) => `${s.activeSection}:${s.meetingTab}:${s.selectedId ?? ""}`,
+    (s) =>
+      `${s.activeSection}:${s.meetingTab}:${s.selectedId ?? ""}:${s.activeDocPath ?? ""}`,
   );
 
   const t = useT();

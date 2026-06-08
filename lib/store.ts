@@ -2,21 +2,20 @@
 
 import { create } from "zustand";
 import type {
-  AggregatedTaskRow,
   CalendarAccountPublic,
   CalendarEventRow,
   DisplayLanguage,
   FolderRow,
+  IndexedActionItem,
   LlmProvider,
   MeetingDetail,
   MeetingResult,
   MeetingRow,
   MeetingSearchHit,
   MoveTarget,
-  PersonalTaskRow,
+  NoteActionItem,
   RecordingStateSnapshot,
   TagRow,
-  TaskRow,
   TranscriptionMode,
   VoicePostProcessSummary,
 } from "@/lib/scribe-global";
@@ -66,7 +65,6 @@ export type SidebarSection =
   | "calendar"
   | "people"
   | "git"
-  | "doc"
   | "settings";
 export type MeetingTab =
   | "summary"
@@ -74,6 +72,24 @@ export type MeetingTab =
   | "tasks"
   | "bullets"
   | "scratchpad";
+
+/**
+ * A tab in the unified workspace (section "meetings"). Meetings and KB docs
+ * share one Obsidian-style tab strip — several open at once, click to switch,
+ * ✕ to close. A meeting tab renders the rich meeting view (header + transcript
+ * + tasks + notes); a doc tab renders the Markdown file. The "meetings" section
+ * IS this workspace — there is no separate "doc" section anymore.
+ */
+export type WorkspaceTab =
+  | { kind: "meeting"; id: string }
+  | { kind: "doc"; path: string };
+
+/** Stable identity for a tab — used for dedupe, neighbour-picking, and React keys. */
+export function workspaceTabKey(t: WorkspaceTab): string {
+  return t.kind === "meeting" ? `meeting:${t.id}` : `doc:${t.path}`;
+}
+const sameTab = (a: WorkspaceTab, b: WorkspaceTab) =>
+  workspaceTabKey(a) === workspaceTabKey(b);
 
 /**
  * Latest post-transcription auto-link summary, used by the InfoToast in
@@ -140,6 +156,10 @@ interface ScribeState {
   // always missing Screen Recording permission. The mic keeps recording, so
   // this surfaces as a soft notice with an "open settings" action, not an error.
   systemAudioNotice: boolean;
+  // Microphone permission is off/denied (macOS). When set, recording can't
+  // capture the user's own voice — surfaced as an actionable notice. Distinct
+  // from systemAudioNotice (other participants / Screen Recording).
+  micUnavailableNotice: boolean;
   expandedFolderIds: Set<string>;
   speakerPrompt: SpeakerPromptState;
   modelPrompt: ModelPromptState;
@@ -147,6 +167,11 @@ interface ScribeState {
    *  dialog is store-owned so any Generate entry point can raise it when the
    *  active provider is "claude-code-handoff". */
   handoffMeetingId: string | null;
+  /** Whether a KB folder is configured. Gates recording + note generation.
+   *  Mirrored from getCompanyKbStatus().configured at init + after chooseKbFolder. */
+  kbConfigured: boolean;
+  /** The configured KB folder absolute path (null when unset). */
+  kbFolderPath: string | null;
 
   sidebarWidth: number;
   sidebarHydrated: boolean;
@@ -162,9 +187,14 @@ interface ScribeState {
 
   // New: section nav (meetings tree / tasks / calendar)
   activeSection: SidebarSection;
-  /** KB docs open as tabs in the in-app viewer (section "doc"). */
-  openDocs: string[];
-  /** The active doc tab's path (the one shown). */
+  /** Meetings + KB docs open as tabs in the unified workspace (section
+   *  "meetings"). Ordered; both kinds share one strip. */
+  openTabs: WorkspaceTab[];
+  /** The active tab (the one shown). null = empty workspace. */
+  activeTab: WorkspaceTab | null;
+  /** The active doc tab's path, or null when the active tab is a meeting (or
+   *  none). Kept as a mirror of `activeTab` so the sidebar file-tree highlight
+   *  and the doc body can read it synchronously. */
   activeDocPath: string | null;
   // Last non-"settings" section, so closing settings returns the user where
   // they were before they opened it.
@@ -186,6 +216,12 @@ interface ScribeState {
   findOpen: boolean;
   findFocusTick: number;
 
+  // Embedded terminal side-panel (right). The panel owns the xterm instance and
+  // the PTY output subscription; the store only tracks open/closed plus a command
+  // queued by runInTerminal to run once the PTY is ready.
+  terminalOpen: boolean;
+  pendingTerminalCommand: string | null;
+
   // Manual-refresh tick. Incremented by refreshActiveView() so views that
   // own their own fetch state (people-view, calendar-view) can re-pull from
   // disk after an external write (MCP, another tool) that the renderer
@@ -205,9 +241,10 @@ interface ScribeState {
   activeTagId: string | null;
   tagsCollapsed: boolean;
 
-  // New: personal + aggregated tasks
-  personalTasks: PersonalTaskRow[];
-  allMeetingTasks: AggregatedTaskRow[];
+  // Personal (loose) tasks + the global aggregation — both file-native
+  // (action_items front-matter across notes; loose todos in <perso>/Tasks.md).
+  personalTasks: NoteActionItem[];
+  allMeetingTasks: IndexedActionItem[];
 
   // New: calendar
   calendarAccounts: CalendarAccountPublic[];
@@ -227,6 +264,11 @@ interface ScribeState {
   voiceTaggingPanelMode: "pending" | "all";
 
   init: () => Promise<void>;
+  /** Refresh kbConfigured/kbFolderPath from the main process. */
+  refreshKbStatus: () => Promise<void>;
+  /** Native folder picker → setCompanyKbPath → refresh. Returns the chosen path
+   *  (or null if cancelled). */
+  chooseKbFolder: () => Promise<string | null>;
   loadTree: () => Promise<void>;
   selectMeeting: (id: string | null) => Promise<void>;
   startRecording: (opts?: {
@@ -305,11 +347,14 @@ interface ScribeState {
 
   // New actions
   setActiveSection: (s: SidebarSection) => void;
-  /** Open a KB Markdown doc in the in-app viewer (adds a tab, switches to
-   *  section "doc"). */
+  /** Open a KB Markdown doc as a workspace tab (adds/focuses the tab, switches
+   *  to the workspace). */
   openDoc: (path: string) => void;
-  /** Close a doc tab. Activates a neighbor, or leaves "doc" if none remain. */
+  /** Close a doc tab (thin wrapper over closeTab). */
   closeDoc: (path: string) => void;
+  /** Close any workspace tab (meeting or doc). Activates a neighbour, or
+   *  empties the workspace if none remain. */
+  closeTab: (tab: WorkspaceTab) => void;
   /** Repoint open doc tabs after a file/folder was moved on disk, so a tab
    *  keeps pointing at the same note. Rewrites the moved path and any tab under
    *  a moved folder; preserves focus/section (no close/reopen). */
@@ -322,6 +367,14 @@ interface ScribeState {
   openPalette: () => void;
   closePalette: () => void;
   togglePalette: () => void;
+
+  openTerminal: () => void;
+  closeTerminal: () => void;
+  toggleTerminal: () => void;
+  /** Open the terminal panel and run a command in it once the PTY is ready. */
+  runInTerminal: (command: string) => void;
+  /** Cleared by the terminal panel after it consumes pendingTerminalCommand. */
+  clearPendingTerminalCommand: () => void;
 
   openFind: () => void;
   closeFind: () => void;
@@ -338,23 +391,37 @@ interface ScribeState {
 
   loadPersonalTasks: () => Promise<void>;
   createPersonalTask: (text: string, dueAtMs: number | null) => Promise<void>;
-  setPersonalTaskDone: (id: number, done: boolean) => Promise<void>;
-  deletePersonalTask: (id: number) => Promise<void>;
+  setPersonalTaskDone: (index: number, done: boolean) => Promise<void>;
+  deletePersonalTask: (index: number) => Promise<void>;
   loadAllMeetingTasks: () => Promise<void>;
-  setMeetingTaskDone: (taskId: number, done: boolean) => Promise<void>;
-  addMeetingTask: (meetingId: string, text: string) => Promise<TaskRow | null>;
-  duplicateMeetingTask: (taskId: number) => Promise<void>;
-  deleteMeetingTask: (taskId: number) => Promise<void>;
-  setMeetingTaskPriority: (taskId: number, priority: number) => Promise<void>;
+  setMeetingTaskDone: (
+    meetingId: string,
+    index: number,
+    done: boolean,
+  ) => Promise<void>;
+  addMeetingTask: (meetingId: string, text: string) => Promise<void>;
+  duplicateMeetingTask: (meetingId: string, index: number) => Promise<void>;
+  deleteMeetingTask: (meetingId: string, index: number) => Promise<void>;
+  setMeetingTaskPriority: (
+    meetingId: string,
+    index: number,
+    priority: number,
+  ) => Promise<void>;
   setMeetingTaskDueDate: (
-    taskId: number,
+    meetingId: string,
+    index: number,
     dueAtMs: number | null,
   ) => Promise<void>;
   setMeetingTaskAssignee: (
-    taskId: number,
-    speakerId: string | null,
+    meetingId: string,
+    index: number,
+    name: string | null,
   ) => Promise<void>;
-  updateMeetingTaskText: (taskId: number, text: string) => Promise<void>;
+  updateMeetingTaskText: (
+    meetingId: string,
+    index: number,
+    text: string,
+  ) => Promise<void>;
 
   loadCalendarAccounts: () => Promise<void>;
   connectGoogleCalendar: () => Promise<void>;
@@ -378,6 +445,8 @@ interface ScribeState {
   dismissAutoLinkToast: () => void;
   dismissSystemAudioNotice: () => void;
   openScreenRecordingSettings: () => void;
+  dismissMicNotice: () => void;
+  openMicrophoneSettings: () => void;
   setVoiceTaggingPanelOpen: (open: boolean) => void;
   setVoiceTaggingPanelMode: (mode: "pending" | "all") => void;
 }
@@ -616,23 +685,28 @@ type TaskStoreSet = (
 async function patchTaskOptimistic(
   set: TaskStoreSet,
   get: () => ScribeState,
-  taskId: number,
-  patch: Partial<TaskRow>,
+  meetingId: string,
+  index: number,
+  patch: Partial<NoteActionItem>,
   persist: () => Promise<unknown>,
 ): Promise<void> {
   const prevDetail = get().detail;
   const prevAggregate = get().allMeetingTasks;
   set((s) => ({
-    detail: s.detail
-      ? {
-          ...s.detail,
-          tasks: s.detail.tasks.map((t) =>
-            t.id === taskId ? { ...t, ...patch } : t,
-          ),
-        }
-      : s.detail,
+    detail:
+      s.detail && s.detail.meeting.id === meetingId && s.detail.note
+        ? {
+            ...s.detail,
+            note: {
+              ...s.detail.note,
+              action_items: s.detail.note.action_items.map((t, i) =>
+                i === index ? { ...t, ...patch } : t,
+              ),
+            },
+          }
+        : s.detail,
     allMeetingTasks: s.allMeetingTasks.map((t) =>
-      t.id === taskId ? { ...t, ...patch } : t,
+      t.meeting_id === meetingId && t.index === index ? { ...t, ...patch } : t,
     ),
   }));
   try {
@@ -658,6 +732,7 @@ export const useScribe = create<ScribeState>((set, get) => ({
   micDeviceId: null,
   error: null,
   systemAudioNotice: false,
+  micUnavailableNotice: false,
   expandedFolderIds: loadExpanded(),
   // SSR-safe default; replaced post-mount by `hydrateSidebar()` to avoid a
   // hydration mismatch when the persisted width differs from this default.
@@ -671,10 +746,13 @@ export const useScribe = create<ScribeState>((set, get) => ({
   aiProvider: "bundled" as LlmProvider,
   transcriptionMode: "local" as TranscriptionMode,
   handoffMeetingId: null,
+  kbConfigured: false,
+  kbFolderPath: null,
 
   activeSection: "meetings",
   previousSection: "meetings",
-  openDocs: [],
+  openTabs: [],
+  activeTab: null,
   activeDocPath: null,
   meetingTab: "transcript",
   searchQuery: "",
@@ -683,6 +761,8 @@ export const useScribe = create<ScribeState>((set, get) => ({
   paletteOpen: false,
   findOpen: false,
   findFocusTick: 0,
+  terminalOpen: false,
+  pendingTerminalCommand: null,
   refreshTick: 0,
   refreshing: false,
   calendarSyncing: false,
@@ -853,11 +933,41 @@ export const useScribe = create<ScribeState>((set, get) => ({
     void get().loadTags();
     void get().loadLinkedMeetingIds();
     void get().refreshActiveCalendarEvent();
+    // KB gate: learn whether a KB folder is configured (drives the soft gate).
+    void get().refreshKbStatus();
     // Re-check "is a calendar event happening right now" every 30s — drives
     // the Smart Start Scribe button subtitle.
     window.setInterval(() => {
       void get().refreshActiveCalendarEvent();
     }, 30_000);
+  },
+
+  async refreshKbStatus() {
+    try {
+      const s = await window.scribe.llm.getCompanyKbStatus();
+      set({
+        kbConfigured: !!s?.configured,
+        kbFolderPath: s?.companyPath ?? null,
+      });
+    } catch {
+      /* leave prior values; a later action retries */
+    }
+  },
+
+  async chooseKbFolder() {
+    try {
+      const picked = await window.scribe.llm.pickKbFolder();
+      if (!picked) return null;
+      const s = await window.scribe.llm.setCompanyKbPath(picked);
+      set({
+        kbConfigured: !!s?.configured,
+        kbFolderPath: s?.companyPath ?? null,
+      });
+      return picked;
+    } catch (err) {
+      set({ error: errMsg(err) });
+      return null;
+    }
   },
 
   async loadTree() {
@@ -890,14 +1000,21 @@ export const useScribe = create<ScribeState>((set, get) => ({
     // to refresh detail in place, and that path must NOT collapse the modal
     // (otherwise users can't chain assignments).
     const isSwitching = get().selectedId !== id;
-    set({
+    const tab: WorkspaceTab = { kind: "meeting", id };
+    set((s) => ({
       selectedId: id,
       activeSection: "meetings",
+      // Add or focus this meeting's tab in the unified workspace strip.
+      openTabs: s.openTabs.some((t) => sameTab(t, tab))
+        ? s.openTabs
+        : [...s.openTabs, tab],
+      activeTab: tab,
+      activeDocPath: null,
       ...(isSwitching && {
         voiceTaggingPanelOpen: false,
         voiceTaggingPanelMode: "pending",
       }),
-    });
+    }));
     try {
       const detail = await window.scribe.meetings.get(id);
       set({ detail });
@@ -908,7 +1025,14 @@ export const useScribe = create<ScribeState>((set, get) => ({
   },
 
   async startRecording(opts) {
-    set({ recording: { kind: "starting" }, error: null, systemAudioNotice: false });
+    // KB gate: refuse to record until a KB folder is set (UI also disables this).
+    if (!get().kbConfigured) return;
+    set({
+      recording: { kind: "starting" },
+      error: null,
+      systemAudioNotice: false,
+      micUnavailableNotice: false,
+    });
     try {
       const { meetingId } = await window.scribe.audio.startMeeting({
         visibility: opts?.visibility,
@@ -920,10 +1044,25 @@ export const useScribe = create<ScribeState>((set, get) => ({
       void window.scribe.audio.getScreenAccessStatus().then((status) => {
         if (status !== "granted") set({ systemAudioNotice: true });
       });
+      // Proactively request Microphone access so the OS prompt fires reliably
+      // here. getUserMedia only auto-prompts while the grant is undetermined and
+      // silently rejects once denied (or after an ad-hoc rebuild resets it). If
+      // it's not granted, flag the notice up front but still proceed — capture
+      // degrades to system-only rather than failing the whole recording.
+      const micGranted = await window.scribe.audio.requestMicAccess();
+      if (!micGranted) set({ micUnavailableNotice: true });
       const handle = await startCapture({
         meetingId,
         micDeviceId: get().micDeviceId ?? undefined,
-        onError: (e) => set({ error: e.message }),
+        onError: (e) =>
+          set({
+            error: e.message,
+            // A getUserMedia permission rejection means the mic channel
+            // dropped — make it actionable, not just a transient error toast.
+            ...(/not.?allowed|permission|denied/i.test(e.message) && {
+              micUnavailableNotice: true,
+            }),
+          }),
         onSystemAudioUnavailable: () => set({ systemAudioNotice: true }),
       });
       captureHandle = handle;
@@ -1019,6 +1158,7 @@ export const useScribe = create<ScribeState>((set, get) => ({
   },
 
   async generate(meetingId, modelOverride) {
+    if (!get().kbConfigured) return;
     set({
       processing: freshProcessing(meetingId, "generate-only", "generate"),
       error: null,
@@ -1052,6 +1192,7 @@ export const useScribe = create<ScribeState>((set, get) => ({
   },
 
   async processMeeting(meetingId, numSpeakers, modelOverride) {
+    if (!get().kbConfigured) return;
     set({
       processing: freshProcessing(meetingId, "full", "transcribe"),
       error: null,
@@ -1174,12 +1315,13 @@ export const useScribe = create<ScribeState>((set, get) => ({
     // tree-invalidated broadcast from main will reconcile if the delete
     // succeeds; on failure we restore and surface the error.
     const prevMeetings = get().meetings;
-    const wasSelected = get().selectedId === id;
     set({ meetings: prevMeetings.filter((m) => m.id !== id) });
-    if (wasSelected) {
-      const nextId = get().meetings[0]?.id ?? null;
-      void get().selectMeeting(nextId);
-    }
+    // Close the meeting's workspace tab (if open); closeTab activates a
+    // neighbour tab, keeping the user among what they had open.
+    get().closeTab({ kind: "meeting", id });
+    // If it was the active meeting and no neighbour took over, clear detail so
+    // the workspace shows its empty state instead of a stale meeting.
+    if (get().selectedId === id) set({ selectedId: null, detail: null });
     try {
       await window.scribe.meetings.delete(id);
     } catch (err) {
@@ -1454,27 +1596,44 @@ export const useScribe = create<ScribeState>((set, get) => ({
   // --- Section nav ----------------------------------------------------------
 
   openDoc(path) {
-    const cur = get().activeSection;
+    const tab: WorkspaceTab = { kind: "doc", path };
     set((s) => ({
-      openDocs: s.openDocs.includes(path) ? s.openDocs : [...s.openDocs, path],
+      openTabs: s.openTabs.some((t) => sameTab(t, tab))
+        ? s.openTabs
+        : [...s.openTabs, tab],
+      activeTab: tab,
       activeDocPath: path,
-      activeSection: "doc",
-      // Preserve the real origin section across doc→doc navigation so the
-      // back button returns to where the user came from.
-      previousSection: cur === "doc" ? s.previousSection : cur,
+      activeSection: "meetings",
     }));
   },
   closeDoc(path) {
-    set((s) => {
-      const openDocs = s.openDocs.filter((p) => p !== path);
-      if (s.activeDocPath !== path) return { openDocs };
-      const activeDocPath = openDocs[openDocs.length - 1] ?? null;
-      return {
-        openDocs,
-        activeDocPath,
-        activeSection: activeDocPath ? "doc" : s.previousSection,
-      };
-    });
+    get().closeTab({ kind: "doc", path });
+  },
+  closeTab(tab) {
+    const s = get();
+    const idx = s.openTabs.findIndex((t) => sameTab(t, tab));
+    if (idx === -1) return;
+    const openTabs = s.openTabs.filter((_, i) => i !== idx);
+    const wasActive = !!s.activeTab && sameTab(s.activeTab, tab);
+    if (!wasActive) {
+      set({ openTabs });
+      return;
+    }
+    // Activate the left neighbour, else the new tab at the same index, else
+    // nothing (empty workspace).
+    const next = openTabs[idx - 1] ?? openTabs[idx] ?? null;
+    if (!next) {
+      set({ openTabs, activeTab: null, activeDocPath: null });
+      return;
+    }
+    if (next.kind === "doc") {
+      set({ openTabs, activeTab: next, activeDocPath: next.path });
+      return;
+    }
+    // Meeting neighbour — update the strip immediately, then load its detail
+    // (selectMeeting re-focuses the now-already-present tab, idempotently).
+    set({ openTabs, activeTab: next, activeDocPath: null });
+    void get().selectMeeting(next.id);
   },
   renameOpenDoc(oldPath, newPath) {
     set((s) => {
@@ -1486,15 +1645,21 @@ export const useScribe = create<ScribeState>((set, get) => ({
           : p.startsWith(oldPath + "/")
             ? newPath + p.slice(oldPath.length)
             : p;
-      const openDocs = s.openDocs.map(map);
+      const openTabs: WorkspaceTab[] = s.openTabs.map((t) =>
+        t.kind === "doc" ? { kind: "doc", path: map(t.path) } : t,
+      );
       const activeDocPath = s.activeDocPath ? map(s.activeDocPath) : s.activeDocPath;
+      const activeTab: WorkspaceTab | null =
+        s.activeTab?.kind === "doc"
+          ? { kind: "doc", path: map(s.activeTab.path) }
+          : s.activeTab;
       if (
-        openDocs.every((p, i) => p === s.openDocs[i]) &&
+        openTabs.every((t, i) => sameTab(t, s.openTabs[i])) &&
         activeDocPath === s.activeDocPath
       ) {
         return {}; // nothing open under the moved path — no-op
       }
-      return { openDocs, activeDocPath };
+      return { openTabs, activeDocPath, activeTab };
     });
   },
   setActiveSection(section) {
@@ -1571,6 +1736,33 @@ export const useScribe = create<ScribeState>((set, get) => ({
     else get().openPalette();
   },
 
+  openTerminal() {
+    set({ terminalOpen: true });
+  },
+  closeTerminal() {
+    // Fresh session each time: kill the PTY on close so reopening starts clean
+    // (avoids the half-attached "claude is running but not shown" state). The
+    // kill lives here, in the explicit close action, rather than in the panel's
+    // React unmount — so dev StrictMode's mount→unmount→remount can't tear down
+    // a just-spawned session.
+    set({ terminalOpen: false, pendingTerminalCommand: null });
+    try {
+      void window.scribe?.terminal?.kill();
+    } catch {
+      /* bridge may be unavailable in mini/SSR contexts */
+    }
+  },
+  toggleTerminal() {
+    if (get().terminalOpen) get().closeTerminal();
+    else get().openTerminal();
+  },
+  runInTerminal(command) {
+    set({ terminalOpen: true, pendingTerminalCommand: command });
+  },
+  clearPendingTerminalCommand() {
+    set({ pendingTerminalCommand: null });
+  },
+
   openFind() {
     // Always bump the tick so a Cmd+F while the bar is already open refocuses
     // its input (handy when the user's focus wandered to a transcript line).
@@ -1598,7 +1790,7 @@ export const useScribe = create<ScribeState>((set, get) => ({
       // Tree + tags are cheap and underpin every section's chrome (sidebar,
       // tag filters, breadcrumbs), so refresh them on every call.
       const jobs: Array<Promise<unknown>> = [get().loadTree(), get().loadTags()];
-      if (section === "meetings" && selectedId) {
+      if (get().activeTab?.kind === "meeting" && selectedId) {
         jobs.push(get().selectMeeting(selectedId));
       }
       if (section === "tasks") {
@@ -1756,23 +1948,21 @@ export const useScribe = create<ScribeState>((set, get) => ({
     }
   },
 
-  async setPersonalTaskDone(id, done) {
+  async setPersonalTaskDone(index, done) {
     const prev = get().personalTasks;
     set({
-      personalTasks: prev.map((t) =>
-        t.id === id ? { ...t, done: done ? 1 : 0 } : t,
-      ),
+      personalTasks: prev.map((t, i) => (i === index ? { ...t, done } : t)),
     });
     try {
-      await window.scribe.personalTasks.setDone(id, done);
+      await window.scribe.personalTasks.setDone(index, done);
     } catch (err) {
       set({ personalTasks: prev, error: errMsg(err) });
     }
   },
 
-  async deletePersonalTask(id) {
+  async deletePersonalTask(index) {
     try {
-      await window.scribe.personalTasks.delete(id);
+      await window.scribe.personalTasks.delete(index);
       await get().loadPersonalTasks();
     } catch (err) {
       set({ error: errMsg(err) });
@@ -1788,59 +1978,65 @@ export const useScribe = create<ScribeState>((set, get) => ({
     }
   },
 
-  async setMeetingTaskDone(taskId, done) {
-    // Optimistic patch of both caches avoids the prior two-IPC refetch waterfall.
-    await patchTaskOptimistic(set, get, taskId, { done: done ? 1 : 0 }, () =>
-      window.scribe.tasks.setDone(taskId, done),
+  async setMeetingTaskDone(meetingId, index, done) {
+    await patchTaskOptimistic(set, get, meetingId, index, { done }, () =>
+      window.scribe.tasks.setDone(meetingId, index, done),
     );
   },
 
   async addMeetingTask(meetingId, text) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
     try {
-      const row = await window.scribe.tasks.add(meetingId, text, null);
-      set((s) => ({
-        detail:
-          s.detail && s.detail.meeting.id === meetingId
-            ? { ...s.detail, tasks: [...s.detail.tasks, row] }
-            : s.detail,
-      }));
-      // Aggregated fields (meeting title, resolved assignee) are derived
-      // server-side, so refetch the global list rather than reconstruct it.
-      void get().loadAllMeetingTasks();
-      return row;
-    } catch (err) {
-      set({ error: errMsg(err) });
-      return null;
-    }
-  },
-
-  async duplicateMeetingTask(taskId) {
-    try {
-      const row = await window.scribe.tasks.duplicate(taskId);
-      if (row) {
-        set((s) => ({
-          detail: s.detail
-            ? { ...s.detail, tasks: [...s.detail.tasks, row] }
-            : s.detail,
-        }));
-        void get().loadAllMeetingTasks();
+      await window.scribe.tasks.add(meetingId, trimmed, null);
+      // The new item's index isn't known optimistically — refetch the note.
+      if (get().detail?.meeting.id === meetingId) {
+        const detail = await window.scribe.meetings.get(meetingId);
+        if (detail && get().selectedId === meetingId) set({ detail });
       }
+      void get().loadAllMeetingTasks();
     } catch (err) {
       set({ error: errMsg(err) });
     }
   },
 
-  async deleteMeetingTask(taskId) {
+  async duplicateMeetingTask(meetingId, index) {
+    try {
+      await window.scribe.tasks.duplicate(meetingId, index);
+      if (get().detail?.meeting.id === meetingId) {
+        const detail = await window.scribe.meetings.get(meetingId);
+        if (detail && get().selectedId === meetingId) set({ detail });
+      }
+      void get().loadAllMeetingTasks();
+    } catch (err) {
+      set({ error: errMsg(err) });
+    }
+  },
+
+  async deleteMeetingTask(meetingId, index) {
     const prevDetail = get().detail;
     const prevAggregate = get().allMeetingTasks;
     set((s) => ({
-      detail: s.detail
-        ? { ...s.detail, tasks: s.detail.tasks.filter((t) => t.id !== taskId) }
-        : s.detail,
-      allMeetingTasks: s.allMeetingTasks.filter((t) => t.id !== taskId),
+      detail:
+        s.detail && s.detail.meeting.id === meetingId && s.detail.note
+          ? {
+              ...s.detail,
+              note: {
+                ...s.detail.note,
+                action_items: s.detail.note.action_items.filter(
+                  (_, i) => i !== index,
+                ),
+              },
+            }
+          : s.detail,
+      allMeetingTasks: s.allMeetingTasks.filter(
+        (t) => !(t.meeting_id === meetingId && t.index === index),
+      ),
     }));
     try {
-      await window.scribe.tasks.delete(taskId);
+      await window.scribe.tasks.delete(meetingId, index);
+      // Indices shifted — refetch so the remaining rows stay addressable.
+      void get().loadAllMeetingTasks();
     } catch (err) {
       set({
         detail: prevDetail,
@@ -1850,43 +2046,34 @@ export const useScribe = create<ScribeState>((set, get) => ({
     }
   },
 
-  async setMeetingTaskPriority(taskId, priority) {
-    await patchTaskOptimistic(set, get, taskId, { priority }, () =>
-      window.scribe.tasks.setPriority(taskId, priority),
+  async setMeetingTaskPriority(meetingId, index, priority) {
+    await patchTaskOptimistic(set, get, meetingId, index, { priority }, () =>
+      window.scribe.tasks.setPriority(meetingId, index, priority),
     );
   },
 
-  async setMeetingTaskDueDate(taskId, dueAtMs) {
-    await patchTaskOptimistic(set, get, taskId, { due_at_ms: dueAtMs }, () =>
-      window.scribe.tasks.setDueDate(taskId, dueAtMs),
+  async setMeetingTaskDueDate(meetingId, index, dueAtMs) {
+    const due = dueAtMs ? new Date(dueAtMs).toISOString().slice(0, 10) : null;
+    await patchTaskOptimistic(set, get, meetingId, index, { due }, () =>
+      window.scribe.tasks.setDueDate(meetingId, index, dueAtMs),
     );
   },
 
-  async setMeetingTaskAssignee(taskId, speakerId) {
-    const prevDetail = get().detail;
-    set((s) => ({
-      detail: s.detail
-        ? {
-            ...s.detail,
-            tasks: s.detail.tasks.map((t) =>
-              t.id === taskId ? { ...t, assignee_speaker_id: speakerId } : t,
-            ),
-          }
-        : s.detail,
-    }));
-    try {
-      await window.scribe.tasks.setAssignee(taskId, speakerId);
-      // Resolved assignee name/library_id live server-side; refetch the global
-      // list so its rows stay accurate.
-      void get().loadAllMeetingTasks();
-    } catch (err) {
-      set({ detail: prevDetail, error: errMsg(err) });
-    }
+  async setMeetingTaskAssignee(meetingId, index, name) {
+    await patchTaskOptimistic(
+      set,
+      get,
+      meetingId,
+      index,
+      { assignee: name },
+      () => window.scribe.tasks.setAssignee(meetingId, index, name),
+    );
+    void get().loadAllMeetingTasks();
   },
 
-  async updateMeetingTaskText(taskId, text) {
-    await patchTaskOptimistic(set, get, taskId, { text }, () =>
-      window.scribe.tasks.updateText(taskId, text),
+  async updateMeetingTaskText(meetingId, index, text) {
+    await patchTaskOptimistic(set, get, meetingId, index, { text }, () =>
+      window.scribe.tasks.updateText(meetingId, index, text),
     );
   },
 
@@ -2030,6 +2217,14 @@ export const useScribe = create<ScribeState>((set, get) => ({
 
   openScreenRecordingSettings() {
     void window.scribe.audio.openScreenSettings();
+  },
+
+  dismissMicNotice() {
+    set({ micUnavailableNotice: false });
+  },
+
+  openMicrophoneSettings() {
+    void window.scribe.audio.openMicSettings();
   },
 
   setVoiceTaggingPanelOpen(open) {

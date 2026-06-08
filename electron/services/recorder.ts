@@ -1,9 +1,9 @@
-import { app } from "electron";
 import { mkdir } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { WavWriter } from "./wav-writer.js";
 import { createMeeting, finalizeMeeting } from "./db.js";
+import { mediaRoot } from "./vault-paths.js";
 
 export type AudioChannel = "mic" | "system";
 
@@ -28,7 +28,7 @@ export interface MeetingResult {
 const active = new Map<string, ActiveMeeting>();
 
 function meetingsRoot(): string {
-  return path.join(app.getPath("userData"), "meetings");
+  return mediaRoot();
 }
 
 export async function startMeeting(opts?: {

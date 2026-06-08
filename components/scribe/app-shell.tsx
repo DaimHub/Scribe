@@ -3,15 +3,16 @@
 import { lazy, Suspense, useCallback, useEffect, useRef } from "react";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ScribeSidebar } from "./sidebar";
-import { MeetingView } from "./meeting-view";
+import { WorkspaceView } from "./workspace-view";
 import { TasksView } from "./tasks-view";
 import { RecordingBar } from "./recording-bar";
 import { TopBar } from "./top-bar";
 import { CommandPalette } from "./command-palette";
 import { ClaudeCodeHandoffDialog } from "./claude-code-handoff-dialog";
 import { FindBar } from "./find-bar";
+import { TerminalPanel } from "./terminal-panel";
 import { ViewErrorBoundary } from "./error-boundary";
-import { useScribe } from "@/lib/store";
+import { useScribe, workspaceTabKey } from "@/lib/store";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   AlertCircleIcon,
@@ -36,9 +37,6 @@ const PeopleView = lazy(() =>
 );
 const GitDashboard = lazy(() =>
   import("./git-dashboard").then((m) => ({ default: m.GitDashboard })),
-);
-const DocView = lazy(() =>
-  import("./doc-view").then((m) => ({ default: m.DocView })),
 );
 
 function LazyViewFallback() {
@@ -87,6 +85,15 @@ function AppShellInner() {
   const clearError = useScribe((s) => s.clearError);
   const activeSection = useScribe((s) => s.activeSection);
   const selectedId = useScribe((s) => s.selectedId);
+  const activeTab = useScribe((s) => s.activeTab);
+  const terminalOpen = useScribe((s) => s.terminalOpen);
+  // Reset the view error boundary per active tab (so a thrown doc/meeting tab
+  // recovers on switch), falling back to the section + selection for non-tab
+  // sections.
+  const viewResetKey =
+    activeSection === "meetings" && activeTab
+      ? workspaceTabKey(activeTab)
+      : `${activeSection}:${selectedId ?? ""}`;
 
   useGlobalShortcuts();
   useSmartAutoRefresh();
@@ -98,11 +105,8 @@ function AppShellInner() {
 
       <SidebarInset className="relative flex h-full min-w-0 flex-1 flex-col bg-background">
         <TopBar />
-        <ViewErrorBoundary
-          label={activeSection}
-          resetKey={`${activeSection}:${selectedId ?? ""}`}
-        >
-          {activeSection === "meetings" && <MeetingView />}
+        <ViewErrorBoundary label={activeSection} resetKey={viewResetKey}>
+          {activeSection === "meetings" && <WorkspaceView />}
           {activeSection === "tasks" && <TasksView />}
           {activeSection === "calendar" && (
             <Suspense fallback={<LazyViewFallback />}>
@@ -119,11 +123,6 @@ function AppShellInner() {
               <GitDashboard />
             </Suspense>
           )}
-          {activeSection === "doc" && (
-            <Suspense fallback={<LazyViewFallback />}>
-              <DocView />
-            </Suspense>
-          )}
           {activeSection === "settings" && (
             <Suspense fallback={<LazyViewFallback />}>
               <SettingsView />
@@ -131,6 +130,8 @@ function AppShellInner() {
           )}
         </ViewErrorBoundary>
       </SidebarInset>
+
+      {terminalOpen && <TerminalPanel />}
 
       <RecordingBar />
       <CommandPalette />
@@ -141,59 +142,103 @@ function AppShellInner() {
       <FindBar />
       {error && <ErrorToast message={error} onDismiss={clearError} />}
       <AutoLinkToast />
-      <SystemAudioNotice />
+      <PermissionNotices />
     </div>
     </KbGitStatusProvider>
   );
 }
 
-function SystemAudioNotice() {
-  const t = useT();
-  const show = useScribe((s) => s.systemAudioNotice);
-  const dismiss = useScribe((s) => s.dismissSystemAudioNotice);
-  const openSettings = useScribe((s) => s.openScreenRecordingSettings);
-  if (!show) return null;
+function NoticeCard({
+  title,
+  body,
+  actionLabel,
+  onAction,
+  onDismiss,
+  dismissLabel,
+}: {
+  title: string;
+  body: string;
+  actionLabel: string;
+  onAction: () => void;
+  onDismiss: () => void;
+  dismissLabel: string;
+}) {
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      // top-32 sits below the error/auto-link toasts so it doesn't overlap when
-      // more than one is visible during a recording.
-      className="pointer-events-auto absolute right-4 top-32 z-50 w-[min(28rem,calc(100vw-2rem))] animate-in fade-in-0 slide-in-from-top-2 duration-150"
-    >
-      <div className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-card/95 p-3 pr-2 shadow-2xl ring-1 ring-black/5 backdrop-blur-md">
-        <div
-          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400"
-          aria-hidden
-        >
-          <HugeiconsIcon icon={AlertCircleIcon} className="size-4" />
-        </div>
+    <div className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-card/95 p-3 pr-2 shadow-2xl ring-1 ring-black/5 backdrop-blur-md">
+      <div
+        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400"
+        aria-hidden
+      >
+        <HugeiconsIcon icon={AlertCircleIcon} className="size-4" />
+      </div>
 
-        <div className="min-w-0 flex-1 pt-0.5">
-          <div className="text-sm font-semibold leading-tight text-foreground">
-            {t("toast.systemAudioTitle")}
-          </div>
-          <div className="mt-1 break-words text-xs leading-snug text-muted-foreground">
-            {t("toast.systemAudioBody")}
-          </div>
-          <button
-            type="button"
-            onClick={openSettings}
-            className="mt-1.5 text-xs font-medium text-primary underline-offset-2 hover:underline"
-          >
-            {t("toast.openScreenSettings")}
-          </button>
+      <div className="min-w-0 flex-1 pt-0.5">
+        <div className="text-sm font-semibold leading-tight text-foreground">
+          {title}
         </div>
-
+        <div className="mt-1 break-words text-xs leading-snug text-muted-foreground">
+          {body}
+        </div>
         <button
           type="button"
-          onClick={dismiss}
-          aria-label={t("common.dismiss")}
-          className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          onClick={onAction}
+          className="mt-1.5 text-xs font-medium text-primary underline-offset-2 hover:underline"
         >
-          <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+          {actionLabel}
         </button>
       </div>
+
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label={dismissLabel}
+        className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      >
+        <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+      </button>
+    </div>
+  );
+}
+
+// Permission notices (mic / system audio) stack in one column so they never
+// overlap — after an ad-hoc rebuild BOTH macOS grants reset, so both can show
+// at once. Mic comes first (your own voice matters most). top-32 sits below the
+// error/auto-link toasts.
+function PermissionNotices() {
+  const t = useT();
+  const micShow = useScribe((s) => s.micUnavailableNotice);
+  const dismissMic = useScribe((s) => s.dismissMicNotice);
+  const openMic = useScribe((s) => s.openMicrophoneSettings);
+  const sysShow = useScribe((s) => s.systemAudioNotice);
+  const dismissSys = useScribe((s) => s.dismissSystemAudioNotice);
+  const openSys = useScribe((s) => s.openScreenRecordingSettings);
+  if (!micShow && !sysShow) return null;
+  return (
+    <div className="pointer-events-auto absolute right-4 top-32 z-50 flex w-[min(28rem,calc(100vw-2rem))] flex-col gap-3 duration-150 animate-in fade-in-0 slide-in-from-top-2">
+      {micShow && (
+        <div role="status" aria-live="polite">
+          <NoticeCard
+            title={t("toast.micUnavailableTitle")}
+            body={t("toast.micUnavailableBody")}
+            actionLabel={t("toast.openMicSettings")}
+            onAction={openMic}
+            onDismiss={dismissMic}
+            dismissLabel={t("common.dismiss")}
+          />
+        </div>
+      )}
+      {sysShow && (
+        <div role="status" aria-live="polite">
+          <NoticeCard
+            title={t("toast.systemAudioTitle")}
+            body={t("toast.systemAudioBody")}
+            actionLabel={t("toast.openScreenSettings")}
+            onAction={openSys}
+            onDismiss={dismissSys}
+            dismissLabel={t("common.dismiss")}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -399,8 +444,9 @@ function useGlobalShortcuts() {
         return;
       }
 
-      // Cmd+1/2/3 cycles the meeting tabs (only meaningful while viewing one).
-      if (mod && !e.shiftKey && !e.altKey && s.activeSection === "meetings") {
+      // Cmd+1/2/3 cycles the meeting sub-tabs (only when a meeting tab is the
+      // active workspace tab — a doc tab has no sub-tabs).
+      if (mod && !e.shiftKey && !e.altKey && s.activeTab?.kind === "meeting") {
         if (e.key === "1") {
           e.preventDefault();
           s.setMeetingTab("summary");

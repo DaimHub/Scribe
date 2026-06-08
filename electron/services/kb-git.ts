@@ -4,6 +4,7 @@ import { appendFile, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { simpleGit, type SimpleGit } from "simple-git";
 import { getKbCompanyPath, setKbCompanyPath } from "./settings.js";
+import { reopenDb } from "./db.js";
 
 /**
  * Company knowledge base backed by a git repo.
@@ -83,6 +84,25 @@ async function ensurePersoIgnored(companyDir: string): Promise<void> {
   await appendFile(
     gi,
     `${prefix}\n# Scribe — notes perso (jamais poussées sur le dépôt d'équipe)\nperso/\n`,
+  ).catch(() => undefined);
+}
+
+/** Ensure the company repo ignores `.scribe/` — the local vault (SQLite DB +
+ *  recorded audio) co-located with the KB so app instances share it, but never
+ *  committed/pushed. Idempotent; a plain file write (safe under the git lock). */
+async function ensureScribeIgnored(companyDir: string): Promise<void> {
+  const gi = path.join(companyDir, ".gitignore");
+  let content = "";
+  try {
+    content = await readFile(gi, "utf8");
+  } catch {
+    /* no .gitignore yet — appendFile creates it */
+  }
+  if (/^\s*\/?\.scribe\/?\s*$/m.test(content)) return; // already ignored
+  const prefix = content && !content.endsWith("\n") ? "\n" : "";
+  await appendFile(
+    gi,
+    `${prefix}\n# Scribe — base de données + audio locaux (jamais poussés)\n.scribe/\n`,
   ).catch(() => undefined);
 }
 
@@ -411,10 +431,15 @@ export async function setCompanyKbPath(
   await mkdir(path.join(trimmed, "meetings"), { recursive: true }).catch(
     () => undefined,
   );
-  await mkdir(path.join(trimmed, "perso", "meetings"), {
+  await mkdir(path.join(trimmed, "perso"), {
     recursive: true,
   }).catch(() => undefined);
   await ensurePersoIgnored(trimmed);
+  await ensureScribeIgnored(trimmed);
+  // The DB lives in <kb>/.scribe/ — reopen the singleton against the new folder
+  // so subsequent queries (and the kb-index rebuild in the IPC layer) hit the
+  // right vault.
+  reopenDb();
   return getCompanyKbStatus();
 }
 
@@ -433,10 +458,15 @@ export async function clearCompanyKb(): Promise<CompanyKbStatus> {
  *  commit routing. */
 export function ensurePrivateKb(): Promise<void> {
   return withLock(async () => {
-    const paths = await resolveCompanyKbPaths();
-    await mkdir(path.join(paths.privateDir, "meetings"), { recursive: true });
     const companyPath = await getKbCompanyPath();
-    if (companyPath) await ensurePersoIgnored(companyPath);
+    // No KB configured → never scaffold the hidden <userData>/kb/private
+    // fallback. Personal notes only ever live in <kb>/perso once a KB is chosen.
+    if (!companyPath) return;
+    const paths = await resolveCompanyKbPaths();
+    // Loose personal notes file at the perso root (no meetings/ container).
+    await mkdir(paths.privateDir, { recursive: true });
+    await ensurePersoIgnored(companyPath);
+    await ensureScribeIgnored(companyPath);
   });
 }
 

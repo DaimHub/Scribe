@@ -15,6 +15,8 @@ import { registerCalendarIpc } from "./ipc/calendar.js";
 import { registerMeetIpc } from "./ipc/meet.js";
 import { registerMcpIpc } from "./ipc/mcp.js";
 import { registerFindIpc } from "./ipc/find.js";
+import { registerTerminalIpc } from "./ipc/terminal.js";
+import { killTerminal } from "./services/terminal.js";
 import {
   notifyMainFocusChanged,
   registerFloatingIpc,
@@ -38,6 +40,8 @@ import {
   stopKbIndexWatcher,
 } from "./services/kb-index.js";
 import {
+  backfillAllNotesToFiles,
+  flattenPersoMeetings,
   migrateMeetingsToFiles,
   resyncAllMeetings,
 } from "./services/kb-materialize.js";
@@ -175,6 +179,8 @@ async function createMainWindow() {
 
   mainWindow.on("closed", () => {
     mainWindow = null;
+    // Kill the embedded terminal's PTY when the window (and its panel) goes away.
+    killTerminal();
     // Tear down floating helpers so they don't keep the app alive on Win/Linux
     // and don't fight the dock-click reopen flow on macOS.
     destroyFloatingWindows();
@@ -205,6 +211,7 @@ app.whenReady().then(() => {
   registerMeetIpc();
   registerMcpIpc();
   registerFindIpc();
+  registerTerminalIpc();
   setMainWindowGetter(() => mainWindow);
   registerFloatingIpc();
   void createMainWindow();
@@ -230,7 +237,12 @@ app.whenReady().then(() => {
     // one-time import is done.
     void (async () => {
       await ensurePrivateKb().catch(() => undefined);
+      // One-time: move loose perso notes from perso/meetings/ to the perso root.
+      await flattenPersoMeetings().catch(() => undefined);
       await migrateMeetingsToFiles().catch(() => undefined);
+      // One-time: backfill DB note content (summary/bullets/tasks/scratchpad)
+      // into the .md files before the DB note columns are retired.
+      await backfillAllNotesToFiles().catch(() => undefined);
       // Reconcile any drift from edits made while the app was closed (e.g. MCP
       // note writes). Cheap — unchanged meetings are skipped.
       await resyncAllMeetings().catch(() => undefined);
@@ -253,4 +265,5 @@ app.on("before-quit", () => {
   stopMcpWriteWatcher();
   stopKbIndexWatcher();
   destroyFloatingWindows();
+  killTerminal();
 });

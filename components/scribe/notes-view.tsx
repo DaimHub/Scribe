@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { MeetingDetail } from "@/lib/scribe-global";
+import type { MeetingDetail, NoteActionItem } from "@/lib/scribe-global";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -42,10 +42,10 @@ import {
   type DueFilter,
 } from "./task-controls";
 
-type Task = MeetingDetail["tasks"][number];
+type Task = NoteActionItem & { index: number };
 
 export function NotesView({ detail }: { detail: MeetingDetail }) {
-  if (detail.tasks.length === 0) {
+  if ((detail.note?.action_items.length ?? 0) === 0) {
     return <NotesEmptyOrLoading detail={detail} />;
   }
   return <TaskManager detail={detail} />;
@@ -53,7 +53,10 @@ export function NotesView({ detail }: { detail: MeetingDetail }) {
 
 function TaskManager({ detail }: { detail: MeetingDetail }) {
   const t = useT();
-  const tasks = detail.tasks;
+  const tasks: Task[] = (detail.note?.action_items ?? []).map((it, index) => ({
+    ...it,
+    index,
+  }));
   const speakers = detail.speakers;
   const meetingId = detail.meeting.id;
   const addMeetingTask = useScribe((s) => s.addMeetingTask);
@@ -70,12 +73,13 @@ function TaskManager({ detail }: { detail: MeetingDetail }) {
       tasks.filter((task) => {
         if (assignee !== "all") {
           if (assignee === "__none__") {
-            if (task.assignee_speaker_id != null) return false;
-          } else if (task.assignee_speaker_id !== assignee) return false;
+            if (task.assignee) return false;
+          } else if (task.assignee !== assignee) return false;
         }
-        if (priority !== "all" && task.priority !== Number(priority))
+        if (priority !== "all" && (task.priority ?? 0) !== Number(priority))
           return false;
-        if (!matchesDueFilter(task.due_at_ms, due)) return false;
+        const dueMs = task.due ? new Date(task.due).getTime() : null;
+        if (!matchesDueFilter(dueMs, due)) return false;
         return true;
       }),
     [tasks, assignee, priority, due],
@@ -108,8 +112,7 @@ function TaskManager({ detail }: { detail: MeetingDetail }) {
       ? t("tasks.filter.assignee")
       : assignee === "__none__"
         ? t("notes.unassigned")
-        : (speakers.find((s) => s.speaker_id === assignee)?.display_name ??
-          t("tasks.filter.assignee"));
+        : assignee;
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-3 px-8 py-6">
@@ -129,7 +132,7 @@ function TaskManager({ detail }: { detail: MeetingDetail }) {
             </DropdownMenuRadioItem>
             {speakers.length > 0 && <DropdownMenuSeparator />}
             {speakers.map((s) => (
-              <DropdownMenuRadioItem key={s.speaker_id} value={s.speaker_id}>
+              <DropdownMenuRadioItem key={s.speaker_id} value={s.display_name}>
                 {s.display_name}
               </DropdownMenuRadioItem>
             ))}
@@ -240,7 +243,8 @@ function TaskManager({ detail }: { detail: MeetingDetail }) {
         <ul className="flex flex-col">
           {filtered.map((task, i) => (
             <TaskItem
-              key={task.id}
+              key={task.index}
+              meetingId={meetingId}
               task={task}
               speakers={speakers}
               isLast={i === filtered.length - 1}
@@ -253,10 +257,12 @@ function TaskManager({ detail }: { detail: MeetingDetail }) {
 }
 
 function TaskItem({
+  meetingId,
   task,
   speakers,
   isLast,
 }: {
+  meetingId: string;
   task: Task;
   speakers: MeetingDetail["speakers"];
   isLast: boolean;
@@ -276,7 +282,8 @@ function TaskItem({
   function commit() {
     setEditing(false);
     const next = draft.trim();
-    if (next && next !== task.text) void updateText(task.id, next);
+    if (next && next !== task.text)
+      void updateText(meetingId, task.index, next);
     else setDraft(task.text);
   }
 
@@ -289,13 +296,13 @@ function TaskItem({
     >
       <div className="mt-0.5">
         <PriorityPicker
-          value={task.priority}
-          onChange={(v) => void setPriority(task.id, v)}
+          value={task.priority ?? 0}
+          onChange={(v) => void setPriority(meetingId, task.index, v)}
         />
       </div>
       <Checkbox
         checked={!!task.done}
-        onCheckedChange={(v) => void setDone(task.id, !!v)}
+        onCheckedChange={(v) => void setDone(meetingId, task.index, !!v)}
         className="mt-1 shrink-0"
       />
       <div className="min-w-0 flex-1">
@@ -332,14 +339,26 @@ function TaskItem({
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         <DueDatePicker
-          value={task.due_at_ms}
-          onChange={(ms) => void setDue(task.id, ms)}
+          value={task.due ? new Date(task.due).getTime() : null}
+          onChange={(ms) => void setDue(meetingId, task.index, ms)}
           done={!!task.done}
         />
         <AssigneePicker
           speakers={speakers}
-          value={task.assignee_speaker_id}
-          onChange={(sp) => void setAssignee(task.id, sp)}
+          value={
+            speakers.find((s) => s.display_name === task.assignee)
+              ?.speaker_id ?? null
+          }
+          onChange={(sp) =>
+            void setAssignee(
+              meetingId,
+              task.index,
+              sp
+                ? (speakers.find((s) => s.speaker_id === sp)?.display_name ??
+                    null)
+                : null,
+            )
+          }
         />
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -355,13 +374,15 @@ function TaskItem({
             )}
           />
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => void duplicate(task.id)}>
+            <DropdownMenuItem
+              onClick={() => void duplicate(meetingId, task.index)}
+            >
               <HugeiconsIcon icon={Copy01Icon} className="size-4" />
               {t("tasks.duplicate")}
             </DropdownMenuItem>
             <DropdownMenuItem
               variant="destructive"
-              onClick={() => void remove(task.id)}
+              onClick={() => void remove(meetingId, task.index)}
             >
               <HugeiconsIcon icon={Delete02Icon} className="size-4" />
               {t("tasks.delete")}
@@ -379,6 +400,7 @@ function NotesEmptyOrLoading({ detail }: { detail: MeetingDetail }) {
   const processing = useScribe((s) => s.processing);
   const generate = useScribe((s) => s.generate);
   const openSpeakerPrompt = useScribe((s) => s.openSpeakerPrompt);
+  const kbConfigured = useScribe((s) => s.kbConfigured);
   const [chosenModel, setChosenModel] = useState<string | null>(null);
   const askMode = useAskMode();
   const isBusy =
@@ -428,8 +450,13 @@ function NotesEmptyOrLoading({ detail }: { detail: MeetingDetail }) {
       <TemplatePickerButton
         currentTemplateId={detail.meeting.notes_template_id}
         hasTranscript={hasTranscript}
-        isBusy={isBusy || (hasTranscript && askMode && chosenModel === null)}
+        isBusy={
+          !kbConfigured ||
+          isBusy ||
+          (hasTranscript && askMode && chosenModel === null)
+        }
         onPick={(templateId) => {
+          if (!kbConfigured) return;
           // With a transcript already on hand we just regenerate notes —
           // no diarization runs, no need for the speaker prompt. Without
           // a transcript yet, processMeeting hits diarize, so funnel it

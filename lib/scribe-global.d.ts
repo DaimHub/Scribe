@@ -417,16 +417,42 @@ export interface MeetingAttendee {
   libraryId: string | null;
 }
 
+/** A file-native action item (frontmatter `action_items`). The canonical store
+ *  for tasks — no DB id; identified positionally by (meetingId, index). */
+export interface NoteActionItem {
+  text: string;
+  done?: boolean;
+  /** Display name of the assignee, or null/absent. */
+  assignee?: string | null;
+  /** 0 = none, 1 = low, 2 = medium, 3 = high. */
+  priority?: number;
+  /** ISO date (YYYY-MM-DD) or null/absent. */
+  due?: string | null;
+}
+
+/** A file-native action item flattened across notes for the global Tasks view.
+ *  Identified by (meeting_id, index). */
+export interface IndexedActionItem extends NoteActionItem {
+  meeting_id: string;
+  meeting_title: string;
+  meeting_started_at_ms: number | null;
+  index: number;
+}
+
 export interface MeetingDetail {
   meeting: MeetingRow;
   transcript: TranscriptRow[];
   speakers: SpeakerRow[];
-  tasks: TaskRow[];
   linkedEvent?: CalendarEventRow | null;
-  /** File-native note content — the canonical source for the summary
-   *  (Markdown body) and key points. Null when the meeting has no note file
-   *  yet (the views fall back to meeting.summary_json / bullets_json). */
-  note?: { body: string; key_points: string[] } | null;
+  /** File-native note content — the canonical source for the summary (Markdown
+   *  body), key points, action items, and scratchpad. Null when the meeting has
+   *  no note file yet. */
+  note?: {
+    body: string;
+    key_points: string[];
+    action_items: NoteActionItem[];
+    scratchpad: string;
+  } | null;
 }
 
 export interface MeetingResult {
@@ -467,6 +493,10 @@ export interface ScribeAPI {
     ): void;
     getScreenAccessStatus(): Promise<ScreenAccessStatus>;
     openScreenSettings(): Promise<void>;
+    getMicAccessStatus(): Promise<ScreenAccessStatus>;
+    /** Prompts for mic access when undetermined; resolves to the resulting grant. */
+    requestMicAccess(): Promise<boolean>;
+    openMicSettings(): Promise<void>;
   };
   meetings: {
     list(): Promise<MeetingRow[]>;
@@ -586,37 +616,54 @@ export interface ScribeAPI {
     readSampleClip(filePath: string): Promise<Uint8Array>;
   };
   tasks: {
-    list(meetingId: string): Promise<TaskRow[]>;
-    setDone(taskId: number, done: boolean): Promise<{ ok: boolean }>;
-    listAll(): Promise<AggregatedTaskRow[]>;
+    list(meetingId: string): Promise<NoteActionItem[]>;
+    setDone(
+      meetingId: string,
+      index: number,
+      done: boolean,
+    ): Promise<{ ok: boolean }>;
+    listAll(): Promise<IndexedActionItem[]>;
     add(
       meetingId: string,
       text: string,
-      assigneeSpeakerId: string | null,
-    ): Promise<TaskRow>;
-    duplicate(taskId: number): Promise<TaskRow | null>;
-    delete(taskId: number): Promise<{ ok: boolean }>;
-    setPriority(taskId: number, priority: number): Promise<{ ok: boolean }>;
+      assignee: string | null,
+    ): Promise<{ ok: boolean }>;
+    duplicate(meetingId: string, index: number): Promise<{ ok: boolean }>;
+    delete(meetingId: string, index: number): Promise<{ ok: boolean }>;
+    setPriority(
+      meetingId: string,
+      index: number,
+      priority: number,
+    ): Promise<{ ok: boolean }>;
     setDueDate(
-      taskId: number,
+      meetingId: string,
+      index: number,
       dueAtMs: number | null,
     ): Promise<{ ok: boolean }>;
     setAssignee(
-      taskId: number,
-      speakerId: string | null,
+      meetingId: string,
+      index: number,
+      name: string | null,
     ): Promise<{ ok: boolean }>;
-    updateText(taskId: number, text: string): Promise<{ ok: boolean }>;
+    updateText(
+      meetingId: string,
+      index: number,
+      text: string,
+    ): Promise<{ ok: boolean }>;
   };
   personalTasks: {
-    list(): Promise<PersonalTaskRow[]>;
-    create(opts: { text: string; dueAtMs: number | null }): Promise<PersonalTaskRow>;
-    setDone(id: number, done: boolean): Promise<{ ok: boolean }>;
+    list(): Promise<NoteActionItem[]>;
+    create(opts: {
+      text: string;
+      dueAtMs: number | null;
+    }): Promise<{ ok: boolean }>;
+    setDone(index: number, done: boolean): Promise<{ ok: boolean }>;
     update(
-      id: number,
+      index: number,
       text: string,
       dueAtMs: number | null,
     ): Promise<{ ok: boolean }>;
-    delete(id: number): Promise<{ ok: boolean }>;
+    delete(index: number): Promise<{ ok: boolean }>;
   };
   tags: {
     listAll(): Promise<TagRow[]>;
@@ -731,6 +778,24 @@ export interface ScribeAPI {
       }) => void,
     ): () => void;
   };
+  terminal: {
+    /** Create (or replace) the single embedded-terminal PTY session, sized to
+     *  the xterm viewport. Output arrives via onData; end via onExit. */
+    create(opts: {
+      cols: number;
+      rows: number;
+      cwd?: string;
+      initialCommand?: string;
+    }): Promise<void>;
+    input(data: string): Promise<void>;
+    resize(cols: number, rows: number): Promise<void>;
+    kill(): Promise<void>;
+    onData(cb: (data: string) => void): () => void;
+    onExit(
+      cb: (payload: { exitCode: number; signal?: number }) => void,
+    ): () => void;
+  };
+
   llm: {
     generate(
       meetingId: string,
@@ -748,6 +813,11 @@ export interface ScribeAPI {
       meetingId: string;
       variant: ClaudeHandoffVariant;
     }): Promise<ClaudeHandoffResult>;
+    /** Open the Claude desktop app via deep link (claude://code/new) with the
+     *  handoff prompt prefilled but not auto-sent. */
+    openClaudeDeepLink(args: {
+      meetingId: string;
+    }): Promise<{ ok: boolean; error?: string }>;
     onProgress(
       cb: (payload: {
         meetingId: string;
@@ -790,24 +860,6 @@ export interface ScribeAPI {
     }): Promise<{ ok: boolean }>;
     setAnthropicKey(key: string): Promise<{ ok: boolean }>;
     clearAnthropicKey(): Promise<{ ok: boolean }>;
-    getKbFilesystemPath(): Promise<string>;
-    setKbFilesystemPath(p: string): Promise<{ ok: boolean }>;
-    checkKbFilesystem(override?: string): Promise<
-      | {
-          ok: false;
-          reason: "missing" | "not_dir" | "no_access" | "empty" | "error";
-          message: string;
-        }
-      | {
-          ok: true;
-          path: string;
-          files: number;
-          truncated: boolean;
-          size_bytes: number;
-          extensions: Record<string, number>;
-          sample: string[];
-        }
-    >;
     /** Company KB = a user-managed folder. The app reads its git status/history
      *  read-only and writes .md files there; it never commits/pushes/pulls —
      *  the user's own git tooling owns versioning. */
@@ -816,6 +868,9 @@ export interface ScribeAPI {
      *  there; it never commits/pushes — the user's git tooling does). */
     setCompanyKbPath(folderPath: string): Promise<CompanyKbStatus>;
     clearCompanyKbPath(): Promise<CompanyKbStatus>;
+    /** Open a native folder picker; resolves to the chosen absolute path, or
+     *  null if the user cancelled. Does not persist — pair with setCompanyKbPath. */
+    pickKbFolder(): Promise<string | null>;
     /** KB contents grouped by section (company synced / private local) for the
      *  sidebar browser. */
     listKbEntries(): Promise<{ company: KbEntry[]; personal: KbEntry[] }>;

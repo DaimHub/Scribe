@@ -9,7 +9,6 @@ import {
   getNoteForMeeting,
   listSpeakers,
   listTagsForMeeting,
-  listTasks,
   resolveUserDataDir,
   upsertKbNote,
 } from "./db.js";
@@ -64,6 +63,7 @@ interface NoteFrontMatter {
   calendar_event?: NoteCalendarEvent | null;
   action_items?: NoteActionItem[];
   key_points?: string[];
+  scratchpad?: string;
   user_edited?: boolean;
   source?: {
     transcript_shared?: boolean;
@@ -117,9 +117,12 @@ function meetingNotePath(
   repoDir: string,
   fm: NoteFrontMatter,
   kbFolder?: string | null,
+  looseSub: string = "meetings",
 ): string {
-  const sub = kbFolder && kbFolder.trim() ? kbFolder : "meetings";
-  return path.join(repoDir, sub, noteFileName(fm));
+  const sub = kbFolder && kbFolder.trim() ? kbFolder : looseSub;
+  return sub
+    ? path.join(repoDir, sub, noteFileName(fm))
+    : path.join(repoDir, noteFileName(fm));
 }
 
 /** Deep-drop keys whose value is `undefined`. js-yaml (via gray-matter) THROWS
@@ -236,30 +239,20 @@ function renderBody(summary: MeetingSummaryShape | null): string {
   return parts.join("\n").trim();
 }
 
-interface Projection {
-  /** Managed front-matter (DB-derived, buildNote key order, no user_edited). */
+interface Managed {
   fm: NoteFrontMatter;
-  /** Body rendered from the summary (used when rebuilding or creating). */
-  summaryBody: string;
   repo: "company" | "personal";
   kbFolder: string | null;
+  generatedBy: string | undefined;
 }
 
-/** Project a meeting's DB rows into the note's managed front-matter + body.
- *  Returns null for meetings with no shareable notes (raw recordings) — exact
- *  parity with buildNote's skip guard. */
-function project(meetingId: string): Projection | null {
+/** DB-managed front-matter for a meeting (title/visibility/participants/tags/
+ *  calendar/date/duration) — fields the DB owns. EXCLUDES file-owned content
+ *  (body/key_points/action_items/scratchpad). Null if the meeting is gone. */
+function managedFrontmatter(meetingId: string): Managed | null {
   const m = getMeeting(meetingId);
   if (!m) return null;
-  const summary = safeJson<MeetingSummaryShape>(m.summary_json);
-  const bullets = safeJson<string[]>(m.bullets_json) ?? [];
-  const tasks = listTasks(meetingId);
-  if (!summary && bullets.length === 0 && tasks.length === 0) return null;
-
   const speakers = listSpeakers(meetingId);
-  const nameBySpeaker = new Map(
-    speakers.map((s) => [s.speaker_id, s.display_name]),
-  );
   const participants = Array.from(
     new Set(
       speakers.map((s) => s.display_name).filter((n) => !isGenericSpeaker(n)),
@@ -268,20 +261,8 @@ function project(meetingId: string): Projection | null {
   const tags = listTagsForMeeting(meetingId).map((t) => t.name);
   const ev = getLinkedEvent(meetingId);
   const pipeline = safeJson<{ notes?: string }>(m.pipeline_json);
-
-  const actionItems: NoteActionItem[] = tasks.map((t) => ({
-    text: t.text,
-    done: t.done === 1,
-    assignee: t.assignee_speaker_id
-      ? (nameBySpeaker.get(t.assignee_speaker_id) ?? null)
-      : null,
-    priority: t.priority,
-    due: t.due_at_ms ? new Date(t.due_at_ms).toISOString().slice(0, 10) : null,
-  }));
-
   const visibility: "company" | "personal" =
     m.visibility === "company" ? "company" : "personal";
-
   const fm: NoteFrontMatter = {
     id: m.id,
     title: m.title,
@@ -298,106 +279,82 @@ function project(meetingId: string): Projection | null {
           end: new Date(ev.end_at_ms).toISOString(),
         }
       : undefined,
-    action_items: actionItems.length ? actionItems : undefined,
-    key_points: bullets.length ? bullets : undefined,
-    source: {
-      transcript_shared: false,
-      generated_by: pipeline?.notes ?? undefined,
-      generated_at: summary?.generated_at_ms
-        ? new Date(summary.generated_at_ms).toISOString()
-        : undefined,
-    },
   };
+  // NOTE: `source` is deliberately NOT part of the managed overlay — it's
+  // file-owned content. A metadata refresh (writeNote({})) must PRESERVE the
+  // file's existing source (incl. generated_at), exactly like the app's
+  // relocateExistingNote. Only setNoteSummary rewrites source, using
+  // generatedBy below (mirrors the app's writeGeneratedNote).
   return {
     fm,
-    summaryBody: renderBody(summary),
     repo: visibility,
     kbFolder: m.kb_folder ?? null,
+    generatedBy: pipeline?.notes ?? undefined,
   };
 }
 
 // --- Public API -----------------------------------------------------------
 
-/**
- * Materialize a meeting's note file from the current DB state and refresh its
- * kb_notes index row. Call this after a notes-related DB write.
- *
- * - `rebuildBody: true`  (set_summary) — re-render the body from the summary and
- *   clear the user_edited flag (a regenerate, like the app's forced rewrite).
- * - `rebuildBody: false` (bullets / tags / action items / title / visibility /
- *   speakers / calendar) — preserve the existing body verbatim (never clobber a
- *   hand-written note) and only overlay the managed front-matter fields.
- *
- * Handles cross-repo moves (visibility) and renames (title → slug) by deleting
- * the stale file at the note's previous path — the same cleanup the app's
- * materializeMeeting does, minus git. A meeting with no shareable notes is a
- * no-op. Throws on file/IO failure so the tool surfaces it (the DB write has
- * already committed; the app will reconcile the file on next launch).
- */
-export function writeMeetingNote(
-  meetingId: string,
-  opts: { rebuildBody: boolean },
-): void {
-  const proj = project(meetingId);
-  if (!proj) return; // raw recording — nothing shareable to write
-  const paths = resolveKbPaths();
-  const repoDir = proj.repo === "company" ? paths.company : paths.privateDir;
-  // Previous on-disk location from the index, captured BEFORE the upsert
-  // repoints it — lets us clean up the stale copy after a move/rename.
+/** Read a meeting's note straight from its `.md` file (the source of truth). */
+function readNote(meetingId: string): ParsedNote | null {
   const prev = getNoteForMeeting(meetingId);
-  const target = meetingNotePath(repoDir, proj.fm, proj.kbFolder);
-
-  // Read the existing file at its CURRENT location (prev path; target may differ
-  // on a rename/move) to preserve a hand-edited body + any unknown front-matter.
-  const existingPath =
-    prev?.abs_path && existsSync(prev.abs_path)
-      ? prev.abs_path
-      : existsSync(target)
-        ? target
-        : null;
-  let existing: ParsedNote | null = null;
-  if (existingPath) {
-    try {
-      existing = parseNoteContent(readFileSync(existingPath, "utf8"), existingPath);
-    } catch {
-      existing = null;
-    }
+  if (!prev?.abs_path || !existsSync(prev.abs_path)) return null;
+  try {
+    return parseNoteContent(readFileSync(prev.abs_path, "utf8"), prev.abs_path);
+  } catch {
+    return null;
   }
+}
 
-  // Body: rebuild from summary on set_summary or when no file exists yet;
-  // otherwise keep the existing body untouched.
-  const body = opts.rebuildBody || !existing ? proj.summaryBody : existing.body;
+/** Core file write: refresh DB-MANAGED front-matter onto the existing file (or
+ *  init a minimal one), apply a body / front-matter change, write + reindex +
+ *  clean up a moved/renamed copy. Content (body/key_points/action_items/
+ *  scratchpad) is NEVER taken from the DB — only what the caller passes, so an
+ *  MCP edit can't clobber file content the app generated. */
+function writeNote(
+  meetingId: string,
+  opts: {
+    body?: string;
+    mutateFm?: (fm: NoteFrontMatter, managed: Managed) => void;
+    clearUserEdited?: boolean;
+  },
+): void {
+  const managed = managedFrontmatter(meetingId);
+  if (!managed) return;
+  const paths = resolveKbPaths();
+  const repoDir =
+    managed.repo === "company" ? paths.company : paths.privateDir;
+  const prev = getNoteForMeeting(meetingId);
+  const existing = readNote(meetingId);
 
-  // Front-matter: overlay managed fields onto any existing ones (preserves
-  // unknown keys a user added). user_edited is cleared on a body rebuild,
-  // preserved otherwise.
-  const fm: NoteFrontMatter = existing
-    ? { ...existing.frontMatter, ...proj.fm }
-    : { ...proj.fm };
-  if (opts.rebuildBody) delete fm.user_edited;
+  const fm: NoteFrontMatter = { ...(existing?.frontMatter ?? {}), ...managed.fm };
+  let body = existing?.body ?? "";
+  if (opts.body !== undefined) body = opts.body;
+  if (opts.mutateFm) opts.mutateFm(fm, managed);
+  if (opts.clearUserEdited) delete fm.user_edited;
   else if (existing?.frontMatter?.user_edited) fm.user_edited = true;
   else delete fm.user_edited;
 
+  const target = meetingNotePath(
+    repoDir,
+    fm,
+    managed.kbFolder,
+    managed.repo === "personal" ? "" : "meetings",
+  );
   writeNoteFileSync(target, serializeNote(fm, body));
-
-  // Refresh the index row (mirror reindexNoteFile) so reads are immediately
-  // fresh — here and in the app once it observes the file change.
   upsertKbNote({
-    id: proj.fm.id,
-    repo: proj.repo,
+    id: fm.id,
+    repo: managed.repo,
     abs_path: target,
     title: fm.title ?? null,
     date_ms: toMs(typeof fm.date === "string" ? fm.date : undefined),
-    visibility: (fm.visibility as string) ?? proj.repo,
+    visibility: (fm.visibility as string) ?? managed.repo,
     tags_json: JSON.stringify(fm.tags ?? []),
     participants_json: JSON.stringify(fm.participants ?? []),
     action_items_json: JSON.stringify(fm.action_items ?? []),
     frontmatter_json: JSON.stringify(fm),
     body,
   });
-
-  // If the note moved (title → slug, or visibility → repo), drop the stale copy
-  // at its previous path. Best-effort: a failed unlink must not fail the write.
   if (
     prev?.abs_path &&
     path.resolve(prev.abs_path) !== path.resolve(target) &&
@@ -409,6 +366,162 @@ export function writeMeetingNote(
       /* best effort */
     }
   }
+}
+
+/** Refresh only the DB-managed front-matter (title/visibility/tags/participants/
+ *  calendar) onto the file, preserving body + content. Use after a rename /
+ *  visibility / tag / speaker / calendar change. */
+export function refreshNoteFrontmatter(meetingId: string): void {
+  writeNote(meetingId, {});
+}
+
+/** Back-compat alias: callers that refreshed the note after a metadata edit.
+ *  File-native — never re-derives content from the DB (rebuildBody ignored). */
+export function writeMeetingNote(
+  meetingId: string,
+  _opts?: { rebuildBody: boolean },
+): void {
+  writeNote(meetingId, {});
+}
+
+/** Replace the note body from a structured summary (set_summary); clears the
+ *  user_edited freeze like the app's forced regenerate. */
+export function setNoteSummary(
+  meetingId: string,
+  summary: MeetingSummaryShape,
+): void {
+  writeNote(meetingId, {
+    body: renderBody(summary),
+    clearUserEdited: true,
+    mutateFm: (fm, managed) => {
+      fm.source = {
+        transcript_shared: false,
+        generated_by: managed.generatedBy,
+        generated_at: summary.generated_at_ms
+          ? new Date(summary.generated_at_ms).toISOString()
+          : undefined,
+      };
+    },
+  });
+}
+
+/** Set the note's key points (set_bullets). */
+export function setNoteKeyPoints(meetingId: string, bullets: string[]): void {
+  writeNote(meetingId, {
+    mutateFm: (fm) => {
+      fm.key_points = bullets.length ? bullets : undefined;
+    },
+  });
+}
+
+/** Set the note's scratchpad (set_scratchpad). */
+export function setNoteScratchpad(meetingId: string, text: string): void {
+  writeNote(meetingId, {
+    mutateFm: (fm) => {
+      fm.scratchpad = text.trim() ? text : undefined;
+    },
+  });
+}
+
+/** Mutate the note's action items (add / done / delete by index). */
+export function updateNoteActionItems(
+  meetingId: string,
+  mutate: (items: NoteActionItem[]) => NoteActionItem[],
+): void {
+  writeNote(meetingId, {
+    mutateFm: (fm) => {
+      const cur = Array.isArray(fm.action_items) ? fm.action_items : [];
+      const next = mutate(cur.map((i) => ({ ...i })));
+      fm.action_items = next.length ? next : undefined;
+    },
+  });
+}
+
+/** Read a note's content from its file, or null if there's no note file. */
+export function getNoteContent(meetingId: string): {
+  body: string;
+  key_points: string[];
+  action_items: NoteActionItem[];
+  scratchpad: string;
+} | null {
+  const note = readNote(meetingId);
+  if (!note) return null;
+  const fm = note.frontMatter;
+  return {
+    body: note.body,
+    key_points: Array.isArray(fm.key_points)
+      ? (fm.key_points.filter((x) => typeof x === "string") as string[])
+      : [],
+    action_items: Array.isArray(fm.action_items)
+      ? (fm.action_items as NoteActionItem[])
+      : [],
+    scratchpad: typeof fm.scratchpad === "string" ? fm.scratchpad : "",
+  };
+}
+
+/** Sentinel id for the loose personal-tasks note (`<perso>/Tasks.md`). */
+export const PERSONAL_TASKS_ID = "personal-tasks";
+
+function personalTasksPath(): string {
+  return path.join(resolveKbPaths().privateDir, "Tasks.md");
+}
+
+/** Read the personal-tasks list from the sentinel note. */
+export function getPersonalTasks(): NoteActionItem[] {
+  const abs = personalTasksPath();
+  if (!existsSync(abs)) return [];
+  try {
+    const parsed = parseNoteContent(readFileSync(abs, "utf8"), abs);
+    return Array.isArray(parsed.frontMatter.action_items)
+      ? (parsed.frontMatter.action_items as NoteActionItem[])
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Mutate the personal-tasks list (loose todos), stored in `<perso>/Tasks.md`. */
+export function updatePersonalTasks(
+  mutate: (items: NoteActionItem[]) => NoteActionItem[],
+): void {
+  const abs = personalTasksPath();
+  let fm: NoteFrontMatter = {
+    id: PERSONAL_TASKS_ID,
+    title: "Tasks",
+    visibility: "personal",
+  };
+  let items: NoteActionItem[] = [];
+  if (existsSync(abs)) {
+    try {
+      const parsed = parseNoteContent(readFileSync(abs, "utf8"), abs);
+      fm = parsed.frontMatter;
+      if (Array.isArray(fm.action_items)) items = fm.action_items;
+    } catch {
+      /* re-init */
+    }
+  }
+  const next = mutate(items.map((i) => ({ ...i })));
+  const out: NoteFrontMatter = {
+    ...fm,
+    id: PERSONAL_TASKS_ID,
+    title: typeof fm.title === "string" ? fm.title : "Tasks",
+    visibility: "personal",
+    action_items: next.length ? next : undefined,
+  };
+  writeNoteFileSync(abs, serializeNote(out, ""));
+  upsertKbNote({
+    id: PERSONAL_TASKS_ID,
+    repo: "personal",
+    abs_path: abs,
+    title: "Tasks",
+    date_ms: null,
+    visibility: "personal",
+    tags_json: "[]",
+    participants_json: "[]",
+    action_items_json: JSON.stringify(out.action_items ?? []),
+    frontmatter_json: JSON.stringify(out),
+    body: "",
+  });
 }
 
 /** Delete a meeting's note file (from the index location) and its index row.

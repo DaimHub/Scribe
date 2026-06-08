@@ -55,6 +55,9 @@ export const en = {
   "toast.systemAudioTitle": "System audio not captured",
   "toast.systemAudioBody": "Your mic is recording, but the other participants won't be. Grant Screen Recording permission to Scribe, then start the recording again.",
   "toast.openScreenSettings": "Open Screen Recording settings",
+  "toast.micUnavailableTitle": "Microphone access is off",
+  "toast.micUnavailableBody": "Recording won't capture your voice. Grant Microphone permission to Scribe, then start the recording again.",
+  "toast.openMicSettings": "Open Microphone settings",
 
   // Lazy view fallback
   "view.loading": "Loading…",
@@ -313,6 +316,13 @@ export const en = {
   "claudeCode.afterRun":
     "When Claude finishes, re-select the meeting here to see the notes.",
   "claudeCode.loading": "Preparing the command…",
+  "claudeCode.runInTerminal": "Run in Scribe terminal",
+  "claudeCode.openClaudeApp": "Open Claude app",
+  "claudeCode.launching":
+    "Opening Claude… if nothing happens, use Copy or Run in terminal.",
+  "terminal.title": "Terminal",
+  "terminal.restart": "Restart",
+  "terminal.close": "Close terminal",
   "calendar.resyncing": "Syncing…",
   "calendar.view": "Calendar view",
   "calendar.listView": "List view",
@@ -530,22 +540,11 @@ export const en = {
   "settings.ai.anthropic.model.placeholder": "Select a model",
   "settings.ai.anthropic.noModels":
     "No models returned. Check the key and refresh.",
-  "settings.ai.kb.label": "Knowledge base folder",
-  "settings.ai.kb.desc":
-    "Absolute path to a folder the agent can read while writing notes. The agent searches and reads files on demand via MCP. Leave empty to run a plain single-shot summary.",
-  "settings.ai.kb.placeholder": "/Users/you/Notes",
-  "settings.ai.kb.check": "Folder check",
-  "settings.ai.kb.check.desc":
-    "Validate the folder exists, is readable, and contains files. Cheap — no LLM call.",
-  "settings.ai.kb.check.button": "Check",
-  "settings.ai.kb.check.ok": "Looks good",
-  "settings.ai.kb.check.missing": "Path not found",
-  "settings.ai.kb.check.notDir": "Path is not a directory",
-  "settings.ai.kb.check.noAccess": "Not readable",
-  "settings.ai.kb.check.empty": "No readable files",
-  "settings.ai.kb.check.error": "Check failed",
-  "settings.ai.kb.check.sample": "e.g.",
   "settings.ai.companyKb.label": "Company knowledge base",
+  "kbGate.title": "Choose a knowledge-base folder",
+  "kbGate.desc":
+    "Recording and note generation are off until you pick the folder where Scribe writes your notes.",
+  "kbGate.chooseFolder": "Choose folder…",
   "settings.ai.companyKb.repoLabel": "Folder",
   "settings.ai.companyKb.desc":
     "Point Scribe at a folder you manage (a git clone, a synced folder, or an Obsidian vault). Scribe writes meeting notes there; you (or your git tooling) handle commit & push.",
@@ -643,7 +642,7 @@ export const en = {
   // Settings — Claude skill
   "settings.mcp.skill.title": "Claude skill",
   "settings.mcp.skill.desc":
-    "Install the `scribe-mcp` skill globally for Claude Desktop and Claude Code. The skill teaches Claude when to use Scribe's MCP tools — listing meetings, rewriting summaries, bulk-adding action items — and how to combine them with your Symphonics vocabulary.",
+    "Install the `scribe-mcp` skill globally for Claude Desktop and Claude Code. The skill teaches Claude when to use Scribe's MCP tools — listing meetings, rewriting summaries, bulk-adding action items — and how to combine them with your own domain vocabulary.",
   "settings.mcp.skill.status": "Status",
   "settings.mcp.skill.status.desc":
     "Whether the bundled skill matches what's installed under ~/.claude/skills/.",
@@ -703,7 +702,7 @@ export const en = {
   "palette.lang.de": "Language: Deutsch",
 
   // Top bar
-  "topbar.refresh": "Refresh page",
+  "topbar.terminal": "Terminal",
   "topbar.transcription.label": "Transcription mode",
   "topbar.transcription.local": "Local · Whisper",
   "topbar.transcription.online": "Online · Meet",

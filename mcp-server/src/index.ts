@@ -9,12 +9,9 @@ import {
   attachTagToMeeting,
   clearLinkForMeeting,
   createFolder,
-  createPersonalTask,
-  deleteActionItem,
   deleteFolder,
   deleteMeeting,
   deletePerson,
-  deletePersonalTask,
   deleteTag,
   detachTagFromMeeting,
   findOrCreateTag,
@@ -24,21 +21,18 @@ import {
   getMeeting,
   getNoteForMeeting,
   getPerson,
-  getPersonalTask,
   getPersonRow,
   getTag,
-  getTask,
   linkCalendarEventToMeeting,
+  listAllNoteActionItems,
   listAllTags,
   listCalendarEvents,
   listFolders,
   listMeetingIdsForTag,
   listMeetings,
   listMeetingsForPerson,
-  listPersonalTasks,
   listSpeakers,
   listTagsForMeeting,
-  listTasksAggregated,
   listTranscript,
   listVoiceLibrary,
   markPersonAsMe,
@@ -50,30 +44,30 @@ import {
   renameSpeaker,
   renameTag,
   resolveDbPath,
-  resolveUserDataDir,
+  resolveMediaDir,
   searchMeetings,
-  setActionItemDone,
-  setBullets,
   setMeetingPinned,
   setMeetingTitle,
   setMeetingVisibility,
   setPersonEmail,
-  setPersonalTaskDone,
-  setScratchpad,
   setStatus,
-  setSummary,
   setTagColor,
-  setTaskAssignee,
-  setTaskDueDate,
-  setTaskPriority,
   transaction,
-  updatePersonalTask,
   updatePipeline,
-  updateTaskText,
   type MeetingRow,
   type SpeakerRow,
 } from "./db.js";
-import { deleteMeetingNote, writeMeetingNote } from "./kb-notes.js";
+import {
+  deleteMeetingNote,
+  getNoteContent,
+  getPersonalTasks,
+  setNoteKeyPoints,
+  setNoteScratchpad,
+  setNoteSummary,
+  updateNoteActionItems,
+  updatePersonalTasks,
+  writeMeetingNote,
+} from "./kb-notes.js";
 
 const VERSION = "0.1.0";
 
@@ -92,6 +86,11 @@ const NOTES_BADGE = "Claude · MCP";
 
 function trimMeeting(m: MeetingRow): Record<string, unknown> {
   const pipeline = m.pipeline_json ? safeJson(m.pipeline_json) : null;
+  // File-native: a meeting "has a summary" when its Markdown note has a body.
+  // The legacy DB columns (summary_json/bullets_json/scratchpad) are dormant —
+  // note content is fetched via get_summary / get_meeting (key_points,
+  // scratchpad) which read the .md file, not these rows.
+  const note = getNoteForMeeting(m.id);
   return {
     id: m.id,
     title: m.title,
@@ -101,9 +100,8 @@ function trimMeeting(m: MeetingRow): Record<string, unknown> {
     status: m.status,
     pinned: m.pinned === 1,
     folder_id: m.folder_id,
-    has_summary: m.summary_json !== null,
-    bullets: m.bullets_json ? safeJson(m.bullets_json) : null,
-    scratchpad: m.scratchpad,
+    has_summary: !!note?.body,
+    has_note: !!note,
     notes_template_id: m.notes_template_id,
     pipeline,
   };
@@ -185,7 +183,7 @@ server.registerTool(
   "get_meeting",
   {
     description:
-      "Get full metadata for one meeting: title, status, speakers, tags, the linked calendar event (if any), plus the meeting's key points (meeting.bullets — the condensed TL;DR) and free-form scratch pad (meeting.scratchpad). Does NOT include the transcript — call get_transcript separately when you need the words; the full summary lives in get_summary.",
+      "Get full metadata for one meeting: title, status, speakers, tags, the linked calendar event (if any), plus the note's key_points (the condensed TL;DR) and free-form scratchpad — both file-native, read from the meeting's Markdown note (not the DB). Does NOT include the transcript — call get_transcript when you need the words; the full summary body + action items live in get_summary / get_action_items.",
     inputSchema: {
       id: z.string().describe("Meeting id (UUID)."),
     },
@@ -201,10 +199,13 @@ server.registerTool(
     }));
     const linkedEvent = getLinkedEvent(id);
     const note = getNoteForMeeting(id);
+    const content = getNoteContent(id);
     return ok({
       meeting: trimMeeting(m),
       speakers,
       tags,
+      key_points: content?.key_points ?? [],
+      scratchpad: content?.scratchpad ?? "",
       note_file: note ? { repo: note.repo, path: note.abs_path } : null,
       linked_event: linkedEvent
         ? {
@@ -306,7 +307,7 @@ server.registerTool(
   "get_meetings",
   {
     description:
-      "Bulk fetch full metadata + summary for multiple meetings by id in a single call. Use this when you need to compare or report on several meetings — e.g. after search_meetings returns 5 hits and you want metadata for each. Each entry includes the same shape as get_meeting plus the parsed summary (when present). Missing ids are returned with found=false rather than throwing. Same markdown semantics as get_summary: each entry's summary.full_summary, summary.sections[].content, summary.decisions[], and summary.executive_summary[].detail are GFM markdown; topic and section title are plain text.",
+      "Bulk fetch metadata + notes for multiple meetings by id in a single call. Use this to compare or report on several meetings — e.g. after search_meetings returns 5 hits. Each entry has the same metadata shape as get_meeting plus a `summary` field with the same dual shape as get_summary: { source: \"file\", repo, markdown } when a file-native KB note exists (markdown is the full GFM note body), else { source: \"db\", summary: { executive_summary, full_summary, sections, decisions } } for pre-migration meetings (prose fields are GFM markdown), or null if unprocessed. Missing ids are returned with found=false rather than throwing.",
     inputSchema: {
       ids: z
         .array(z.string())
@@ -322,6 +323,7 @@ server.registerTool(
       const m = getMeeting(id);
       if (!m) return { id, found: false };
       const linked = getLinkedEvent(id);
+      const note = getNoteForMeeting(id);
       return {
         id,
         found: true,
@@ -332,7 +334,13 @@ server.registerTool(
           name: t.name,
           auto: t.auto === 1,
         })),
-        summary: m.summary_json ? safeJson(m.summary_json) : null,
+        // File-native: prefer the Markdown note body; fall back to the legacy
+        // structured summary only for meetings that predate the migration.
+        summary: note?.body
+          ? { source: "file", repo: note.repo, markdown: note.body }
+          : m.summary_json
+            ? { source: "db", summary: safeJson(m.summary_json) }
+            : null,
         linked_event: linked
           ? {
               id: linked.id,
@@ -379,24 +387,25 @@ server.registerTool(
     },
   },
   async ({ meeting_id, open_only, since_ms, limit }) => {
-    const rows = listTasksAggregated({
+    const rows = listAllNoteActionItems({
       meetingId: meeting_id,
       openOnly: open_only,
       sinceMs: since_ms,
       limit,
     });
+    // Items are file-native: identified by (meeting_id, index) — pass those to
+    // set_action_items_done / delete_action_items. `assignee` is a display name.
     return ok(
       rows.map((r) => ({
-        id: r.id,
         meeting_id: r.meeting_id,
+        index: r.index,
         meeting_title: r.meeting_title,
         meeting_started_at_ms: r.meeting_started_at_ms,
-        assignee_speaker_id: r.assignee_speaker_id,
-        assignee_name: r.assignee_name,
+        assignee: r.assignee,
         text: r.text,
-        done: r.done === 1,
+        done: r.done,
         priority: r.priority,
-        due_at_ms: r.due_at_ms,
+        due: r.due,
       })),
     );
   },
@@ -539,7 +548,7 @@ server.registerTool(
   "set_summary",
   {
     description:
-      "Replace a meeting's AI-generated summary. Use this after rewriting notes with extra context (e.g. Symphonics vocabulary). This is the terminal step of processing a meeting over MCP: it flips the meeting's status to `done` and stamps a \"Claude · MCP\" notes badge — the same end state the in-app Process meeting pass produces — so a meeting summarized this way no longer looks unprocessed (stuck at `diarized`). PROSE FIELDS ACCEPT MARKDOWN — full_summary, sections[].content, decisions[], and each executive_summary[].detail are rendered as GFM markdown in the Scribe UI (bold, italics, lists, links, inline code, tables). Keep executive_summary[].topic and sections[].title as plain text — they render as headings already. Do not wrap whole sections in code fences and do not invent your own h1/h2 headings (titles render as headings). The Scribe app will see the new summary on next reload — open meetings won't refresh live.",
+      "Replace a meeting's AI-generated summary. Use this after rewriting notes with extra context (e.g. your domain-specific vocabulary). This is the terminal step of processing a meeting over MCP: it flips the meeting's status to `done` and stamps a \"Claude · MCP\" notes badge — the same end state the in-app Process meeting pass produces — so a meeting summarized this way no longer looks unprocessed (stuck at `diarized`). PROSE FIELDS ACCEPT MARKDOWN — full_summary, sections[].content, decisions[], and each executive_summary[].detail are rendered as GFM markdown in the Scribe UI (bold, italics, lists, links, inline code, tables). Keep executive_summary[].topic and sections[].title as plain text — they render as headings already. Do not wrap whole sections in code fences and do not invent your own h1/h2 headings (titles render as headings). The Scribe app will see the new summary on next reload — open meetings won't refresh live.",
     inputSchema: {
       meeting_id: z.string().describe("Meeting id."),
       executive_summary: z
@@ -603,23 +612,23 @@ server.registerTool(
         // meeting never lands half-processed. notes_usage from any prior
         // in-app generation is cleared: the MCP path emits no token report,
         // and stale counts under a "Claude · MCP" badge would mislead.
+        // Meeting metadata (badge + status) stays in the DB; the summary itself
+        // is written straight to the .md (source of truth). Body rebuilt from
+        // the new summary; clears user_edited like a forced regenerate.
         transaction(() => {
-          setSummary(meeting_id, {
-            executive_summary,
-            full_summary,
-            sections,
-            decisions,
-          });
           updatePipeline(meeting_id, {
             notes: NOTES_BADGE,
             notes_usage: undefined,
           });
           setStatus(meeting_id, "done");
         });
-        // Write the file-native note (source of truth) + refresh the index, so
-        // the summary lands in the .md even with the app closed. Body rebuilt
-        // from the new summary; clears user_edited like a forced regenerate.
-        writeMeetingNote(meeting_id, { rebuildBody: true });
+        setNoteSummary(meeting_id, {
+          executive_summary,
+          full_summary,
+          sections,
+          decisions,
+          generated_at_ms: Date.now(),
+        });
         return {
           meeting_id,
           updated: true,
@@ -650,9 +659,8 @@ server.registerTool(
     return runWrite("set_bullets", { meeting_id, n: bullets.length }, () => {
       const m = getMeeting(meeting_id);
       if (!m) throw new Error(`No meeting with id ${meeting_id}`);
-      setBullets(meeting_id, bullets);
-      // Patch the note's key_points front-matter (body preserved).
-      writeMeetingNote(meeting_id, { rebuildBody: false });
+      // Write the key points straight to the note front-matter (body preserved).
+      setNoteKeyPoints(meeting_id, bullets);
       return { meeting_id, count: bullets.length };
     });
   },
@@ -676,7 +684,7 @@ server.registerTool(
     return runWrite("set_scratchpad", { meeting_id, length: text.length }, () => {
       const m = getMeeting(meeting_id);
       if (!m) throw new Error(`No meeting with id ${meeting_id}`);
-      setScratchpad(meeting_id, text);
+      setNoteScratchpad(meeting_id, text);
       return { meeting_id, length: text.length };
     });
   },
@@ -739,18 +747,24 @@ server.registerTool(
       () => {
         const m = getMeeting(meeting_id);
         if (!m) throw new Error(`No meeting with id ${meeting_id}`);
-        const tasks = transaction(() =>
-          items.map((it) =>
-            addActionItem({
-              meetingId: meeting_id,
-              text: it.text,
-              assigneeSpeakerId: it.assignee_speaker_id ?? null,
-            }),
-          ),
+        // File action items store an assignee NAME, not a speaker FK — resolve
+        // any speaker id to its display name.
+        const nameBySpeaker = new Map(
+          listSpeakers(meeting_id).map((s) => [s.speaker_id, s.display_name]),
         );
-        // Reflect the new action items in the note's front-matter.
-        writeMeetingNote(meeting_id, { rebuildBody: false });
-        return { meeting_id, count: tasks.length, tasks };
+        updateNoteActionItems(meeting_id, (existing) => [
+          ...existing,
+          ...items.map((it) => ({
+            text: it.text,
+            done: false,
+            assignee: it.assignee_speaker_id
+              ? (nameBySpeaker.get(it.assignee_speaker_id) ?? null)
+              : null,
+            priority: 0,
+            due: null,
+          })),
+        ]);
+        return { meeting_id, count: items.length };
       },
     );
   },
@@ -760,12 +774,16 @@ server.registerTool(
   "set_action_items_done",
   {
     description:
-      "Mark one or many tasks done / not done in a single atomic call. Each update has a task_id and a boolean done. Rolls back on any error.",
+      "Mark a meeting's action items done / not done. Action items are file-native and identified POSITIONALLY by their 0-based `index` in the meeting's list (from get_action_items). Pass the meeting_id and an array of { index, done }. Rolls back on any error.",
     inputSchema: {
+      meeting_id: z.string().describe("Meeting the action items belong to."),
       updates: z
         .array(
           z.object({
-            task_id: z.number().int(),
+            index: z
+              .number()
+              .int()
+              .describe("0-based position in the meeting's action_items."),
             done: z.boolean(),
           }),
         )
@@ -773,25 +791,20 @@ server.registerTool(
         .max(200),
     },
   },
-  async ({ updates }) => {
+  async ({ meeting_id, updates }) => {
     return runWrite(
       "set_action_items_done",
-      { count: updates.length },
+      { meeting_id, count: updates.length },
       () => {
-        const affected = new Set<string>();
-        transaction(() => {
+        if (!getMeeting(meeting_id))
+          throw new Error(`No meeting with id ${meeting_id}`);
+        updateNoteActionItems(meeting_id, (items) => {
           for (const u of updates) {
-            const existing = getTask(u.task_id);
-            if (!existing) {
-              throw new Error(`No task with id ${u.task_id}`);
-            }
-            affected.add(existing.meeting_id);
-            setActionItemDone(u.task_id, u.done);
+            if (items[u.index]) items[u.index].done = u.done;
           }
+          return items;
         });
-        // Re-materialize each touched meeting's note (action_items front-matter).
-        for (const id of affected) writeMeetingNote(id, { rebuildBody: false });
-        return { count: updates.length, updates };
+        return { meeting_id, count: updates.length };
       },
     );
   },
@@ -801,26 +814,30 @@ server.registerTool(
   "delete_action_items",
   {
     description:
-      "Permanently delete one or many tasks in a single atomic call. No undo — prefer set_action_items_done with done=true when in doubt. Rolls back on any error.",
+      "Permanently delete a meeting's action items by their 0-based `index` (from get_action_items). Pass meeting_id + indices. No undo — prefer set_action_items_done with done=true when in doubt. NOTE: indices shift after a delete, so delete in one call (handled correctly) rather than across calls.",
     inputSchema: {
-      task_ids: z.array(z.number().int()).min(1).max(200),
+      meeting_id: z.string().describe("Meeting the action items belong to."),
+      indices: z
+        .array(z.number().int())
+        .min(1)
+        .max(200)
+        .describe("0-based positions in the meeting's action_items to delete."),
     },
   },
-  async ({ task_ids }) => {
-    return runWrite("delete_action_items", { count: task_ids.length }, () => {
-      const affected = new Set<string>();
-      transaction(() => {
-        for (const id of task_ids) {
-          const existing = getTask(id);
-          if (!existing) throw new Error(`No task with id ${id}`);
-          affected.add(existing.meeting_id);
-          deleteActionItem(id);
-        }
-      });
-      // Re-materialize each touched meeting's note (action_items front-matter).
-      for (const id of affected) writeMeetingNote(id, { rebuildBody: false });
-      return { count: task_ids.length, deleted: task_ids };
-    });
+  async ({ meeting_id, indices }) => {
+    return runWrite(
+      "delete_action_items",
+      { meeting_id, count: indices.length },
+      () => {
+        if (!getMeeting(meeting_id))
+          throw new Error(`No meeting with id ${meeting_id}`);
+        const drop = new Set(indices);
+        updateNoteActionItems(meeting_id, (items) =>
+          items.filter((_, i) => !drop.has(i)),
+        );
+        return { meeting_id, count: indices.length };
+      },
+    );
   },
 );
 
@@ -951,7 +968,7 @@ server.registerTool(
   "list_personal_tasks",
   {
     description:
-      "List the user's standalone personal to-dos — the global task list NOT tied to any meeting (Scribe's Personal tasks view). Returns id, text, done, due date. For meeting action items use get_action_items instead.",
+      "List the user's standalone personal to-dos — the global task list NOT tied to any meeting (Scribe's Personal tasks view). File-native: items live in `<perso>/Tasks.md`. Returns 0-based `index` (identity for update/delete), text, done, due (YYYY-MM-DD). For meeting action items use get_action_items instead.",
     inputSchema: {
       open_only: z
         .boolean()
@@ -960,17 +977,16 @@ server.registerTool(
     },
   },
   async ({ open_only }) => {
-    const rows = listPersonalTasks().filter((r) =>
-      open_only ? r.done === 0 : true,
-    );
     return ok(
-      rows.map((r) => ({
-        id: r.id,
-        text: r.text,
-        done: r.done === 1,
-        due_at_ms: r.due_at_ms,
-        created_at_ms: r.created_at_ms,
-      })),
+      getPersonalTasks()
+        .map((it, index) => ({
+          index,
+          text: it.text,
+          done: !!it.done,
+          due: it.due ?? null,
+          priority: it.priority ?? 0,
+        }))
+        .filter((r) => (open_only ? !r.done : true)),
     );
   },
 );
@@ -1064,10 +1080,17 @@ server.registerTool(
   },
   async ({ items }) => {
     return runWrite("add_personal_tasks", { count: items.length }, () => {
-      const tasks = transaction(() =>
-        items.map((it) => createPersonalTask(it.text, it.due_at_ms ?? null)),
-      );
-      return { count: tasks.length, tasks };
+      updatePersonalTasks((cur) => [
+        ...cur,
+        ...items.map((it) => ({
+          text: it.text,
+          done: false,
+          due: it.due_at_ms
+            ? new Date(it.due_at_ms).toISOString().slice(0, 10)
+            : null,
+        })),
+      ]);
+      return { count: items.length };
     });
   },
 );
@@ -1076,12 +1099,15 @@ server.registerTool(
   "update_personal_tasks",
   {
     description:
-      "Update one or many personal to-dos in a single atomic call. For each item set any of: done, text, due_at_ms (epoch ms, null clears). Omitted fields are left unchanged. Rolls back on any error.",
+      "Update one or many personal to-dos (file-native, identified by 0-based `index` from list_personal_tasks) in a single atomic call. For each item set any of: done, text, due_at_ms (epoch ms, null clears → stored as YYYY-MM-DD). Omitted fields are left unchanged. Rolls back on any error.",
     inputSchema: {
       updates: z
         .array(
           z.object({
-            id: z.number().int(),
+            index: z
+              .number()
+              .int()
+              .describe("0-based position from list_personal_tasks."),
             done: z.boolean().optional(),
             text: z.string().min(1).max(500).optional(),
             due_at_ms: z.number().int().nullable().optional(),
@@ -1093,19 +1119,18 @@ server.registerTool(
   },
   async ({ updates }) => {
     return runWrite("update_personal_tasks", { count: updates.length }, () => {
-      transaction(() => {
+      updatePersonalTasks((items) => {
         for (const u of updates) {
-          const existing = getPersonalTask(u.id);
-          if (!existing) throw new Error(`No personal task with id ${u.id}`);
-          if (u.done !== undefined) setPersonalTaskDone(u.id, u.done);
-          if (u.text !== undefined || u.due_at_ms !== undefined) {
-            updatePersonalTask(
-              u.id,
-              u.text ?? existing.text,
-              u.due_at_ms !== undefined ? u.due_at_ms : existing.due_at_ms,
-            );
-          }
+          const it = items[u.index];
+          if (!it) continue;
+          if (u.done !== undefined) it.done = u.done;
+          if (u.text !== undefined) it.text = u.text;
+          if (u.due_at_ms !== undefined)
+            it.due = u.due_at_ms
+              ? new Date(u.due_at_ms).toISOString().slice(0, 10)
+              : null;
         }
+        return items;
       });
       return { count: updates.length };
     });
@@ -1116,21 +1141,20 @@ server.registerTool(
   "delete_personal_tasks",
   {
     description:
-      "Permanently delete one or many personal to-dos in a single atomic call. No undo. Rolls back on any error.",
+      "Permanently delete one or many personal to-dos (file-native, identified by 0-based `index` from list_personal_tasks) in a single atomic call. No undo. Rolls back on any error.",
     inputSchema: {
-      ids: z.array(z.number().int()).min(1).max(200),
+      indices: z
+        .array(z.number().int())
+        .min(1)
+        .max(200)
+        .describe("0-based positions from list_personal_tasks."),
     },
   },
-  async ({ ids }) => {
-    return runWrite("delete_personal_tasks", { count: ids.length }, () => {
-      transaction(() => {
-        for (const id of ids) {
-          const existing = getPersonalTask(id);
-          if (!existing) throw new Error(`No personal task with id ${id}`);
-          deletePersonalTask(id);
-        }
-      });
-      return { count: ids.length, deleted: ids };
+  async ({ indices }) => {
+    return runWrite("delete_personal_tasks", { count: indices.length }, () => {
+      const drop = new Set(indices);
+      updatePersonalTasks((items) => items.filter((_, i) => !drop.has(i)));
+      return { count: indices.length, deleted: indices };
     });
   },
 );
@@ -1141,44 +1165,52 @@ server.registerTool(
   "update_action_items",
   {
     description:
-      "Update fields of one or many meeting action items in a single atomic call. For each item set any of: text, done, priority (0=none, 1=low, 2=medium, 3=high), due_at_ms (epoch ms, null clears), assignee_speaker_id (a speaker_id of that task's meeting, or null to unassign). Omitted fields are unchanged. For pure done toggles set_action_items_done also works. Rolls back on any error.",
+      "Update fields of a meeting's action items (file-native, identified by 0-based `index` from get_action_items). For each item set any of: text, done, priority (0=none, 1=low, 2=medium, 3=high), due_at_ms (epoch ms, null clears → stored as YYYY-MM-DD), assignee (display NAME, or null to unassign). Omitted fields are unchanged. Rolls back on any error.",
     inputSchema: {
+      meeting_id: z.string().describe("Meeting the action items belong to."),
       updates: z
         .array(
           z.object({
-            task_id: z.number().int(),
+            index: z
+              .number()
+              .int()
+              .describe("0-based position in the meeting's action_items."),
             text: z.string().min(1).max(500).optional(),
             done: z.boolean().optional(),
             priority: z.number().int().min(0).max(3).optional(),
             due_at_ms: z.number().int().nullable().optional(),
-            assignee_speaker_id: z.string().nullable().optional(),
+            assignee: z.string().nullable().optional(),
           }),
         )
         .min(1)
         .max(200),
     },
   },
-  async ({ updates }) => {
-    return runWrite("update_action_items", { count: updates.length }, () => {
-      const affected = new Set<string>();
-      transaction(() => {
-        for (const u of updates) {
-          const existing = getTask(u.task_id);
-          if (!existing) throw new Error(`No task with id ${u.task_id}`);
-          affected.add(existing.meeting_id);
-          if (u.text !== undefined) updateTaskText(u.task_id, u.text);
-          if (u.done !== undefined) setActionItemDone(u.task_id, u.done);
-          if (u.priority !== undefined) setTaskPriority(u.task_id, u.priority);
-          if (u.due_at_ms !== undefined) setTaskDueDate(u.task_id, u.due_at_ms);
-          if (u.assignee_speaker_id !== undefined) {
-            setTaskAssignee(u.task_id, u.assignee_speaker_id);
+  async ({ meeting_id, updates }) => {
+    return runWrite(
+      "update_action_items",
+      { meeting_id, count: updates.length },
+      () => {
+        if (!getMeeting(meeting_id))
+          throw new Error(`No meeting with id ${meeting_id}`);
+        updateNoteActionItems(meeting_id, (items) => {
+          for (const u of updates) {
+            const it = items[u.index];
+            if (!it) continue;
+            if (u.text !== undefined) it.text = u.text;
+            if (u.done !== undefined) it.done = u.done;
+            if (u.priority !== undefined) it.priority = u.priority;
+            if (u.due_at_ms !== undefined)
+              it.due = u.due_at_ms
+                ? new Date(u.due_at_ms).toISOString().slice(0, 10)
+                : null;
+            if (u.assignee !== undefined) it.assignee = u.assignee;
           }
-        }
-      });
-      // Re-materialize each touched meeting's note (action_items front-matter).
-      for (const id of affected) writeMeetingNote(id, { rebuildBody: false });
-      return { count: updates.length };
-    });
+          return items;
+        });
+        return { meeting_id, count: updates.length };
+      },
+    );
   },
 );
 
@@ -1542,7 +1574,7 @@ server.registerTool(
       // Best-effort removal of the on-disk audio dir, mirroring
       // electron/ipc/meetings.ts. Fire-and-forget: a failed unlink must not
       // fail the DB delete that already committed.
-      const dir = path.join(resolveUserDataDir(), "meetings", meeting_id);
+      const dir = resolveMediaDir(meeting_id);
       void rm(dir, { recursive: true, force: true }).catch(() => undefined);
       return { meeting_id, deleted: true };
     });

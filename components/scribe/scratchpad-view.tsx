@@ -17,7 +17,7 @@ export function ScratchpadView({ detail }: { detail: MeetingDetail }) {
     <ScratchpadEditor
       key={detail.meeting.id}
       meetingId={detail.meeting.id}
-      initial={detail.meeting.scratchpad ?? ""}
+      initial={detail.note?.scratchpad ?? ""}
     />
   );
 }

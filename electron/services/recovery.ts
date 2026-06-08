@@ -1,7 +1,7 @@
-import { app } from "electron";
 import path from "node:path";
 import { initDb, finalizeMeeting, setStatus, type MeetingRow } from "./db.js";
 import { recoverWavFile } from "./wav-writer.js";
+import { mediaRoot } from "./vault-paths.js";
 
 /**
  * Find meetings left in `status='recording'` from a prior session (app crash
@@ -21,7 +21,7 @@ export async function recoverInterruptedMeetings(): Promise<{
 
   if (rows.length === 0) return { recovered: 0, abandoned: 0 };
 
-  const meetingsRoot = path.join(app.getPath("userData"), "meetings");
+  const meetingsRoot = mediaRoot();
   let recovered = 0;
   let abandoned = 0;
 

@@ -130,6 +130,10 @@ interface Settings {
   /** Set once the existing SQLite meetings have been exported to .md files
    *  (one-time migration to the file-native note layer). */
   kb_migrated?: boolean;
+  /** Set once existing DB note content (summary/bullets/tasks/scratchpad) has
+   *  been backfilled into the file-native .md files (one-time, before the DB
+   *  note columns/tables are retired). */
+  kb_notes_backfilled?: boolean;
   notes_templates?: NotesTemplatesState;
   /** Gate for write tools exposed by the bundled MCP server. The MCP server
    *  reads settings.json directly on every write call, so this can be
@@ -427,20 +431,16 @@ export async function setTranscriptionMode(
 }
 
 export async function getKbFilesystemPath(): Promise<string | null> {
-  const s = await load();
-  const v = s.kb_filesystem_path?.trim();
-  return v ? v : null;
+  // Merged into a single KB folder: the notes agent reads the very folder where
+  // notes are written + git-tracked (kb_company_path). Kept as a thin alias so
+  // existing readers (llm.ts agent-gate/primer/MCP, claude-handoff, terminal
+  // cwd) need no changes.
+  return getKbCompanyPath();
 }
 
 export async function setKbFilesystemPath(p: string | null): Promise<void> {
-  const s = await load();
-  const trimmed = p?.trim();
-  if (!trimmed) {
-    delete s.kb_filesystem_path;
-  } else {
-    s.kb_filesystem_path = trimmed;
-  }
-  await save(s);
+  // Redirect to the company-path setter so the two legacy keys can't desync.
+  await setKbCompanyPath(p);
 }
 
 export async function getKbMigrated(): Promise<boolean> {
@@ -454,9 +454,32 @@ export async function setKbMigrated(v: boolean): Promise<void> {
   await save(s);
 }
 
+export async function getNotesBackfilled(): Promise<boolean> {
+  const s = await load();
+  return s.kb_notes_backfilled === true;
+}
+
+export async function setNotesBackfilled(v: boolean): Promise<void> {
+  const s = await load();
+  s.kb_notes_backfilled = v;
+  await save(s);
+}
+
 export async function getKbCompanyPath(): Promise<string | null> {
   const s = await load();
-  const v = s.kb_company_path?.trim();
+  let v = s.kb_company_path?.trim();
+  // Back-compat: legacy single-folder users only had kb_filesystem_path. Adopt
+  // it as the canonical KB folder once, then it drives everything (notes, git,
+  // perso/, and the agent read-root) and the legacy key is dropped.
+  if (!v) {
+    const legacy = s.kb_filesystem_path?.trim();
+    if (legacy) {
+      s.kb_company_path = legacy;
+      delete s.kb_filesystem_path;
+      await save(s);
+      v = legacy;
+    }
+  }
   return v ? v : null;
 }
 
