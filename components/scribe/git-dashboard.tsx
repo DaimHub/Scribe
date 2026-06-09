@@ -1,13 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useT } from "@/lib/i18n";
 import { useScribe } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  ArrowDown01Icon,
-  ArrowRight01Icon,
   Doc01Icon,
   Folder01Icon,
   FolderLibraryIcon,
@@ -20,30 +18,24 @@ import type {
   KbChange,
   KbDiff,
   KbEntry,
-  KbTreeNode,
   MeetingRow,
 } from "@/lib/scribe-global";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  KB_DRAG_MIME,
-  decodeKbDrag,
-  encodeKbDrag,
-  useKbMove,
-  type KbSection,
-} from "@/lib/kb-dnd";
+import { useKbMove, type KbSection } from "@/lib/kb-dnd";
 import { useKbCrossSectionMove } from "@/components/scribe/kb-cross-section-dialog";
-import {
-  countFiles,
-  looseMeetings,
-  meetingsInFolder,
-  relTo,
-} from "@/lib/kb-tree";
 import {
   GitStatusBadge,
   gitStatusClass,
   useKbGitStatusCtx,
 } from "@/lib/kb-git-status";
+import { TreeView } from "@/components/ui/tree-view";
+import {
+  buildKbTreeData,
+  resolveKbDrop,
+  type KbItemMeta,
+  type KbTreeSnapshot,
+} from "@/lib/kb-tree-data";
 
 type Commit = {
   repo: "company" | "personal";
@@ -64,7 +56,6 @@ export function GitDashboard() {
   const openDoc = useScribe((s) => s.openDoc);
   const meetings = useScribe((s) => s.meetings);
   const selectMeeting = useScribe((s) => s.selectMeeting);
-  const git = useKbGitStatusCtx();
   const handleMove = useKbMove();
   const { requestCross, crossDialog } = useKbCrossSectionMove();
   // Wrap the raw move with the Perso↔Team confirmation; `to` is the drop
@@ -83,15 +74,7 @@ export function GitDashboard() {
     company: KbEntry[];
     personal: KbEntry[];
   } | null>(null);
-  const [tree, setTree] = useState<{
-    companyRoot: string;
-    personalRoot: string;
-    company: KbTreeNode[];
-    personal: KbTreeNode[];
-  } | null>(null);
-  // Absolute path of the folder/section-root currently under a drag (for the
-  // drop-highlight ring); null when nothing is being hovered.
-  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [tree, setTree] = useState<KbTreeSnapshot | null>(null);
   const [commits, setCommits] = useState<Commit[] | null>(null);
 
   const reload = useCallback(() => {
@@ -119,21 +102,31 @@ export function GitDashboard() {
     return () => off?.();
   }, [reload]);
 
-  const meetingCount = (items: KbEntry[]) =>
-    items.filter((e) => e.kind === "meeting").length;
-
-  // The meetings whose note is actually materialized in this repo (i.e. tracked
-  // by git) — the ids the KB index lists as meeting notes for that section. We
-  // pull kb_folder/title from the store and place them in their folders, so the
-  // Git view mirrors the committed notes (not every diarized-but-unwritten one).
-  const notedMeetings = (repo: "company" | "personal"): MeetingRow[] => {
-    const ids = new Set(
-      (entries?.[repo] ?? [])
-        .filter((e) => e.kind === "meeting" && e.meetingId)
-        .map((e) => e.meetingId as string),
-    );
-    return meetings.filter((m) => ids.has(m.id));
-  };
+  // The meetings whose note is actually materialized in a repo (tracked by git)
+  // — the ids the KB index lists as meeting notes for that section. We pull
+  // title/kb_folder from the store and merge them into their folders, so the Git
+  // view mirrors the committed notes (not every diarized-but-unwritten one).
+  const labels = useMemo(
+    () => ({
+      company: t("kbSection.company"),
+      personal: t("kbSection.personal"),
+    }),
+    [t],
+  );
+  const { items, meta } = useMemo(() => {
+    const noted = (repo: "company" | "personal"): MeetingRow[] => {
+      const ids = new Set(
+        (entries?.[repo] ?? [])
+          .filter((e) => e.kind === "meeting" && e.meetingId)
+          .map((e) => e.meetingId as string),
+      );
+      return meetings.filter((m) => ids.has(m.id));
+    };
+    return buildKbTreeData(tree, noted("company"), noted("personal"), labels, {
+      expandTopFolders: true,
+      meetingsDraggable: false,
+    });
+  }, [tree, entries, meetings, labels]);
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -191,109 +184,25 @@ export function GitDashboard() {
         <h3 className="text-sm font-semibold tracking-tight">
           {t("git.structure")}
         </h3>
-        {(["company", "personal"] as const).map((repo) => {
-          const items = entries?.[repo] ?? [];
-          const nodes = tree?.[repo] ?? [];
-          const sectionRoot =
-            repo === "company" ? tree?.companyRoot : tree?.personalRoot;
-          const mtgs = notedMeetings(repo);
-          // Meetings not filed under any existing folder render at the section
-          // root (loose / orphaned folder), like the sidebar.
-          const loose = sectionRoot
-            ? looseMeetings(mtgs, nodes, sectionRoot)
-            : [];
-          const isEmpty = nodes.length === 0 && loose.length === 0;
-          // Uncommitted changes in this section — surfaced on the header so the
-          // change indicator the inner folders show also bubbles up to the top.
-          const changeN = sectionRoot ? git.folderChangeCount(sectionRoot) : 0;
-          return (
-            <div
-              key={repo}
-              onDragOver={(e) => {
-                if (!sectionRoot) return;
-                e.preventDefault();
-                e.dataTransfer.dropEffect = "move";
-                setDropTarget(sectionRoot);
-              }}
-              onDragLeave={(e) => {
-                if (
-                  !e.currentTarget.contains(e.relatedTarget as Node) &&
-                  dropTarget === sectionRoot
-                ) {
-                  setDropTarget(null);
-                }
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDropTarget(null);
-                const d = decodeKbDrag(e.dataTransfer.getData(KB_DRAG_MIME));
-                if (!sectionRoot || !d || d.meetingId) return;
-                moveEntry(d.path, sectionRoot, d.section, repo);
-              }}
-              className={cn(
-                "flex flex-col gap-1 rounded-lg border p-3",
-                dropTarget != null &&
-                  dropTarget === sectionRoot &&
-                  "ring-2 ring-primary/60",
-              )}
-            >
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <HugeiconsIcon
-                  icon={FolderLibraryIcon}
-                  className="size-4 text-muted-foreground"
-                />
-                {repo === "company"
-                  ? t("kbSection.company")
-                  : t("kbSection.personal")}
-                {changeN > 0 && (
-                  <span
-                    title={t("git.changes")}
-                    className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500/15 px-1 text-[10px] font-semibold tabular-nums text-amber-600 dark:text-amber-400"
-                  >
-                    {changeN}
-                  </span>
-                )}
-                <span className="text-xs font-normal text-muted-foreground">
-                  · {meetingCount(items)} {t("git.meetings")} ·{" "}
-                  {countFiles(nodes)} {t("git.docs")}
-                </span>
-              </div>
-              {isEmpty ? (
-                <p className="px-1 py-1 text-xs text-muted-foreground">
-                  {t("git.emptyFolder")}
-                </p>
-              ) : (
-                <div className="mt-1 flex flex-col">
-                  {loose.map((m) => (
-                    <GitMeetingRow
-                      key={m.id}
-                      meeting={m}
-                      depth={0}
-                      onSelect={selectMeeting}
-                    />
-                  ))}
-                  {nodes.map((n) => (
-                    <KbTreeNodeView
-                      key={n.path}
-                      node={n}
-                      depth={0}
-                      section={repo}
-                      onOpen={openInApp}
-                      onMove={(src, destDir, from) =>
-                        moveEntry(src, destDir, from, repo)
-                      }
-                      dropTarget={dropTarget}
-                      setDropTarget={setDropTarget}
-                      sectionRoot={sectionRoot ?? ""}
-                      meetings={mtgs}
-                      onSelectMeeting={selectMeeting}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
+        <div className="rounded-lg border p-1.5">
+          <TreeView
+            data={items}
+            onSelectChange={(item) => {
+              const m = item && meta.get(item.id);
+              if (m?.kind === "file") openInApp(m.node.path);
+              else if (m?.kind === "meeting") selectMeeting(m.meeting.id);
+            }}
+            onDocumentDrag={(source, target) => {
+              const r = resolveKbDrop(source, target, meta);
+              if (r?.type === "entry")
+                moveEntry(r.src, r.destDir, r.fromSection, r.toSection);
+            }}
+            renderItem={({ item }) => {
+              const m = meta.get(item.id);
+              return m ? <GitTreeRow meta={m} /> : null;
+            }}
+          />
+        </div>
       </section>
 
       <section className="flex flex-col gap-2">
@@ -342,212 +251,97 @@ export function GitDashboard() {
   );
 }
 
-/** One node of the KB arborescence — a collapsible folder, or a clickable file
- *  that opens in the OS editor. Folders also list the meeting notes filed under
- *  them (the repo's tracked notes), so the Git view mirrors what's committed.
- *  Files/notes carry a VS Code-style git-status tint + badge. Recurses. */
-function KbTreeNodeView({
-  node,
-  depth,
-  section,
-  onOpen,
-  onMove,
-  dropTarget,
-  setDropTarget,
-  sectionRoot,
-  meetings,
-  onSelectMeeting,
-}: {
-  node: KbTreeNode;
-  depth: number;
-  section: KbSection;
-  onOpen: (path?: string) => void;
-  onMove: (src: string, destDir: string, fromSection: KbSection) => void;
-  dropTarget: string | null;
-  setDropTarget: (p: string | null) => void;
-  sectionRoot: string;
-  meetings: MeetingRow[];
-  onSelectMeeting: (id: string) => void;
-}) {
-  const [open, setOpen] = useState(depth === 0);
+/** One row of the Git view's KB structure tree, rendered by <TreeView>: a
+ *  section header, a folder, a Markdown file, or a meeting note. Files/notes
+ *  carry a VS Code-style git-status tint + badge; folders show a change dot.
+ *  Selection, expand/collapse, and drag are handled by <TreeView>. */
+function GitTreeRow({ meta }: { meta: KbItemMeta }) {
   const t = useT();
   const git = useKbGitStatusCtx();
-  const indent = { paddingLeft: `${depth * 14 + 4}px` };
 
-  const onDragStart = (e: React.DragEvent) => {
-    e.dataTransfer.effectAllowed = "move";
-    e.dataTransfer.setData(KB_DRAG_MIME, encodeKbDrag(section, node.path));
-  };
-
-  if (node.type === "file") {
-    const fileSt = git.pathStatus(node.path);
+  if (meta.kind === "section") {
+    const changeN = meta.root ? git.folderChangeCount(meta.root) : 0;
     return (
-      // A draggable <div> (not <button>): Chromium doesn't reliably honor
-      // `draggable` on form controls, and the grab cursor signals it can move.
-      <div
-        role="button"
-        tabIndex={0}
-        draggable
-        title={t("kb.dragHandle")}
-        onDragStart={onDragStart}
-        onClick={() => onOpen(node.path)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onOpen(node.path);
-          }
-        }}
-        style={indent}
-        className="flex cursor-grab items-center gap-1.5 rounded py-1 pr-2 text-left text-[13px] text-muted-foreground transition-colors select-none hover:bg-accent hover:text-foreground active:cursor-grabbing"
-      >
-        <HugeiconsIcon icon={Doc01Icon} className="size-3.5 shrink-0 opacity-70" />
-        <span
-          className={cn("flex-1 truncate", fileSt && gitStatusClass(fileSt))}
-        >
-          {node.name}
+      <>
+        <HugeiconsIcon
+          icon={FolderLibraryIcon}
+          className="size-4 shrink-0 text-muted-foreground"
+        />
+        <span className="font-medium">{meta.label}</span>
+        {changeN > 0 && (
+          <span
+            title={t("git.changes")}
+            className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500/15 px-1 text-[10px] font-semibold tabular-nums text-amber-600 dark:text-amber-400"
+          >
+            {changeN}
+          </span>
+        )}
+        <span className="ml-1 text-xs font-normal text-muted-foreground">
+          · {meta.meetingCount} {t("git.meetings")} · {meta.fileCount}{" "}
+          {t("git.docs")}
         </span>
-        {fileSt && <GitStatusBadge status={fileSt} />}
-      </div>
+      </>
     );
   }
-  const relPath = relTo(sectionRoot, node.path);
-  const folderMtgs = meetingsInFolder(meetings, relPath);
-  const folderChanged = git.folderHasChange(node.path);
-  return (
-    // The wrapper (not just the button) is the drop zone, so dragging anywhere
-    // over a folder's contents targets that folder. stopPropagation keeps the
-    // event from also lighting up an ancestor folder / the section root.
-    <div
-      className="flex flex-col"
-      onDragOver={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        e.dataTransfer.dropEffect = "move";
-        setDropTarget(node.path);
-      }}
-      onDragLeave={(e) => {
-        if (
-          !e.currentTarget.contains(e.relatedTarget as Node) &&
-          dropTarget === node.path
-        ) {
-          setDropTarget(null);
-        }
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setDropTarget(null);
-        const d = decodeKbDrag(e.dataTransfer.getData(KB_DRAG_MIME));
-        if (!d || d.meetingId) return;
-        // Ignore dropping onto itself or into its own subtree.
-        if (d.path === node.path || node.path.startsWith(d.path + "/")) return;
-        onMove(d.path, node.path, d.section);
-      }}
-    >
-      <div
-        role="button"
-        tabIndex={0}
-        draggable
-        title={t("kb.dragHandle")}
-        onDragStart={onDragStart}
-        onClick={() => setOpen((v) => !v)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            setOpen((v) => !v);
-          }
-        }}
-        style={indent}
-        className={cn(
-          "flex cursor-grab items-center gap-1 rounded py-1 pr-2 text-left text-[13px] font-medium transition-colors select-none hover:bg-accent active:cursor-grabbing",
-          dropTarget === node.path && "ring-2 ring-inset ring-primary/60",
-        )}
-      >
-        <HugeiconsIcon
-          icon={open ? ArrowDown01Icon : ArrowRight01Icon}
-          className="size-3.5 shrink-0 text-muted-foreground"
-        />
+
+  if (meta.kind === "dir") {
+    const changed = git.folderHasChange(meta.node.path);
+    return (
+      <>
         <HugeiconsIcon
           icon={Folder01Icon}
           className="size-3.5 shrink-0 text-muted-foreground"
         />
-        <span className="flex-1 truncate">{node.name}</span>
-        {folderChanged && (
+        <span className="flex-1 truncate font-medium">{meta.node.name}</span>
+        {changed && (
           <span
             title={t("git.changes")}
             className="size-1.5 shrink-0 rounded-full bg-amber-500"
           />
         )}
         <span className="text-[11px] font-normal text-muted-foreground">
-          {(node.children?.length ?? 0) + folderMtgs.length}
+          {meta.childCount}
         </span>
-      </div>
-      {open && (
-        <>
-          {folderMtgs.map((m) => (
-            <GitMeetingRow
-              key={m.id}
-              meeting={m}
-              depth={depth + 1}
-              onSelect={onSelectMeeting}
-            />
-          ))}
-          {node.children?.map((c) => (
-            <KbTreeNodeView
-              key={c.path}
-              node={c}
-              depth={depth + 1}
-              section={section}
-              onOpen={onOpen}
-              onMove={onMove}
-              dropTarget={dropTarget}
-              setDropTarget={setDropTarget}
-              sectionRoot={sectionRoot}
-              meetings={meetings}
-              onSelectMeeting={onSelectMeeting}
-            />
-          ))}
-        </>
-      )}
-    </div>
-  );
-}
+      </>
+    );
+  }
 
-/** A meeting note in the Git view's structure: its title, tinted by git status,
- *  with a status badge. Clicking opens the meeting (swaps to the Réunions view).
- *  Not draggable — meeting moves happen in the sidebar. */
-function GitMeetingRow({
-  meeting,
-  depth,
-  onSelect,
-}: {
-  meeting: MeetingRow;
-  depth: number;
-  onSelect: (id: string) => void;
-}) {
-  const git = useKbGitStatusCtx();
-  const st = git.meetingStatus(meeting.id);
-  const indent = { paddingLeft: `${depth * 14 + 4}px` };
+  if (meta.kind === "file") {
+    const fileSt = git.pathStatus(meta.node.path);
+    return (
+      <>
+        <HugeiconsIcon
+          icon={Doc01Icon}
+          className="size-3.5 shrink-0 opacity-70"
+        />
+        <span
+          className={cn(
+            "flex-1 truncate text-muted-foreground",
+            fileSt && gitStatusClass(fileSt),
+          )}
+        >
+          {meta.node.name}
+        </span>
+        {fileSt && <GitStatusBadge status={fileSt} />}
+      </>
+    );
+  }
+
+  // meta.kind === "meeting"
+  const st = git.meetingStatus(meta.meeting.id);
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={() => onSelect(meeting.id)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onSelect(meeting.id);
-        }
-      }}
-      style={indent}
-      className="flex cursor-pointer items-center gap-1.5 rounded py-1 pr-2 text-left text-[13px] text-muted-foreground transition-colors select-none hover:bg-accent hover:text-foreground"
-    >
+    <>
       <HugeiconsIcon icon={Mic01Icon} className="size-3.5 shrink-0 opacity-70" />
-      <span className={cn("flex-1 truncate", st && gitStatusClass(st))}>
-        {meeting.title}
+      <span
+        className={cn(
+          "flex-1 truncate text-muted-foreground",
+          st && gitStatusClass(st),
+        )}
+      >
+        {meta.meeting.title}
       </span>
       {st && <GitStatusBadge status={st} />}
-    </div>
+    </>
   );
 }
 

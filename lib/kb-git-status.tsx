@@ -110,6 +110,24 @@ function id8Of(meetingId: string): string {
   return meetingId.replace(/-/g, "").slice(0, 8);
 }
 
+/**
+ * Collapse the (possibly multiple) git statuses a single note id8 picks up into
+ * one. An uncommitted MOVE yields two changes for the same note — `deleted` at
+ * the old path + `untracked`/`added` at the new — and a naive last-wins map can
+ * surface "deleted" for a note that plainly still exists. So: a live status
+ * (the note is still there) always beats `deleted`, and a delete paired with a
+ * live change reads as a move (`renamed`).
+ */
+function mergeId8Status(
+  prev: GitStatusKind | undefined,
+  next: GitStatusKind,
+): GitStatusKind {
+  if (!prev || prev === next) return next;
+  if (prev === "deleted" || next === "deleted") return "renamed";
+  // Two distinct live statuses for one note (rare) — modified is the most telling.
+  return prev === "modified" || next === "modified" ? "modified" : next;
+}
+
 export function KbGitStatusProvider({ children }: { children: ReactNode }) {
   const [changes, setChanges] = useState<KbChange[]>([]);
   const [cloned, setCloned] = useState(false);
@@ -151,9 +169,11 @@ export function KbGitStatusProvider({ children }: { children: ReactNode }) {
       byPath.set(c.absPath, c.status);
       // Note filenames end with `-<id8>.md` (date-slug-id8). Match a meeting to
       // its changed note via that id8 — the stable part, independent of title.
+      // A moved note hits this id8 twice (old=deleted, new=live) → merge so the
+      // move never reads as "deleted".
       const base = c.absPath.split(/[/\\]/).pop() ?? "";
       const id8 = base.replace(/\.(md|markdown)$/i, "").split("-").pop() ?? "";
-      if (id8) byId8.set(id8, c.status);
+      if (id8) byId8.set(id8, mergeId8Status(byId8.get(id8), c.status));
     }
     // perso/ lives inside the company folder (gitignored) → its files are local.
     const persoPrefix = companyPath
