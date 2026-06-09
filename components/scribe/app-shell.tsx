@@ -11,6 +11,7 @@ import { CommandPalette } from "./command-palette";
 import { ClaudeCodeHandoffDialog } from "./claude-code-handoff-dialog";
 import { FindBar } from "./find-bar";
 import { TerminalPanel } from "./terminal-panel";
+import { DiffPanel } from "./diff-panel";
 import { ViewErrorBoundary } from "./error-boundary";
 import { useScribe, workspaceTabKey } from "@/lib/store";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -87,6 +88,7 @@ function AppShellInner() {
   const selectedId = useScribe((s) => s.selectedId);
   const activeTab = useScribe((s) => s.activeTab);
   const terminalOpen = useScribe((s) => s.terminalOpen);
+  const diffPanelOpen = useScribe((s) => s.diffPanelOpen);
   // Reset the view error boundary per active tab (so a thrown doc/meeting tab
   // recovers on switch), falling back to the section + selection for non-tab
   // sections.
@@ -131,6 +133,10 @@ function AppShellInner() {
         </ViewErrorBoundary>
       </SidebarInset>
 
+      {/* The diff panel auto-follows the active workspace page, so it only makes
+          sense in the meetings section (where its toggle lives). Gating the mount
+          keeps it from stranding a stale page's diff over Settings/People/etc. */}
+      {diffPanelOpen && activeSection === "meetings" && <DiffPanel />}
       {terminalOpen && <TerminalPanel />}
 
       <RecordingBar />

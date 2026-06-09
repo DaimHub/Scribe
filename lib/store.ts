@@ -222,6 +222,12 @@ interface ScribeState {
   terminalOpen: boolean;
   pendingTerminalCommand: string | null;
 
+  // Per-page git diff side-panel (right). When open, it shows the uncommitted
+  // diff (vs HEAD) of whatever workspace page is active — the doc tab's file or
+  // the active meeting's note. The panel derives its target from `activeTab` +
+  // the KB git-status context, so the store only tracks open/closed.
+  diffPanelOpen: boolean;
+
   // Manual-refresh tick. Incremented by refreshActiveView() so views that
   // own their own fetch state (people-view, calendar-view) can re-pull from
   // disk after an external write (MCP, another tool) that the renderer
@@ -375,6 +381,9 @@ interface ScribeState {
   runInTerminal: (command: string) => void;
   /** Cleared by the terminal panel after it consumes pendingTerminalCommand. */
   clearPendingTerminalCommand: () => void;
+
+  closeDiffPanel: () => void;
+  toggleDiffPanel: () => void;
 
   openFind: () => void;
   closeFind: () => void;
@@ -763,6 +772,7 @@ export const useScribe = create<ScribeState>((set, get) => ({
   findFocusTick: 0,
   terminalOpen: false,
   pendingTerminalCommand: null,
+  diffPanelOpen: false,
   refreshTick: 0,
   refreshing: false,
   calendarSyncing: false,
@@ -1761,6 +1771,13 @@ export const useScribe = create<ScribeState>((set, get) => ({
   },
   clearPendingTerminalCommand() {
     set({ pendingTerminalCommand: null });
+  },
+
+  closeDiffPanel() {
+    set({ diffPanelOpen: false });
+  },
+  toggleDiffPanel() {
+    set((s) => ({ diffPanelOpen: !s.diffPanelOpen }));
   },
 
   openFind() {

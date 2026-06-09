@@ -36,6 +36,7 @@ import {
   type KbItemMeta,
   type KbTreeSnapshot,
 } from "@/lib/kb-tree-data";
+import { DiffView } from "./diff-view";
 
 type Commit = {
   repo: "company" | "personal";
@@ -56,6 +57,7 @@ export function GitDashboard() {
   const openDoc = useScribe((s) => s.openDoc);
   const meetings = useScribe((s) => s.meetings);
   const selectMeeting = useScribe((s) => s.selectMeeting);
+  const git = useKbGitStatusCtx();
   const handleMove = useKbMove();
   const { requestCross, crossDialog } = useKbCrossSectionMove();
   // Wrap the raw move with the Perso↔Team confirmation; `to` is the drop
@@ -123,10 +125,12 @@ export function GitDashboard() {
       return meetings.filter((m) => ids.has(m.id));
     };
     return buildKbTreeData(tree, noted("company"), noted("personal"), labels, {
-      expandTopFolders: true,
+      // Collapsed by default; auto-open only folders containing an uncommitted
+      // change (recursive, so every ancestor on the path to a change opens too).
+      shouldExpandFolder: (abs) => git.folderHasChange(abs),
       meetingsDraggable: false,
     });
-  }, [tree, entries, meetings, labels]);
+  }, [tree, entries, meetings, labels, git]);
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -356,63 +360,6 @@ const CHANGE_BADGE: Record<KbChange["status"], { letter: string; cls: string }> 
     conflicted: { letter: "!", cls: "text-destructive" },
   };
 
-/** Split a diff into colorable lines. Untracked files render as all-added. */
-function diffLines(
-  d: KbDiff,
-): { kind: "add" | "del" | "hunk" | "meta" | "ctx"; text: string }[] {
-  if (d.untracked)
-    return d.text.split("\n").map((text) => ({ kind: "add" as const, text }));
-  return d.text.split("\n").map((l) => {
-    if (l.startsWith("@@")) return { kind: "hunk" as const, text: l };
-    if (
-      l.startsWith("+++") ||
-      l.startsWith("---") ||
-      l.startsWith("diff ") ||
-      l.startsWith("index ") ||
-      l.startsWith("new file") ||
-      l.startsWith("deleted file") ||
-      l.startsWith("rename ") ||
-      l.startsWith("similarity ")
-    )
-      return { kind: "meta" as const, text: l };
-    if (l.startsWith("+")) return { kind: "add" as const, text: l };
-    if (l.startsWith("-")) return { kind: "del" as const, text: l };
-    return { kind: "ctx" as const, text: l };
-  });
-}
-
-function DiffView({ diff }: { diff: KbDiff | null }) {
-  const t = useT();
-  if (!diff)
-    return <div className="px-2 py-2 text-xs text-muted-foreground">…</div>;
-  if (!diff.text.trim())
-    return (
-      <div className="px-2 py-2 text-xs text-muted-foreground">
-        {t("git.noDiff")}
-      </div>
-    );
-  return (
-    <pre className="mb-1 ml-6 max-h-80 overflow-auto rounded-md border bg-muted/30 p-2 font-mono text-[11px] leading-relaxed">
-      {diffLines(diff).map((ln, i) => (
-        <div
-          key={i}
-          className={cn(
-            "whitespace-pre-wrap",
-            ln.kind === "add" &&
-              "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-            ln.kind === "del" &&
-              "bg-red-500/10 text-red-700 dark:text-red-300",
-            ln.kind === "hunk" && "text-sky-600 dark:text-sky-400",
-            ln.kind === "meta" && "text-muted-foreground",
-          )}
-        >
-          {ln.text || " "}
-        </div>
-      ))}
-    </pre>
-  );
-}
-
 /** Map a guard-railed git-write error code to a user-facing message. */
 function gitErrText(
   t: ReturnType<typeof useT>,
@@ -619,7 +566,9 @@ function KbSourceControl({
                       <span className="truncate">{c.path}</span>
                     </button>
                   </div>
-                  {diffFor === c.path && <DiffView diff={diff} />}
+                  {diffFor === c.path && (
+                    <DiffView diff={diff} className="mb-1 ml-6 max-h-80" />
+                  )}
                 </li>
               );
             })}

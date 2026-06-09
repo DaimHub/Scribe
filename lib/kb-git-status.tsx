@@ -74,6 +74,12 @@ type Ctx = {
   pathStatus: (abs: string) => GitStatusKind | undefined;
   /** Git status for a meeting's note file, matched by the id8 in its filename. */
   meetingStatus: (meetingId: string) => GitStatusKind | undefined;
+  /** Repo-relative path of a changed file at this absolute path (for kbFileDiff).
+   *  `undefined` when the file has no uncommitted change. */
+  relFor: (abs: string) => string | undefined;
+  /** Repo-relative path of a changed meeting note, matched by its id8.
+   *  Prefers the live side of a move, so a moved note diffs its new path. */
+  meetingRelPath: (meetingId: string) => string | undefined;
   /** Whether any uncommitted change lives under this absolute folder. */
   folderHasChange: (absDir: string) => boolean;
   /** Number of uncommitted changes under this absolute folder. */
@@ -93,6 +99,8 @@ type Ctx = {
 const NOOP: Ctx = {
   pathStatus: () => undefined,
   meetingStatus: () => undefined,
+  relFor: () => undefined,
+  meetingRelPath: () => undefined,
   folderHasChange: () => false,
   folderChangeCount: () => 0,
   repoCloned: false,
@@ -165,15 +173,24 @@ export function KbGitStatusProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Ctx>(() => {
     const byPath = new Map<string, GitStatusKind>();
     const byId8 = new Map<string, GitStatusKind>();
+    // Repo-relative path (for kbFileDiff) keyed by absolute path and by note id8.
+    const relByPath = new Map<string, string>();
+    const relById8 = new Map<string, string>();
     for (const c of changes) {
       byPath.set(c.absPath, c.status);
+      relByPath.set(c.absPath, c.path);
       // Note filenames end with `-<id8>.md` (date-slug-id8). Match a meeting to
       // its changed note via that id8 — the stable part, independent of title.
       // A moved note hits this id8 twice (old=deleted, new=live) → merge so the
       // move never reads as "deleted".
       const base = c.absPath.split(/[/\\]/).pop() ?? "";
       const id8 = base.replace(/\.(md|markdown)$/i, "").split("-").pop() ?? "";
-      if (id8) byId8.set(id8, mergeId8Status(byId8.get(id8), c.status));
+      if (id8) {
+        byId8.set(id8, mergeId8Status(byId8.get(id8), c.status));
+        // Diff the live side of a move (new path), not the deleted old path.
+        if (!relById8.has(id8) || c.status !== "deleted")
+          relById8.set(id8, c.path);
+      }
     }
     // perso/ lives inside the company folder (gitignored) → its files are local.
     const persoPrefix = companyPath
@@ -185,6 +202,8 @@ export function KbGitStatusProvider({ children }: { children: ReactNode }) {
     return {
       pathStatus: (abs) => byPath.get(abs),
       meetingStatus: (id) => byId8.get(id8Of(id)),
+      relFor: (abs) => relByPath.get(abs),
+      meetingRelPath: (id) => relById8.get(id8Of(id)),
       folderHasChange: (absDir) => {
         const p = absDir.endsWith("/") ? absDir : absDir + "/";
         return changes.some((c) => c.absPath.startsWith(p));

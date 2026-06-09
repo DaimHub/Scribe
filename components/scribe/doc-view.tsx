@@ -13,6 +13,7 @@ import {
   Edit02Icon,
   FloppyDiskIcon,
   FolderLibraryIcon,
+  GitCommitIcon,
   LinkSquare02Icon,
 } from "@hugeicons/core-free-icons";
 import type { KbFile } from "@/lib/scribe-global";
@@ -35,6 +36,8 @@ function fmValue(v: unknown): string {
 export function DocBody({ path }: { path: string }) {
   const closeDoc = useScribe((s) => s.closeDoc);
   const reportError = useScribe((s) => s.reportError);
+  const diffPanelOpen = useScribe((s) => s.diffPanelOpen);
+  const toggleDiffPanel = useScribe((s) => s.toggleDiffPanel);
   const git = useKbGitStatusCtx();
   const t = useT();
 
@@ -153,6 +156,21 @@ export function DocBody({ path }: { path: string }) {
                 <div className="flex shrink-0 items-center gap-1">
                   {!editing ? (
                     <>
+                      {git.fileState(file.path).kind === "changed" && (
+                        <Button
+                          variant={diffPanelOpen ? "secondary" : "ghost"}
+                          size="sm"
+                          onClick={() => toggleDiffPanel()}
+                          aria-pressed={diffPanelOpen}
+                          className="gap-1.5 text-muted-foreground hover:text-foreground"
+                        >
+                          <HugeiconsIcon
+                            icon={GitCommitIcon}
+                            className="size-3.5"
+                          />
+                          {t("git.changes")}
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         size="sm"

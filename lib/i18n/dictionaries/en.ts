@@ -114,6 +114,12 @@ export const en = {
   "gitState.deleted": "Deleted",
   "gitState.conflict": "Conflict",
   "gitState.changedTip": "Local changes not yet committed.",
+  "diff.close": "Close changes",
+  "diff.view": "View changes",
+  "diff.noPage": "Open a page to see its changes.",
+  "diff.notVersioned": "This page isn’t tracked by git.",
+  "diff.local": "Personal note — local only, not versioned.",
+  "diff.clean": "No uncommitted changes on this page.",
   "player.play": "Play",
   "player.pause": "Pause",
   "player.seek": "Seek",
@@ -703,6 +709,7 @@ export const en = {
 
   // Top bar
   "topbar.terminal": "Terminal",
+  "topbar.diff": "Page changes",
   "topbar.transcription.label": "Transcription mode",
   "topbar.transcription.local": "Local · Whisper",
   "topbar.transcription.online": "Online · Meet",

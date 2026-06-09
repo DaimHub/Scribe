@@ -52,6 +52,8 @@ export function MeetingHeader({ detail }: { detail: MeetingDetail }) {
   const folders = useScribe((s) => s.folders);
   const setExpanded = useScribe((s) => s.setExpanded);
   const selectMeeting = useScribe((s) => s.selectMeeting);
+  const diffPanelOpen = useScribe((s) => s.diffPanelOpen);
+  const toggleDiffPanel = useScribe((s) => s.toggleDiffPanel);
   const git = useKbGitStatusCtx();
 
   async function setVisibility(v: "company" | "personal") {
@@ -312,21 +314,33 @@ export function MeetingHeader({ detail }: { detail: MeetingDetail }) {
             <StatusPill status={detail.meeting.status} />
           </dd>
 
-          {hasNotes && (
-            <>
-              <dt className="self-center text-muted-foreground">
-                {t("header.versioning")}
-              </dt>
-              <dd>
-                <GitStateBadge
-                  state={git.meetingState(
-                    detail.meeting.id,
-                    detail.meeting.visibility,
-                  )}
-                />
-              </dd>
-            </>
-          )}
+          {hasNotes &&
+            (() => {
+              const versionState = git.meetingState(
+                detail.meeting.id,
+                detail.meeting.visibility,
+              );
+              return (
+                <>
+                  <dt className="self-center text-muted-foreground">
+                    {t("header.versioning")}
+                  </dt>
+                  <dd className="flex items-center gap-2">
+                    <GitStateBadge state={versionState} />
+                    {versionState.kind === "changed" && (
+                      <Button
+                        variant="link"
+                        onClick={() => toggleDiffPanel()}
+                        aria-pressed={diffPanelOpen}
+                        className="h-auto p-0 text-xs text-muted-foreground hover:text-foreground"
+                      >
+                        {t("diff.view")}
+                      </Button>
+                    )}
+                  </dd>
+                </>
+              );
+            })()}
 
           <dt className="self-center text-muted-foreground">
             {t("header.event")}

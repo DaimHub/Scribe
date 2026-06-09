@@ -118,6 +118,12 @@ export const de: Dictionary = {
   "gitState.deleted": "Gelöscht",
   "gitState.conflict": "Konflikt",
   "gitState.changedTip": "Lokale Änderungen noch nicht committet.",
+  "diff.close": "Änderungen schließen",
+  "diff.view": "Änderungen anzeigen",
+  "diff.noPage": "Öffne eine Seite, um ihre Änderungen zu sehen.",
+  "diff.notVersioned": "Diese Seite wird nicht von git verfolgt.",
+  "diff.local": "Persönliche Notiz — nur lokal, nicht versioniert.",
+  "diff.clean": "Keine uncommitteten Änderungen auf dieser Seite.",
   "player.play": "Wiedergabe",
   "player.pause": "Pause",
   "player.seek": "Position",
@@ -716,6 +722,7 @@ export const de: Dictionary = {
 
   // Obere Leiste
   "topbar.terminal": "Terminal",
+  "topbar.diff": "Seitenänderungen",
   "topbar.transcription.label": "Transkriptionsmodus",
   "topbar.transcription.local": "Lokal · Whisper",
   "topbar.transcription.online": "Online · Meet",
