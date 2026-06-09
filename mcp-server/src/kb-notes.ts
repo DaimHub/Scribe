@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+  type Dirent,
+} from "node:fs";
 import path from "node:path";
 import matter from "gray-matter";
 import {
@@ -209,6 +218,120 @@ function resolveKbPaths(): KbPaths {
     company: companyPath || path.join(root, "company"),
     privateDir: companyPath ? path.join(companyPath, "perso") : path.join(root, "private"),
   };
+}
+
+// --- KB folder management (mirror kb-files.ts + kb-index.ts walk) ----------
+
+/** Dirs never offered as meeting destinations. Mirrors kb-index.ts KB_TREE_SKIP
+ *  (+ `.scribe`, the vault dir). `meetings/` is excluded because that's the
+ *  "loose" location a null kb_folder already maps to. */
+const KB_FOLDER_SKIP = new Set([
+  ".git",
+  ".obsidian",
+  ".trash",
+  "node_modules",
+  "meetings",
+  ".scribe",
+]);
+
+function repoDirForSection(section: "company" | "personal"): string {
+  const paths = resolveKbPaths();
+  return section === "company" ? paths.company : paths.privateDir;
+}
+
+/** Resolve `rel` inside a section's repo, returning the absolute path only if it
+ *  stays within the repo root (rejects `..` traversal). */
+function resolveInsideRepo(
+  section: "company" | "personal",
+  rel: string,
+): string | null {
+  const root = path.resolve(repoDirForSection(section));
+  const abs = path.resolve(path.join(root, rel));
+  return abs === root || abs.startsWith(root + path.sep) ? abs : null;
+}
+
+function walkFolderRels(
+  absDir: string,
+  relPrefix: string,
+  out: string[],
+  depth: number,
+): void {
+  if (depth > 12) return;
+  let ents: Dirent[];
+  try {
+    ents = readdirSync(absDir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const ent of ents) {
+    if (!ent.isDirectory()) continue;
+    const name = ent.name;
+    if (name.startsWith(".") || KB_FOLDER_SKIP.has(name)) continue;
+    const rel = relPrefix ? `${relPrefix}/${name}` : name;
+    out.push(rel);
+    walkFolderRels(path.join(absDir, name), rel, out, depth + 1);
+  }
+}
+
+/** Every KB folder a meeting can be filed into, per section. Paths are relative
+ *  to the section root and use "/" — exactly the `kb_folder` strings move_meeting
+ *  expects. Mirrors the app's listKbTree dir walk (same skip set; perso/ is its
+ *  own section, not nested under company). */
+export function listKbFolders(): {
+  section: "company" | "personal";
+  path: string;
+}[] {
+  const paths = resolveKbPaths();
+  const out: { section: "company" | "personal"; path: string }[] = [];
+  const comp: string[] = [];
+  walkFolderRels(paths.company, "", comp, 0);
+  for (const p of comp) {
+    if (p === "perso" || p.startsWith("perso/")) continue; // its own section
+    out.push({ section: "company", path: p });
+  }
+  if (existsSync(paths.privateDir)) {
+    const pers: string[] = [];
+    walkFolderRels(paths.privateDir, "", pers, 0);
+    for (const p of pers) out.push({ section: "personal", path: p });
+  }
+  return out;
+}
+
+/** True when `rel` is an existing directory inside the section. */
+export function kbFolderExists(
+  section: "company" | "personal",
+  rel: string,
+): boolean {
+  const abs = resolveInsideRepo(section, rel);
+  if (!abs) return false;
+  try {
+    return existsSync(abs) && statSync(abs).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** Create a KB folder (mkdir -p) under `parent` (path relative to the section
+ *  root, null = section root). Returns its path relative to the section root. */
+export function createKbFolder(
+  section: "company" | "personal",
+  parent: string | null,
+  name: string,
+): { section: "company" | "personal"; path: string } {
+  const clean = name.trim();
+  if (
+    !clean ||
+    clean.includes("/") ||
+    clean.includes("\\") ||
+    clean.startsWith(".")
+  ) {
+    throw new Error(`invalid folder name: ${name}`);
+  }
+  const rel = parent && parent.trim() ? `${parent.trim()}/${clean}` : clean;
+  const abs = resolveInsideRepo(section, rel);
+  if (!abs) throw new Error("folder path escapes the KB");
+  mkdirSync(abs, { recursive: true });
+  return { section, path: rel };
 }
 
 // --- Projection (mirror kb-materialize.ts buildNote/renderBody) -----------

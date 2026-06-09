@@ -899,6 +899,22 @@ export function setMeetingTitle(meetingId: string, title: string): void {
   ).run(trimmed, meetingId);
 }
 
+// --- KB folder (filing) ---------------------------------------------------
+
+/** File a meeting under a KB folder path (relative to its section root; null =
+ *  loose). The note .md is physically relocated by writeMeetingNote(), which
+ *  reads this column. Mirrors electron/services/db.ts setMeetingFolder (minus
+ *  the visibility arg — a section change goes through setMeetingVisibility). */
+export function setMeetingKbFolder(
+  meetingId: string,
+  kbFolder: string | null,
+): void {
+  prepW(
+    "setMeetingKbFolder",
+    "UPDATE meetings SET kb_folder = ? WHERE id = ?",
+  ).run(kbFolder && kbFolder.trim() ? kbFolder.trim() : null, meetingId);
+}
+
 // --- Key points (bullets) -------------------------------------------------
 
 /**

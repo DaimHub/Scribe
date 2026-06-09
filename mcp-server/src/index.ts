@@ -8,15 +8,12 @@ import {
   appendAudit,
   attachTagToMeeting,
   clearLinkForMeeting,
-  createFolder,
-  deleteFolder,
   deleteMeeting,
   deletePerson,
   deleteTag,
   detachTagFromMeeting,
   findOrCreateTag,
   getCalendarEvent,
-  getFolder,
   getLinkedEvent,
   getMeeting,
   getNoteForMeeting,
@@ -27,7 +24,6 @@ import {
   listAllNoteActionItems,
   listAllTags,
   listCalendarEvents,
-  listFolders,
   listMeetingIdsForTag,
   listMeetings,
   listMeetingsForPerson,
@@ -37,15 +33,14 @@ import {
   listVoiceLibrary,
   markPersonAsMe,
   McpWritesDisabledError,
-  moveMeetingToFolder,
   readMcpAllowWrites,
-  renameFolder,
   renamePerson,
   renameSpeaker,
   renameTag,
   resolveDbPath,
   resolveMediaDir,
   searchMeetings,
+  setMeetingKbFolder,
   setMeetingPinned,
   setMeetingTitle,
   setMeetingVisibility,
@@ -58,9 +53,12 @@ import {
   type SpeakerRow,
 } from "./db.js";
 import {
+  createKbFolder,
   deleteMeetingNote,
   getNoteContent,
   getPersonalTasks,
+  kbFolderExists,
+  listKbFolders,
   setNoteKeyPoints,
   setNoteScratchpad,
   setNoteSummary,
@@ -99,7 +97,7 @@ function trimMeeting(m: MeetingRow): Record<string, unknown> {
     duration_ms: m.duration_ms,
     status: m.status,
     pinned: m.pinned === 1,
-    folder_id: m.folder_id,
+    kb_folder: m.kb_folder,
     has_summary: !!note?.body,
     has_note: !!note,
     notes_template_id: m.notes_template_id,
@@ -1043,19 +1041,11 @@ server.registerTool(
   "list_folders",
   {
     description:
-      "List the meeting folders (the sidebar tree). Returns id, name, parent_id and position so you can reconstruct the hierarchy. Use folder ids with move_meeting, or manage folders with create_folder / rename_folder / delete_folder.",
+      'List every KB folder a meeting can be filed into. Returns { section: "company" | "personal", path } where `path` is relative to that section root (e.g. "07 - Meetings/Daily") and is exactly the value move_meeting and create_folder use. The implicit loose location (null folder = top of a section) is not listed.',
     inputSchema: {},
   },
   async () => {
-    const rows = listFolders();
-    return ok(
-      rows.map((f) => ({
-        id: f.id,
-        name: f.name,
-        parent_id: f.parent_id,
-        position: f.position,
-      })),
-    );
+    return ok(listKbFolders());
   },
 );
 
@@ -1426,81 +1416,71 @@ server.registerTool(
   "create_folder",
   {
     description:
-      "Create a meeting folder in the sidebar tree. Optionally nest it under a parent (parent_id from list_folders; null/omit = top level). Returns the new folder id for use with move_meeting.",
+      'Create a KB folder on disk. `section` picks the KB section — "company" (default) or "personal"; `parent` is an existing folder path to nest under (relative to the section root; null/omit = top level); `name` is the new folder. Returns { section, path } for use with move_meeting.',
     inputSchema: {
       name: z.string().min(1).max(120),
-      parent_id: z.string().nullable().optional(),
+      parent: z
+        .string()
+        .nullable()
+        .optional()
+        .describe(
+          "Existing parent folder path (relative to the section root), or null for the top level.",
+        ),
+      section: z
+        .enum(["company", "personal"])
+        .optional()
+        .describe('KB section — "company" (default) or "personal".'),
     },
   },
-  async ({ name, parent_id }) => {
+  async ({ name, parent, section }) => {
     return runWrite("create_folder", { name }, () => {
-      const parent = parent_id ?? null;
-      if (parent && !getFolder(parent)) {
-        throw new Error(`No folder with id ${parent}`);
+      const sec = section ?? "company";
+      if (parent && !kbFolderExists(sec, parent)) {
+        throw new Error(`No "${sec}" folder at path "${parent}".`);
       }
-      const folder = createFolder(name, parent);
+      const folder = createKbFolder(sec, parent ?? null, name);
       return { folder };
     });
   },
 );
 
-server.registerTool(
-  "rename_folder",
-  {
-    description: "Rename a meeting folder.",
-    inputSchema: {
-      folder_id: z.string(),
-      name: z.string().min(1).max(120),
-    },
-  },
-  async ({ folder_id, name }) => {
-    return runWrite("rename_folder", { folder_id, name }, () => {
-      const existing = getFolder(folder_id);
-      if (!existing) throw new Error(`No folder with id ${folder_id}`);
-      renameFolder(folder_id, name);
-      return { folder_id, name };
-    });
-  },
-);
-
-server.registerTool(
-  "delete_folder",
-  {
-    description:
-      "Delete a meeting folder. Its contents (subfolders and meetings) are NOT deleted — they move up to the deleted folder's parent. No meetings are lost.",
-    inputSchema: {
-      folder_id: z.string(),
-    },
-  },
-  async ({ folder_id }) => {
-    return runWrite("delete_folder", { folder_id }, () => {
-      const existing = getFolder(folder_id);
-      if (!existing) throw new Error(`No folder with id ${folder_id}`);
-      deleteFolder(folder_id);
-      return { folder_id, deleted: true };
-    });
-  },
-);
+// rename_folder / delete_folder are intentionally NOT exposed over MCP: they
+// can only be done safely as whole-directory filesystem ops (moving the docs
+// AND every meeting note inside, re-stamping the index before any read), which
+// belongs in the app's tested KB file manager. Folder rename/delete lives there.
 
 server.registerTool(
   "move_meeting",
   {
     description:
-      "Move a meeting into a folder (folder_id from list_folders), or pass null to move it back to the top level. Appends to the end of the destination.",
+      'File a meeting\'s note into a KB folder so it appears there in the app sidebar. `folder` is a path relative to the meeting\'s section root (from list_folders, e.g. "07 - Meetings/Daily"), or null to make it loose (top of its section). The .md is physically relocated and the index re-stamped; the meeting stays in its current section (use set_meeting_visibility to move company↔personal).',
     inputSchema: {
       meeting_id: z.string(),
-      folder_id: z
+      folder: z
         .string()
         .nullable()
-        .describe("Destination folder id, or null for top level."),
+        .describe(
+          "Destination folder path relative to the section root, or null for loose/top-level.",
+        ),
     },
   },
-  async ({ meeting_id, folder_id }) => {
-    return runWrite("move_meeting", { meeting_id, folder_id }, () => {
+  async ({ meeting_id, folder }) => {
+    return runWrite("move_meeting", { meeting_id, folder }, () => {
       const m = getMeeting(meeting_id);
       if (!m) throw new Error(`No meeting with id ${meeting_id}`);
-      moveMeetingToFolder(meeting_id, folder_id);
-      return { meeting_id, folder_id };
+      const section = m.visibility === "company" ? "company" : "personal";
+      const dest = folder && folder.trim() ? folder.trim() : null;
+      if (dest && !kbFolderExists(section, dest)) {
+        throw new Error(
+          `No "${section}" folder at path "${dest}". Call list_folders to see valid paths, or create_folder first.`,
+        );
+      }
+      setMeetingKbFolder(meeting_id, dest);
+      // Relocate the .md to the new folder + re-stamp the kb_notes index (and
+      // delete the old copy). Mirrors the app's setFolder → materializeMeeting,
+      // which is what makes the move actually show up in the sidebar.
+      writeMeetingNote(meeting_id, { rebuildBody: false });
+      return { meeting_id, folder: dest };
     });
   },
 );

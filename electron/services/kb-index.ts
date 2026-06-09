@@ -356,6 +356,7 @@ async function walkKbDir(
   depth: number,
   budget: { n: number },
   skip: Set<string>,
+  meetingId8s: Set<string>,
 ): Promise<KbTreeNode[]> {
   if (depth > 12 || budget.n <= 0) return [];
   let ents: Dirent[];
@@ -374,12 +375,29 @@ async function walkKbDir(
     if (ent.isDirectory()) {
       // Keep every folder (even empty) — folders are organizational units the
       // user records meetings into, and `+New folder` must show its result.
-      const children = await walkKbDir(abs, depth + 1, budget, skip);
+      const children = await walkKbDir(
+        abs,
+        depth + 1,
+        budget,
+        skip,
+        meetingId8s,
+      );
       dirs.push({ name, path: abs, type: "dir", children });
     } else if (ent.isFile() && /\.(md|markdown)$/i.test(name)) {
       // A materialized meeting note is rendered as a meeting row (from the DB),
-      // not as a doc — skip it here so the tree doesn't double-list it.
+      // not as a doc — skip it here so the tree doesn't double-list it. Two
+      // independent guards, because the two sources can drift apart:
+      //   1. the indexed abs_path (exact + fast, but a rebuildable cache that
+      //      lags after a folder move until the next full reindex), and
+      //   2. the note's intrinsic id suffix — `meetingNotePath` always names a
+      //      note `<date>-<slug>-<id8>.md`, and that id8 survives moves/renames.
+      // Without (2), a freshly-moved meeting note whose stale index abs_path no
+      // longer matches its real path double-lists as a phantom "doc" (the
+      // meeting row is re-filed by kb_folder, the file is shown again as a doc)
+      // until something triggers a full rebuildKbIndex.
       if (skip.has(path.resolve(abs))) continue;
+      const id8 = name.match(/-([0-9A-Za-z_]{8})\.(?:md|markdown)$/i)?.[1];
+      if (id8 && meetingId8s.has(id8)) continue;
       budget.n -= 1;
       files.push({
         name: name.replace(/\.(md|markdown)$/i, ""),
@@ -416,7 +434,22 @@ export async function listKbTree(): Promise<{
         .all() as Array<{ abs_path: string }>
     ).map((r) => path.resolve(r.abs_path)),
   );
-  const company = await walkKbDir(paths.company, 0, { n: 4000 }, skip);
+  // Drift-proof fallback for `skip`: the first 8 id chars (hyphens stripped)
+  // that `noteFileName` stamps onto every meeting note's filename. Sourced from
+  // `meetings` directly (not the rebuildable index), so it stays correct even
+  // when a move left `kb_notes.abs_path` stale — see walkKbDir.
+  const meetingId8s = new Set(
+    (initDb().prepare("SELECT id FROM meetings").all() as Array<{ id: string }>)
+      .map((r) => r.id.replace(/-/g, "").slice(0, 8))
+      .filter((s) => s.length === 8),
+  );
+  const company = await walkKbDir(
+    paths.company,
+    0,
+    { n: 4000 },
+    skip,
+    meetingId8s,
+  );
   return {
     // Section roots — so the UI can create files/folders at the top level.
     companyRoot: paths.company,
@@ -424,7 +457,13 @@ export async function listKbTree(): Promise<{
     // `perso/` lives inside the company folder but is surfaced as its own
     // section (PERSO), so drop it from the company tree to avoid duplication.
     company: company.filter((n) => n.name !== "perso"),
-    personal: await walkKbDir(paths.privateDir, 0, { n: 4000 }, skip),
+    personal: await walkKbDir(
+      paths.privateDir,
+      0,
+      { n: 4000 },
+      skip,
+      meetingId8s,
+    ),
   };
 }
 

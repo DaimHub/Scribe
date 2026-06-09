@@ -30715,6 +30715,12 @@ function setMeetingTitle(meetingId, title) {
     "UPDATE meetings SET title = ? WHERE id = ?"
   ).run(trimmed, meetingId);
 }
+function setMeetingKbFolder(meetingId, kbFolder) {
+  prepW(
+    "setMeetingKbFolder",
+    "UPDATE meetings SET kb_folder = ? WHERE id = ?"
+  ).run(kbFolder && kbFolder.trim() ? kbFolder.trim() : null, meetingId);
+}
 function findOrCreateTag(name) {
   const trimmed = name.trim().replace(/^#+/, "");
   if (!trimmed) throw new Error("tag name must not be empty");
@@ -30848,81 +30854,6 @@ function clearLinkForMeeting(meetingId) {
     "UPDATE calendar_events SET meeting_id = NULL WHERE meeting_id = ?"
   ).run(meetingId);
 }
-function listFolders() {
-  return prep(
-    "listFolders",
-    `SELECT id, parent_id, name, position, created_at_ms, auto_tag_id
-       FROM folders ORDER BY parent_id, position ASC, name ASC`
-  ).all();
-}
-function getFolder(id) {
-  const row = prepW(
-    "getFolder",
-    `SELECT id, parent_id, name, position, created_at_ms, auto_tag_id
-       FROM folders WHERE id = ?`
-  ).get(id);
-  return row ?? null;
-}
-function countChildren(parentId) {
-  const f = prepW(
-    "countChildFolders",
-    "SELECT COUNT(*) AS n FROM folders WHERE parent_id IS ?"
-  ).get(parentId);
-  const m = prepW(
-    "countChildMeetings",
-    "SELECT COUNT(*) AS n FROM meetings WHERE folder_id IS ?"
-  ).get(parentId);
-  return (f?.n ?? 0) + (m?.n ?? 0);
-}
-function createFolder(name, parentId) {
-  const clean = name.trim() || "Untitled folder";
-  const id = randomUUID();
-  const now = Date.now();
-  const position = countChildren(parentId);
-  prepW(
-    "insertFolder",
-    "INSERT INTO folders (id, parent_id, name, position, created_at_ms) VALUES (?, ?, ?, ?, ?)"
-  ).run(id, parentId, clean, position, now);
-  return {
-    id,
-    parent_id: parentId,
-    name: clean,
-    position,
-    created_at_ms: now,
-    auto_tag_id: null
-  };
-}
-function renameFolder(id, name) {
-  const next = name.trim();
-  if (!next) throw new Error("folder name must not be empty");
-  prepW("renameFolder", "UPDATE folders SET name = ? WHERE id = ?").run(next, id);
-}
-function deleteFolder(id) {
-  const folder = getFolder(id);
-  if (!folder) throw new Error(`No folder with id ${id}`);
-  const parent = folder.parent_id;
-  transaction(() => {
-    prepW(
-      "reparentChildFolders",
-      "UPDATE folders SET parent_id = ? WHERE parent_id IS ?"
-    ).run(parent, id);
-    prepW(
-      "reparentChildMeetings",
-      "UPDATE meetings SET folder_id = ? WHERE folder_id IS ?"
-    ).run(parent, id);
-    prepW("deleteFolder", "DELETE FROM folders WHERE id = ?").run(id);
-  });
-}
-function moveMeetingToFolder(meetingId, folderId) {
-  if (folderId && !getFolder(folderId)) {
-    throw new Error(`No folder with id ${folderId}`);
-  }
-  const position = countChildren(folderId);
-  prepW(
-    "moveMeeting",
-    "UPDATE meetings SET folder_id = ?, position = ? WHERE id = ?"
-  ).run(folderId, position, meetingId);
-}
 function setMeetingPinned(meetingId, pinned) {
   prepW(
     "setMeetingPinned",
@@ -30941,7 +30872,15 @@ function deleteMeeting(id) {
 
 // mcp-server/src/kb-notes.ts
 var import_gray_matter = __toESM(require_gray_matter(), 1);
-import { existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync2, unlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync as existsSync2,
+  mkdirSync as mkdirSync2,
+  readFileSync as readFileSync2,
+  readdirSync,
+  statSync,
+  unlinkSync,
+  writeFileSync
+} from "node:fs";
 import path2 from "node:path";
 function slugify(title) {
   const s = (title ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
@@ -31015,6 +30954,76 @@ function resolveKbPaths() {
     company: companyPath || path2.join(root, "company"),
     privateDir: companyPath ? path2.join(companyPath, "perso") : path2.join(root, "private")
   };
+}
+var KB_FOLDER_SKIP = /* @__PURE__ */ new Set([
+  ".git",
+  ".obsidian",
+  ".trash",
+  "node_modules",
+  "meetings",
+  ".scribe"
+]);
+function repoDirForSection(section) {
+  const paths = resolveKbPaths();
+  return section === "company" ? paths.company : paths.privateDir;
+}
+function resolveInsideRepo(section, rel) {
+  const root = path2.resolve(repoDirForSection(section));
+  const abs = path2.resolve(path2.join(root, rel));
+  return abs === root || abs.startsWith(root + path2.sep) ? abs : null;
+}
+function walkFolderRels(absDir, relPrefix, out, depth) {
+  if (depth > 12) return;
+  let ents;
+  try {
+    ents = readdirSync(absDir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const ent of ents) {
+    if (!ent.isDirectory()) continue;
+    const name = ent.name;
+    if (name.startsWith(".") || KB_FOLDER_SKIP.has(name)) continue;
+    const rel = relPrefix ? `${relPrefix}/${name}` : name;
+    out.push(rel);
+    walkFolderRels(path2.join(absDir, name), rel, out, depth + 1);
+  }
+}
+function listKbFolders() {
+  const paths = resolveKbPaths();
+  const out = [];
+  const comp = [];
+  walkFolderRels(paths.company, "", comp, 0);
+  for (const p of comp) {
+    if (p === "perso" || p.startsWith("perso/")) continue;
+    out.push({ section: "company", path: p });
+  }
+  if (existsSync2(paths.privateDir)) {
+    const pers = [];
+    walkFolderRels(paths.privateDir, "", pers, 0);
+    for (const p of pers) out.push({ section: "personal", path: p });
+  }
+  return out;
+}
+function kbFolderExists(section, rel) {
+  const abs = resolveInsideRepo(section, rel);
+  if (!abs) return false;
+  try {
+    return existsSync2(abs) && statSync(abs).isDirectory();
+  } catch {
+    return false;
+  }
+}
+function createKbFolder(section, parent, name) {
+  const clean = name.trim();
+  if (!clean || clean.includes("/") || clean.includes("\\") || clean.startsWith(".")) {
+    throw new Error(`invalid folder name: ${name}`);
+  }
+  const rel = parent && parent.trim() ? `${parent.trim()}/${clean}` : clean;
+  const abs = resolveInsideRepo(section, rel);
+  if (!abs) throw new Error("folder path escapes the KB");
+  mkdirSync2(abs, { recursive: true });
+  return { section, path: rel };
 }
 function isGenericSpeaker(name) {
   return !name || /^speaker[\s_]?\d*$/i.test(name.trim());
@@ -31252,7 +31261,7 @@ function trimMeeting(m) {
     duration_ms: m.duration_ms,
     status: m.status,
     pinned: m.pinned === 1,
-    folder_id: m.folder_id,
+    kb_folder: m.kb_folder,
     has_summary: !!note?.body,
     has_note: !!note,
     notes_template_id: m.notes_template_id,
@@ -31978,19 +31987,11 @@ server.registerTool(
 server.registerTool(
   "list_folders",
   {
-    description: "List the meeting folders (the sidebar tree). Returns id, name, parent_id and position so you can reconstruct the hierarchy. Use folder ids with move_meeting, or manage folders with create_folder / rename_folder / delete_folder.",
+    description: 'List every KB folder a meeting can be filed into. Returns { section: "company" | "personal", path } where `path` is relative to that section root (e.g. "07 - Meetings/Daily") and is exactly the value move_meeting and create_folder use. The implicit loose location (null folder = top of a section) is not listed.',
     inputSchema: {}
   },
   async () => {
-    const rows = listFolders();
-    return ok(
-      rows.map((f) => ({
-        id: f.id,
-        name: f.name,
-        parent_id: f.parent_id,
-        position: f.position
-      }))
-    );
+    return ok(listKbFolders());
   }
 );
 server.registerTool(
@@ -32284,73 +32285,51 @@ server.registerTool(
 server.registerTool(
   "create_folder",
   {
-    description: "Create a meeting folder in the sidebar tree. Optionally nest it under a parent (parent_id from list_folders; null/omit = top level). Returns the new folder id for use with move_meeting.",
+    description: 'Create a KB folder on disk. `section` picks the KB section \u2014 "company" (default) or "personal"; `parent` is an existing folder path to nest under (relative to the section root; null/omit = top level); `name` is the new folder. Returns { section, path } for use with move_meeting.',
     inputSchema: {
       name: external_exports.string().min(1).max(120),
-      parent_id: external_exports.string().nullable().optional()
+      parent: external_exports.string().nullable().optional().describe(
+        "Existing parent folder path (relative to the section root), or null for the top level."
+      ),
+      section: external_exports.enum(["company", "personal"]).optional().describe('KB section \u2014 "company" (default) or "personal".')
     }
   },
-  async ({ name, parent_id }) => {
+  async ({ name, parent, section }) => {
     return runWrite("create_folder", { name }, () => {
-      const parent = parent_id ?? null;
-      if (parent && !getFolder(parent)) {
-        throw new Error(`No folder with id ${parent}`);
+      const sec = section ?? "company";
+      if (parent && !kbFolderExists(sec, parent)) {
+        throw new Error(`No "${sec}" folder at path "${parent}".`);
       }
-      const folder = createFolder(name, parent);
+      const folder = createKbFolder(sec, parent ?? null, name);
       return { folder };
-    });
-  }
-);
-server.registerTool(
-  "rename_folder",
-  {
-    description: "Rename a meeting folder.",
-    inputSchema: {
-      folder_id: external_exports.string(),
-      name: external_exports.string().min(1).max(120)
-    }
-  },
-  async ({ folder_id, name }) => {
-    return runWrite("rename_folder", { folder_id, name }, () => {
-      const existing = getFolder(folder_id);
-      if (!existing) throw new Error(`No folder with id ${folder_id}`);
-      renameFolder(folder_id, name);
-      return { folder_id, name };
-    });
-  }
-);
-server.registerTool(
-  "delete_folder",
-  {
-    description: "Delete a meeting folder. Its contents (subfolders and meetings) are NOT deleted \u2014 they move up to the deleted folder's parent. No meetings are lost.",
-    inputSchema: {
-      folder_id: external_exports.string()
-    }
-  },
-  async ({ folder_id }) => {
-    return runWrite("delete_folder", { folder_id }, () => {
-      const existing = getFolder(folder_id);
-      if (!existing) throw new Error(`No folder with id ${folder_id}`);
-      deleteFolder(folder_id);
-      return { folder_id, deleted: true };
     });
   }
 );
 server.registerTool(
   "move_meeting",
   {
-    description: "Move a meeting into a folder (folder_id from list_folders), or pass null to move it back to the top level. Appends to the end of the destination.",
+    description: "File a meeting's note into a KB folder so it appears there in the app sidebar. `folder` is a path relative to the meeting's section root (from list_folders, e.g. \"07 - Meetings/Daily\"), or null to make it loose (top of its section). The .md is physically relocated and the index re-stamped; the meeting stays in its current section (use set_meeting_visibility to move company\u2194personal).",
     inputSchema: {
       meeting_id: external_exports.string(),
-      folder_id: external_exports.string().nullable().describe("Destination folder id, or null for top level.")
+      folder: external_exports.string().nullable().describe(
+        "Destination folder path relative to the section root, or null for loose/top-level."
+      )
     }
   },
-  async ({ meeting_id, folder_id }) => {
-    return runWrite("move_meeting", { meeting_id, folder_id }, () => {
+  async ({ meeting_id, folder }) => {
+    return runWrite("move_meeting", { meeting_id, folder }, () => {
       const m = getMeeting(meeting_id);
       if (!m) throw new Error(`No meeting with id ${meeting_id}`);
-      moveMeetingToFolder(meeting_id, folder_id);
-      return { meeting_id, folder_id };
+      const section = m.visibility === "company" ? "company" : "personal";
+      const dest = folder && folder.trim() ? folder.trim() : null;
+      if (dest && !kbFolderExists(section, dest)) {
+        throw new Error(
+          `No "${section}" folder at path "${dest}". Call list_folders to see valid paths, or create_folder first.`
+        );
+      }
+      setMeetingKbFolder(meeting_id, dest);
+      writeMeetingNote(meeting_id, { rebuildBody: false });
+      return { meeting_id, folder: dest };
     });
   }
 );

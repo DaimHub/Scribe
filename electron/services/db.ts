@@ -1073,7 +1073,12 @@ export function setMeetingFolder(
   db.prepare(
     `UPDATE meetings SET visibility = ?, kb_folder = ? WHERE id = ?`,
   ).run(visibility, kbFolder, id);
-  broadcastTreeInvalidated();
+  // NB: NO broadcast here on purpose. The DB row now points at the new folder,
+  // but the .md hasn't moved and kb_notes.abs_path isn't re-stamped yet — a ping
+  // here makes the doc-tree refetch against a stale index and briefly double-list
+  // the note as a phantom doc. Callers broadcast AFTER they relocate + reindex
+  // (meetings:setFolder awaits materializeMeeting then pings; refileMeetingsForMove
+  // awaits rebuildKbIndex which pings).
 }
 
 export function getMeeting(id: string): MeetingRow | null {

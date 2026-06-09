@@ -98,6 +98,12 @@ export function registerMeetingsIpc(): void {
       await materializeMeeting(id).catch((e) =>
         console.warn("[kb] setFolder materialize failed:", e),
       );
+      // Broadcast only now — after the .md is relocated and kb_notes.abs_path is
+      // re-stamped — so the doc-tree rebuilds its skip-set against the fresh
+      // index and never momentarily double-lists the note as a phantom doc.
+      // (materializeMeeting also pings when it actually moves a file, but it
+      // can early-return without one; this guarantees exactly one refresh.)
+      broadcastTreeInvalidated();
       return { ok: true };
     },
   );

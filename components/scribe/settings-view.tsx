@@ -2924,7 +2924,7 @@ function CalendarSetupWizard(props: {
       ),
     },
     {
-      title: "Enable the Google Calendar + Meet APIs",
+      title: "Enable the Google Calendar, Meet + Docs APIs",
       body: (
         <>
           Open{" "}
@@ -2935,7 +2935,12 @@ function CalendarSetupWizard(props: {
           <ExternalLink href="https://console.cloud.google.com/apis/library/meet.googleapis.com">
             Google Meet API
           </ExternalLink>{" "}
-          (needed to import Meet transcripts).
+          and the{" "}
+          <ExternalLink href="https://console.cloud.google.com/apis/library/docs.googleapis.com">
+            Google Docs API
+          </ExternalLink>{" "}
+          (both needed to import Meet transcripts — Docs is the fallback for
+          meetings you were invited to but didn't attend).
         </>
       ),
     },
@@ -2949,8 +2954,8 @@ function CalendarSetupWizard(props: {
           </ExternalLink>
           : pick <Mono>External</Mono>, add your email, add the scopes{" "}
           <Mono>calendar.readonly</Mono>, <Mono>meetings.space.readonly</Mono>,{" "}
-          <Mono>userinfo.email</Mono>, <Mono>openid</Mono>. Add yourself as a
-          Test user.
+          <Mono>documents.readonly</Mono>, <Mono>userinfo.email</Mono>,{" "}
+          <Mono>openid</Mono>. Add yourself as a Test user.
         </>
       ),
     },
