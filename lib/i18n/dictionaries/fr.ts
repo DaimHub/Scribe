@@ -89,6 +89,8 @@ export const fr: Dictionary = {
   "git.changes": "Modifications",
   "git.clean": "Rien à committer — l'arbre de travail est propre.",
   "git.selectAll": "Tout sélectionner",
+  "git.expandAll": "Tout déplier",
+  "git.collapseAll": "Tout replier",
   "git.commit": "Committer",
   "git.commitPlaceholder": "Message de commit",
   "git.willCommit": "Committer {n} fichier(s)",

@@ -89,6 +89,8 @@ export const es: Dictionary = {
   "git.changes": "Cambios",
   "git.clean": "Nada que confirmar — el árbol de trabajo está limpio.",
   "git.selectAll": "Seleccionar todo",
+  "git.expandAll": "Expandir todo",
+  "git.collapseAll": "Contraer todo",
   "git.commit": "Confirmar",
   "git.commitPlaceholder": "Mensaje de commit",
   "git.willCommit": "Confirmar {n} archivo(s)",

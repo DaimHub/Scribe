@@ -391,14 +391,20 @@ function KbSourceControl({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [diffFor, setDiffFor] = useState<string | null>(null);
-  const [diff, setDiff] = useState<KbDiff | null>(null);
+  // Per-file diff visibility. `expandAll` opens every changed file's diff at
+  // once (the global review); `openPaths` tracks individually-opened files when
+  // not expanded. `reloadTick` advances on every change reload so the open
+  // diffs refetch after an edit/move/commit.
+  const [expandAll, setExpandAll] = useState(false);
+  const [openPaths, setOpenPaths] = useState<Set<string>>(new Set());
+  const [reloadTick, setReloadTick] = useState(0);
 
   const loadChanges = useCallback(() => {
     void window.scribe.llm
       .listKbChanges()
       .then((c) => {
         setChanges(c);
+        setReloadTick((n) => n + 1);
         // Drop any selected paths that are no longer changed (e.g. committed).
         setSelected((sel) => {
           const present = new Set(c.map((x) => x.path));
@@ -431,18 +437,17 @@ function KbSourceControl({
   const toggleAll = () =>
     setSelected(allSelected ? new Set() : new Set(list.map((c) => c.path)));
 
-  const showDiff = (p: string) => {
-    if (diffFor === p) {
-      setDiffFor(null);
-      setDiff(null);
-      return;
-    }
-    setDiffFor(p);
-    setDiff(null);
-    void window.scribe.llm
-      .kbFileDiff(p)
-      .then(setDiff)
-      .catch(() => setDiff({ untracked: false, text: "" }));
+  const toggleOpen = (p: string) =>
+    setOpenPaths((s) => {
+      const n = new Set(s);
+      if (n.has(p)) n.delete(p);
+      else n.add(p);
+      return n;
+    });
+  // Global "see everything" toggle: open all diffs, or collapse them all.
+  const toggleExpandAll = () => {
+    setExpandAll((v) => !v);
+    setOpenPaths(new Set());
   };
 
   const doCommit = async () => {
@@ -456,8 +461,8 @@ function KbSourceControl({
     }
     setMessage("");
     setSelected(new Set());
-    setDiffFor(null);
-    setDiff(null);
+    setOpenPaths(new Set());
+    setExpandAll(false);
     loadChanges();
     reload();
   };
@@ -532,46 +537,31 @@ function KbSourceControl({
               className="size-3.5 accent-primary"
               aria-label={t("git.selectAll")}
             />
-            <span className="text-[11px] uppercase tracking-wider text-muted-foreground">
+            <span className="flex-1 text-[11px] uppercase tracking-wider text-muted-foreground">
               {t("git.selectAll")}
             </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={toggleExpandAll}
+              aria-pressed={expandAll}
+              className="h-auto py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
+            >
+              {expandAll ? t("git.collapseAll") : t("git.expandAll")}
+            </Button>
           </div>
           <ul className="flex flex-col">
-            {list.map((c) => {
-              const badge = CHANGE_BADGE[c.status];
-              return (
-                <li key={c.path} className="flex flex-col">
-                  <div className="flex items-center gap-2 py-1 text-[13px]">
-                    <input
-                      type="checkbox"
-                      checked={selected.has(c.path)}
-                      onChange={() => toggle(c.path)}
-                      className="size-3.5 accent-primary"
-                      aria-label={c.path}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => showDiff(c.path)}
-                      className="flex min-w-0 flex-1 items-center gap-2 text-left hover:underline"
-                    >
-                      <span
-                        title={c.status}
-                        className={cn(
-                          "w-3 shrink-0 text-center font-mono font-semibold",
-                          badge.cls,
-                        )}
-                      >
-                        {badge.letter}
-                      </span>
-                      <span className="truncate">{c.path}</span>
-                    </button>
-                  </div>
-                  {diffFor === c.path && (
-                    <DiffView diff={diff} className="mb-1 ml-6 max-h-80" />
-                  )}
-                </li>
-              );
-            })}
+            {list.map((c) => (
+              <ChangeRow
+                key={c.path}
+                change={c}
+                open={expandAll || openPaths.has(c.path)}
+                onToggleOpen={() => toggleOpen(c.path)}
+                selected={selected.has(c.path)}
+                onToggleSelect={() => toggle(c.path)}
+                reloadTick={reloadTick}
+              />
+            ))}
           </ul>
 
           <div className="flex flex-col gap-2 border-t pt-3">
@@ -599,5 +589,71 @@ function KbSourceControl({
         </>
       )}
     </section>
+  );
+}
+
+/** One changed-file row in the source-control list: checkbox + status letter +
+ *  path (click to toggle its diff inline). When `open`, lazily fetches the
+ *  file's diff vs HEAD and refetches whenever `reloadTick` advances; the
+ *  previous diff stays visible during a refetch (no synchronous reset). */
+function ChangeRow({
+  change,
+  open,
+  onToggleOpen,
+  selected,
+  onToggleSelect,
+  reloadTick,
+}: {
+  change: KbChange;
+  open: boolean;
+  onToggleOpen: () => void;
+  selected: boolean;
+  onToggleSelect: () => void;
+  reloadTick: number;
+}) {
+  const [diff, setDiff] = useState<KbDiff | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    void window.scribe.llm
+      .kbFileDiff(change.path)
+      .then((d) => alive && setDiff(d))
+      .catch(() => alive && setDiff({ untracked: false, text: "" }));
+    return () => {
+      alive = false;
+    };
+  }, [open, change.path, reloadTick]);
+
+  const badge = CHANGE_BADGE[change.status];
+  return (
+    <li className="flex flex-col">
+      <div className="flex items-center gap-2 py-1 text-[13px]">
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={onToggleSelect}
+          className="size-3.5 accent-primary"
+          aria-label={change.path}
+        />
+        <button
+          type="button"
+          onClick={onToggleOpen}
+          aria-expanded={open}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left hover:underline"
+        >
+          <span
+            title={change.status}
+            className={cn(
+              "w-3 shrink-0 text-center font-mono font-semibold",
+              badge.cls,
+            )}
+          >
+            {badge.letter}
+          </span>
+          <span className="truncate">{change.path}</span>
+        </button>
+      </div>
+      {open && <DiffView diff={diff} className="mb-1 ml-6 max-h-80" />}
+    </li>
   );
 }

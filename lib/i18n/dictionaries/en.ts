@@ -86,6 +86,8 @@ export const en = {
   "git.changes": "Changes",
   "git.clean": "Nothing to commit — your working tree is clean.",
   "git.selectAll": "Select all",
+  "git.expandAll": "Expand all",
+  "git.collapseAll": "Collapse all",
   "git.commit": "Commit",
   "git.commitPlaceholder": "Commit message",
   "git.willCommit": "Commit {n} file(s)",
