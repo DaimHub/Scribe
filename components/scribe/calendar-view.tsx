@@ -5,6 +5,7 @@ import { useScribe } from "@/lib/store";
 import type { CalendarEventRow } from "@/lib/scribe-global";
 import { EventPopover } from "./event-popover";
 import { MeetImportDialog } from "./meet-import-dialog";
+import { ViewHeader } from "./view-header";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
@@ -92,16 +93,12 @@ export function CalendarView() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <header className="mx-auto w-full max-w-5xl shrink-0 px-8 pb-4 pt-6">
-        <div className="flex items-center gap-3">
-          <HugeiconsIcon
-            icon={Calendar03Icon}
-            className="size-6 text-foreground/80"
-          />
-          <h1 className="text-2xl font-bold tracking-tight">
-            {t("calendar.title")}
-          </h1>
-          <div className="ml-auto flex items-center gap-2">
+      <ViewHeader
+        icon={Calendar03Icon}
+        title={t("calendar.title")}
+        className="max-w-5xl"
+        actions={
+          <>
             <MeetImportDialog />
             <Button
               size="sm"
@@ -121,9 +118,9 @@ export function CalendarView() {
                 : t("calendar.resync")}
             </Button>
             <ViewToggle value={view} onChange={setView} />
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       <ScrollArea className="min-h-0 flex-1">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-8 pb-16">

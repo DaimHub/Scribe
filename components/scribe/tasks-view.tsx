@@ -35,6 +35,7 @@ import {
   priorityLabel,
   type DueFilter,
 } from "./task-controls";
+import { ViewHeader } from "./view-header";
 
 type Filter = "open" | "done" | "all";
 
@@ -230,17 +231,7 @@ export function TasksView() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <header className="mx-auto w-full max-w-3xl shrink-0 px-8 pb-4 pt-6">
-        <div className="flex items-center gap-3">
-          <HugeiconsIcon
-            icon={TaskDone01Icon}
-            className="size-6 text-foreground/80"
-          />
-          <h1 className="text-2xl font-bold tracking-tight">
-            {t("tasks.title")}
-          </h1>
-        </div>
-
+      <ViewHeader icon={TaskDone01Icon} title={t("tasks.title")}>
         <div className="mt-5">
           <ToggleGroup
             value={filter}
@@ -392,7 +383,7 @@ export function TasksView() {
             {t("common.add")}
           </Button>
         </div>
-      </header>
+      </ViewHeader>
 
       <ScrollArea className="min-h-0 flex-1">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-8 pb-16">

@@ -1074,22 +1074,11 @@ export interface ScribeAPI {
       delaySeconds?: number;
     }): Promise<{ ok: boolean; scheduledInMs: number }>;
   };
-  find: {
-    start(
-      query: string,
-      options?: { forward?: boolean; findNext?: boolean; matchCase?: boolean },
-    ): Promise<{ requestId: number }>;
-    stop(
-      action?: "clearSelection" | "keepSelection" | "activateSelection",
-    ): Promise<{ ok: boolean }>;
-    onResult(
-      cb: (payload: {
-        requestId: number;
-        activeMatchOrdinal: number;
-        matches: number;
-        finalUpdate: boolean;
-      }) => void,
-    ): () => void;
+  ui: {
+    /** Current webFrame zoom factor (1 = 100%). */
+    getZoomFactor(): number;
+    /** Clamped to [0.8, 1.5]; persistence lives in lib/appearance.ts. */
+    setZoomFactor(factor: number): void;
   };
 }
 

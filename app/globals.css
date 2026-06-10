@@ -5,8 +5,9 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    --font-heading: var(--font-sans);
-    --font-sans: var(--font-sans);
+    --font-heading: var(--font-ui);
+    --font-sans: var(--font-ui);
+    --font-mono: var(--font-mono-user);
     --font-brand: var(--font-brand);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
@@ -53,6 +54,15 @@
        Settings → Appearance update this at runtime; everything tinted by
        --primary / --sidebar-primary follows. */
     --scribe-accent-hue: 277.023;
+
+    /* Default fonts. Settings → Appearance overrides these at runtime via an
+       inline style on <html> (see lib/fonts.ts); fonts don't vary by theme, so
+       they live here and not in .dark. The var(--font-*) refer to the bundled
+       next/font faces declared in app/layout.tsx. */
+    --font-ui: var(--font-inter), ui-sans-serif, system-ui, -apple-system,
+        "Segoe UI", sans-serif;
+    --font-mono-user: var(--font-geist-mono), ui-monospace, SFMono-Regular,
+        Menlo, Consolas, monospace;
 
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
@@ -123,6 +133,333 @@
     --sidebar-ring: oklch(0.556 0 0);
 }
 
+/* ---------------------------------------------------------------------------
+   Personalization knobs (Settings → Appearance, lib/appearance.ts).
+
+   Font-size scale: Tailwind v4 text-* utilities resolve var(--text-*), so
+   re-declaring the default scale times --scribe-font-scale lets one variable
+   resize all type without touching spacing (line-height ratios are unitless
+   and follow along). These unlayered :root declarations beat the defaults
+   Tailwind emits inside @layer theme.
+--------------------------------------------------------------------------- */
+:root {
+    --scribe-font-scale: 1;
+    --text-xs: calc(0.75rem * var(--scribe-font-scale));
+    --text-sm: calc(0.875rem * var(--scribe-font-scale));
+    --text-base: calc(1rem * var(--scribe-font-scale));
+    --text-lg: calc(1.125rem * var(--scribe-font-scale));
+    --text-xl: calc(1.25rem * var(--scribe-font-scale));
+    --text-2xl: calc(1.5rem * var(--scribe-font-scale));
+    --text-3xl: calc(1.875rem * var(--scribe-font-scale));
+    --text-4xl: calc(2.25rem * var(--scribe-font-scale));
+    --text-5xl: calc(3rem * var(--scribe-font-scale));
+    --text-6xl: calc(3.75rem * var(--scribe-font-scale));
+}
+
+/* Density: every Tailwind v4 padding/margin/gap/size utility derives from
+   --spacing, so nudging it ±10% tightens or relaxes the whole layout. */
+html[data-scribe-density="compact"] {
+    --spacing: 0.225rem;
+}
+html[data-scribe-density="comfortable"] {
+    --spacing: 0.28rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Color palettes — re-tint the neutral tokens (the accent hue stays an
+   independent knob). One light + one dark block per palette; html[data-…]
+   outranks :root, html.dark[data-…] outranks .dark.
+--------------------------------------------------------------------------- */
+
+/* Slate — cool blue-grey. */
+html[data-scribe-palette="slate"] {
+    --background: oklch(0.972 0.006 255);
+    --foreground: oklch(0.16 0.015 260);
+    --card: oklch(0.99 0.004 255);
+    --card-foreground: oklch(0.16 0.015 260);
+    --popover: oklch(0.99 0.004 255);
+    --popover-foreground: oklch(0.16 0.015 260);
+    --secondary: oklch(0.945 0.01 255);
+    --secondary-foreground: oklch(0.22 0.02 260);
+    --muted: oklch(0.943 0.01 255);
+    --muted-foreground: oklch(0.44 0.022 258);
+    --accent: oklch(0.936 0.013 255);
+    --accent-foreground: oklch(0.21 0.02 260);
+    --border: oklch(0.893 0.013 255);
+    --input: oklch(0.893 0.013 255);
+    --sidebar: oklch(0.958 0.008 255);
+    --sidebar-foreground: oklch(0.16 0.015 260);
+    --sidebar-accent: oklch(0.93 0.013 255);
+    --sidebar-accent-foreground: oklch(0.21 0.02 260);
+    --sidebar-border: oklch(0.893 0.013 255);
+}
+html.dark[data-scribe-palette="slate"] {
+    --background: oklch(0.178 0.016 262);
+    --foreground: oklch(0.962 0.008 252);
+    --card: oklch(0.228 0.018 262);
+    --card-foreground: oklch(0.962 0.008 252);
+    --popover: oklch(0.228 0.018 262);
+    --popover-foreground: oklch(0.962 0.008 252);
+    --secondary: oklch(0.292 0.02 262);
+    --secondary-foreground: oklch(0.962 0.008 252);
+    --muted: oklch(0.287 0.019 262);
+    --muted-foreground: oklch(0.72 0.016 255);
+    --accent: oklch(0.287 0.019 262);
+    --accent-foreground: oklch(0.962 0.008 252);
+    --border: oklch(0.92 0.02 255 / 12%);
+    --input: oklch(0.92 0.02 255 / 16%);
+    --sidebar: oklch(0.215 0.017 262);
+    --sidebar-foreground: oklch(0.962 0.008 252);
+    --sidebar-accent: oklch(0.287 0.019 262);
+    --sidebar-accent-foreground: oklch(0.962 0.008 252);
+    --sidebar-border: oklch(0.92 0.02 255 / 12%);
+}
+
+/* Sepia — warm paper / espresso. */
+html[data-scribe-palette="sepia"] {
+    --background: oklch(0.971 0.013 85);
+    --foreground: oklch(0.245 0.025 65);
+    --card: oklch(0.985 0.01 87);
+    --card-foreground: oklch(0.245 0.025 65);
+    --popover: oklch(0.985 0.01 87);
+    --popover-foreground: oklch(0.245 0.025 65);
+    --secondary: oklch(0.937 0.018 84);
+    --secondary-foreground: oklch(0.3 0.03 67);
+    --muted: oklch(0.935 0.018 84);
+    --muted-foreground: oklch(0.46 0.032 70);
+    --accent: oklch(0.926 0.021 83);
+    --accent-foreground: oklch(0.28 0.028 67);
+    --border: oklch(0.882 0.024 82);
+    --input: oklch(0.882 0.024 82);
+    --sidebar: oklch(0.954 0.015 85);
+    --sidebar-foreground: oklch(0.245 0.025 65);
+    --sidebar-accent: oklch(0.92 0.021 83);
+    --sidebar-accent-foreground: oklch(0.28 0.028 67);
+    --sidebar-border: oklch(0.882 0.024 82);
+}
+html.dark[data-scribe-palette="sepia"] {
+    --background: oklch(0.172 0.012 65);
+    --foreground: oklch(0.955 0.015 85);
+    --card: oklch(0.225 0.014 68);
+    --card-foreground: oklch(0.955 0.015 85);
+    --popover: oklch(0.225 0.014 68);
+    --popover-foreground: oklch(0.955 0.015 85);
+    --secondary: oklch(0.29 0.017 70);
+    --secondary-foreground: oklch(0.955 0.015 85);
+    --muted: oklch(0.284 0.016 70);
+    --muted-foreground: oklch(0.72 0.02 78);
+    --accent: oklch(0.284 0.016 70);
+    --accent-foreground: oklch(0.955 0.015 85);
+    --border: oklch(0.95 0.03 80 / 12%);
+    --input: oklch(0.95 0.03 80 / 16%);
+    --sidebar: oklch(0.208 0.013 67);
+    --sidebar-foreground: oklch(0.955 0.015 85);
+    --sidebar-accent: oklch(0.284 0.016 70);
+    --sidebar-accent-foreground: oklch(0.955 0.015 85);
+    --sidebar-border: oklch(0.95 0.03 80 / 12%);
+}
+
+/* Nord — arctic blue-grey; dark mode sits on #2e3440-style polar night. */
+html[data-scribe-palette="nord"] {
+    --background: oklch(0.943 0.011 250);
+    --foreground: oklch(0.32 0.025 265);
+    --card: oklch(0.967 0.008 250);
+    --card-foreground: oklch(0.32 0.025 265);
+    --popover: oklch(0.967 0.008 250);
+    --popover-foreground: oklch(0.32 0.025 265);
+    --secondary: oklch(0.905 0.015 252);
+    --secondary-foreground: oklch(0.35 0.027 264);
+    --muted: oklch(0.903 0.015 252);
+    --muted-foreground: oklch(0.47 0.035 258);
+    --accent: oklch(0.893 0.017 252);
+    --accent-foreground: oklch(0.34 0.026 264);
+    --border: oklch(0.862 0.018 252);
+    --input: oklch(0.862 0.018 252);
+    --sidebar: oklch(0.925 0.013 251);
+    --sidebar-foreground: oklch(0.32 0.025 265);
+    --sidebar-accent: oklch(0.888 0.017 252);
+    --sidebar-accent-foreground: oklch(0.34 0.026 264);
+    --sidebar-border: oklch(0.862 0.018 252);
+}
+html.dark[data-scribe-palette="nord"] {
+    --background: oklch(0.322 0.022 268);
+    --foreground: oklch(0.932 0.011 250);
+    --card: oklch(0.358 0.023 268);
+    --card-foreground: oklch(0.932 0.011 250);
+    --popover: oklch(0.358 0.023 268);
+    --popover-foreground: oklch(0.932 0.011 250);
+    --secondary: oklch(0.412 0.024 267);
+    --secondary-foreground: oklch(0.932 0.011 250);
+    --muted: oklch(0.402 0.023 267);
+    --muted-foreground: oklch(0.78 0.014 255);
+    --accent: oklch(0.412 0.024 267);
+    --accent-foreground: oklch(0.932 0.011 250);
+    --border: oklch(0.93 0.02 255 / 14%);
+    --input: oklch(0.93 0.02 255 / 18%);
+    --sidebar: oklch(0.345 0.022 268);
+    --sidebar-foreground: oklch(0.932 0.011 250);
+    --sidebar-accent: oklch(0.412 0.024 267);
+    --sidebar-accent-foreground: oklch(0.932 0.011 250);
+    --sidebar-border: oklch(0.93 0.02 255 / 14%);
+}
+
+/* Forest — green-tinted neutrals. */
+html[data-scribe-palette="forest"] {
+    --background: oklch(0.973 0.009 152);
+    --foreground: oklch(0.185 0.022 156);
+    --card: oklch(0.987 0.006 152);
+    --card-foreground: oklch(0.185 0.022 156);
+    --popover: oklch(0.987 0.006 152);
+    --popover-foreground: oklch(0.185 0.022 156);
+    --secondary: oklch(0.94 0.013 151);
+    --secondary-foreground: oklch(0.25 0.025 155);
+    --muted: oklch(0.938 0.013 151);
+    --muted-foreground: oklch(0.44 0.027 153);
+    --accent: oklch(0.93 0.016 151);
+    --accent-foreground: oklch(0.24 0.024 155);
+    --border: oklch(0.888 0.018 151);
+    --input: oklch(0.888 0.018 151);
+    --sidebar: oklch(0.956 0.011 152);
+    --sidebar-foreground: oklch(0.185 0.022 156);
+    --sidebar-accent: oklch(0.925 0.016 151);
+    --sidebar-accent-foreground: oklch(0.24 0.024 155);
+    --sidebar-border: oklch(0.888 0.018 151);
+}
+html.dark[data-scribe-palette="forest"] {
+    --background: oklch(0.177 0.018 158);
+    --foreground: oklch(0.96 0.01 150);
+    --card: oklch(0.227 0.02 158);
+    --card-foreground: oklch(0.96 0.01 150);
+    --popover: oklch(0.227 0.02 158);
+    --popover-foreground: oklch(0.96 0.01 150);
+    --secondary: oklch(0.291 0.022 157);
+    --secondary-foreground: oklch(0.96 0.01 150);
+    --muted: oklch(0.286 0.021 157);
+    --muted-foreground: oklch(0.72 0.02 152);
+    --accent: oklch(0.286 0.021 157);
+    --accent-foreground: oklch(0.96 0.01 150);
+    --border: oklch(0.92 0.025 150 / 12%);
+    --input: oklch(0.92 0.025 150 / 16%);
+    --sidebar: oklch(0.213 0.019 158);
+    --sidebar-foreground: oklch(0.96 0.01 150);
+    --sidebar-accent: oklch(0.286 0.021 157);
+    --sidebar-accent-foreground: oklch(0.96 0.01 150);
+    --sidebar-border: oklch(0.92 0.025 150 / 12%);
+}
+
+/* High contrast — pure neutrals, harder borders, stronger focus ring. */
+html[data-scribe-palette="contrast"] {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.05 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.05 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.05 0 0);
+    --secondary: oklch(0.94 0 0);
+    --secondary-foreground: oklch(0.1 0 0);
+    --muted: oklch(0.94 0 0);
+    --muted-foreground: oklch(0.3 0 0);
+    --accent: oklch(0.92 0 0);
+    --accent-foreground: oklch(0.08 0 0);
+    --border: oklch(0.74 0 0);
+    --input: oklch(0.74 0 0);
+    --ring: oklch(0.35 0 0);
+    --sidebar: oklch(0.975 0 0);
+    --sidebar-foreground: oklch(0.05 0 0);
+    --sidebar-accent: oklch(0.91 0 0);
+    --sidebar-accent-foreground: oklch(0.08 0 0);
+    --sidebar-border: oklch(0.74 0 0);
+    --sidebar-ring: oklch(0.35 0 0);
+}
+html.dark[data-scribe-palette="contrast"] {
+    --background: oklch(0.09 0 0);
+    --foreground: oklch(0.995 0 0);
+    --card: oklch(0.145 0 0);
+    --card-foreground: oklch(0.995 0 0);
+    --popover: oklch(0.145 0 0);
+    --popover-foreground: oklch(0.995 0 0);
+    --secondary: oklch(0.27 0 0);
+    --secondary-foreground: oklch(0.995 0 0);
+    --muted: oklch(0.26 0 0);
+    --muted-foreground: oklch(0.84 0 0);
+    --accent: oklch(0.27 0 0);
+    --accent-foreground: oklch(0.995 0 0);
+    --border: oklch(1 0 0 / 28%);
+    --input: oklch(1 0 0 / 32%);
+    --ring: oklch(0.8 0 0);
+    --sidebar: oklch(0.12 0 0);
+    --sidebar-foreground: oklch(0.995 0 0);
+    --sidebar-accent: oklch(0.26 0 0);
+    --sidebar-accent-foreground: oklch(0.995 0 0);
+    --sidebar-border: oklch(1 0 0 / 28%);
+    --sidebar-ring: oklch(0.8 0 0);
+}
+
+/* ---------------------------------------------------------------------------
+   Neutral accents (Settings → Appearance, lib/accent.ts). Black/gray can't be
+   expressed through --scribe-accent-hue (they need zero chroma and a
+   light/dark-dependent lightness), so the picker sets data-scribe-accent and
+   the full --primary override — including the inversion in dark mode — lives
+   here. The accent-hue variable is left untouched while the attribute is set.
+--------------------------------------------------------------------------- */
+html[data-scribe-accent="black"] {
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --sidebar-primary: oklch(0.205 0 0);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+}
+html.dark[data-scribe-accent="black"] {
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --sidebar-primary: oklch(0.922 0 0);
+    --sidebar-primary-foreground: oklch(0.205 0 0);
+}
+html[data-scribe-accent="gray"] {
+    --primary: oklch(0.45 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --sidebar-primary: oklch(0.45 0 0);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+}
+html.dark[data-scribe-accent="gray"] {
+    --primary: oklch(0.7 0 0);
+    --primary-foreground: oklch(0.145 0 0);
+    --sidebar-primary: oklch(0.7 0 0);
+    --sidebar-primary-foreground: oklch(0.145 0 0);
+}
+
+/* Hue strip for the custom-accent slider (Settings → Appearance). Chrome-only
+   app, so the -webkit pseudo-elements are all we need. */
+.scribe-hue-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 0.625rem;
+    border-radius: 9999px;
+    background: linear-gradient(
+        to right,
+        oklch(0.6 0.21 0),
+        oklch(0.6 0.21 40),
+        oklch(0.6 0.21 80),
+        oklch(0.6 0.21 120),
+        oklch(0.6 0.21 160),
+        oklch(0.6 0.21 200),
+        oklch(0.6 0.21 240),
+        oklch(0.6 0.21 280),
+        oklch(0.6 0.21 320),
+        oklch(0.6 0.21 360)
+    );
+    outline: none;
+}
+.scribe-hue-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 9999px;
+    background: oklch(0.55 0.22 var(--scribe-accent-hue));
+    border: 2px solid var(--background);
+    box-shadow: 0 0 0 1px var(--border);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -151,14 +488,32 @@ body[data-sidebar-resizing] [data-slot="sidebar-container"] {
   transition: none !important;
 }
 
-/* Find-in-page counter. Renders the digits via CSS-generated content so the
-   find bar's own match count never feeds back into the searched DOM text —
-   without this trick, searching for "1" or "/" makes the count grow on
-   every keystroke. */
-.scribe-find-counter::after {
-  content: attr(data-current) "/" attr(data-total);
+/* Find-in-page (Cmd+F). Matches are painted by lib/find.ts through the CSS
+   Custom Highlight API — no DOM mutation — and follow the accent color in
+   both themes. The ::highlight(scribe-find) rules themselves are injected at
+   runtime by lib/find.ts: the build-time CSS pipeline rejects the
+   ::highlight() pseudo-element as unknown. CodeMirror paints the same palette
+   via the mark decorations below, and textarea hits (which can't be
+   highlighted) get a brief ring flash. */
+.scribe-cm .cm-scribe-find {
+  background-color: color-mix(in oklab, var(--primary) 28%, transparent);
+  border-radius: 2px;
 }
-.scribe-find-counter[data-empty="true"]::after {
-  content: attr(data-empty-label);
+.scribe-cm .cm-scribe-find-active {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  border-radius: 2px;
+}
+@keyframes scribe-find-flash {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  35% {
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 60%, transparent);
+  }
+}
+.scribe-find-flash {
+  animation: scribe-find-flash 0.7s ease-out;
 }
 

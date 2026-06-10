@@ -113,7 +113,10 @@ export function DiffPanel() {
   const diff = rel && loaded?.rel === rel ? loaded.diff : null;
 
   return (
-    <div className="flex h-full w-[440px] shrink-0 flex-col border-l bg-background">
+    <div
+      data-find-root=""
+      className="flex h-full w-[440px] shrink-0 flex-col border-l bg-background"
+    >
       <div className="flex flex-col gap-1 border-b px-3 py-2">
         <div className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-1.5 text-xs font-semibold tracking-tight">

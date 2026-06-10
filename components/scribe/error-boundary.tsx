@@ -64,7 +64,7 @@ export class ViewErrorBoundary extends React.Component<Props, State> {
               onClick={() => window.location.reload()}
               className="rounded-md px-3 py-1.5 text-xs text-muted-foreground underline-offset-2 hover:underline"
             >
-              Recharger l'app
+              Recharger l&apos;app
             </button>
           </div>
         </div>

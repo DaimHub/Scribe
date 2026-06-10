@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webFrame } from "electron";
 
 type AudioChannel = "mic" | "system";
 
@@ -1089,38 +1089,6 @@ const scribe = {
       }),
   },
 
-  find: {
-    start: (
-      query: string,
-      options?: { forward?: boolean; findNext?: boolean; matchCase?: boolean },
-    ): Promise<{ requestId: number }> =>
-      ipcRenderer.invoke("find:start", query, options),
-    stop: (
-      action?: "clearSelection" | "keepSelection" | "activateSelection",
-    ): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("find:stop", action ?? "clearSelection"),
-    onResult: (
-      cb: (payload: {
-        requestId: number;
-        activeMatchOrdinal: number;
-        matches: number;
-        finalUpdate: boolean;
-      }) => void,
-    ): (() => void) => {
-      const handler = (
-        _: unknown,
-        payload: {
-          requestId: number;
-          activeMatchOrdinal: number;
-          matches: number;
-          finalUpdate: boolean;
-        },
-      ) => cb(payload);
-      ipcRenderer.on("find:result", handler);
-      return () => ipcRenderer.removeListener("find:result", handler);
-    },
-  },
-
   mcp: {
     getServerInfo: (): Promise<{
       scriptPath: string | null;
@@ -1223,8 +1191,32 @@ const scribe = {
     }): Promise<{ ok: boolean; scheduledInMs: number }> =>
       ipcRenderer.invoke("floating:debugShowNotification", opts),
   },
+
+  ui: {
+    getZoomFactor: (): number => webFrame.getZoomFactor(),
+    setZoomFactor: (factor: number): void => {
+      // Clamp mirrors MIN_ZOOM/MAX_ZOOM in lib/appearance.ts (can't import
+      // renderer modules here).
+      webFrame.setZoomFactor(Math.min(1.5, Math.max(0.8, factor)));
+    },
+  },
 };
 
 contextBridge.exposeInMainWorld("scribe", scribe);
+
+// Boot-apply the persisted interface zoom (Settings → Appearance) before the
+// page renders, so a zoomed UI doesn't snap on startup. Mini windows are
+// fixed-size pills and always stay at 1:1.
+try {
+  if (!location.pathname.includes("/mini/")) {
+    const rawZoom = localStorage.getItem("scribe:zoomFactor");
+    const zoom = rawZoom === null ? NaN : Number.parseFloat(rawZoom);
+    if (Number.isFinite(zoom)) {
+      webFrame.setZoomFactor(Math.min(1.5, Math.max(0.8, zoom)));
+    }
+  }
+} catch {
+  /* zoom is cosmetic — never block the bridge */
+}
 
 export type ScribeAPI = typeof scribe;

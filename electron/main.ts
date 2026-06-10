@@ -14,7 +14,6 @@ import { registerPersonalTasksIpc } from "./ipc/personal-tasks.js";
 import { registerCalendarIpc } from "./ipc/calendar.js";
 import { registerMeetIpc } from "./ipc/meet.js";
 import { registerMcpIpc } from "./ipc/mcp.js";
-import { registerFindIpc } from "./ipc/find.js";
 import { registerTerminalIpc } from "./ipc/terminal.js";
 import { killTerminal } from "./services/terminal.js";
 import {
@@ -210,7 +209,6 @@ app.whenReady().then(() => {
   registerCalendarIpc();
   registerMeetIpc();
   registerMcpIpc();
-  registerFindIpc();
   registerTerminalIpc();
   setMainWindowGetter(() => mainWindow);
   registerFloatingIpc();

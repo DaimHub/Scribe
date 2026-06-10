@@ -20,6 +20,7 @@ import type {
   VoicePostProcessSummary,
 } from "@/lib/scribe-global";
 import { startCapture, type CaptureHandle } from "@/lib/audio-capture";
+import { clearFind } from "@/lib/find";
 
 export type RecordingState =
   | { kind: "idle" }
@@ -199,6 +200,10 @@ interface ScribeState {
   // Last non-"settings" section, so closing settings returns the user where
   // they were before they opened it.
   previousSection: SidebarSection;
+  /** One-shot deep-link into a specific Settings tab (e.g. "appearance"),
+   *  raised by the command palette. SettingsView consumes + clears it; kept
+   *  as a plain string so the store doesn't depend on the view's SectionKey. */
+  settingsSectionRequest: string | null;
   meetingTab: MeetingTab;
 
   // New: search
@@ -210,9 +215,9 @@ interface ScribeState {
   // pill (which just opens the palette) doesn't share input state.
   paletteOpen: boolean;
 
-  // Cmd+F find-in-page bar. The find bar component holds the query +
-  // match-count state locally — the store only tracks whether it's open
-  // and a tick that lets a repeated Cmd+F refocus the existing input.
+  // Cmd+F find bar. The query lives in the bar and the matches live in the
+  // lib/find engine — the store only tracks whether the bar is open and a
+  // tick that lets a repeated Cmd+F refocus the existing input.
   findOpen: boolean;
   findFocusTick: number;
 
@@ -353,6 +358,10 @@ interface ScribeState {
 
   // New actions
   setActiveSection: (s: SidebarSection) => void;
+  /** Open Settings on a specific tab (command-palette deep link). */
+  openSettingsSection: (key: string) => void;
+  /** Called by SettingsView once it has applied the requested tab. */
+  clearSettingsSectionRequest: () => void;
   /** Open a KB Markdown doc as a workspace tab (adds/focuses the tab, switches
    *  to the workspace). */
   openDoc: (path: string) => void;
@@ -760,6 +769,7 @@ export const useScribe = create<ScribeState>((set, get) => ({
 
   activeSection: "meetings",
   previousSection: "meetings",
+  settingsSectionRequest: null,
   openTabs: [],
   activeTab: null,
   activeDocPath: null,
@@ -1690,6 +1700,16 @@ export const useScribe = create<ScribeState>((set, get) => ({
     }
   },
 
+  openSettingsSection(key) {
+    set({ settingsSectionRequest: key });
+    get().setActiveSection("settings");
+  },
+
+  clearSettingsSectionRequest() {
+    if (get().settingsSectionRequest !== null)
+      set({ settingsSectionRequest: null });
+  },
+
   setMeetingTab(t) {
     if (get().meetingTab === t) return;
     set({ meetingTab: t });
@@ -1789,13 +1809,9 @@ export const useScribe = create<ScribeState>((set, get) => ({
   closeFind() {
     if (!get().findOpen) return;
     set({ findOpen: false });
-    // Clear native highlights when the user dismisses the bar. The renderer
-    // can no-op safely if the IPC isn't reachable (mini windows, SSR).
-    try {
-      void window.scribe.find?.stop("clearSelection");
-    } catch {
-      /* ignore */
-    }
+    // Drop the engine's matches + highlights immediately (the bar's close
+    // effect would do it too, but this keeps dismissal synchronous).
+    clearFind();
   },
 
   async refreshActiveView() {

@@ -11,7 +11,44 @@ import { useTheme } from "next-themes";
 import { useScribe } from "@/lib/store";
 import { useT, type TranslateFn } from "@/lib/i18n";
 import type { TranslationKey } from "@/lib/i18n/dictionaries";
-import { ACCENTS, useAccent, type AccentName } from "@/lib/accent";
+import {
+  ACCENTS,
+  DEFAULT_ACCENT,
+  swatchForHue,
+  useAccent,
+} from "@/lib/accent";
+import {
+  DEFAULT_DENSITY,
+  DEFAULT_FONT_SCALE,
+  DEFAULT_PALETTE,
+  DEFAULT_RADIUS,
+  DEFAULT_ZOOM,
+  DENSITIES,
+  FONT_SCALE_STEP,
+  MAX_FONT_SCALE,
+  MAX_ZOOM,
+  MIN_FONT_SCALE,
+  MIN_ZOOM,
+  PALETTES,
+  RADII,
+  STYLESHEET_RADIUS_REM,
+  useAppearance,
+  ZOOM_STEP,
+  type Density,
+  type PaletteName,
+  type RadiusChoice,
+} from "@/lib/appearance";
+import {
+  DEFAULT_MONO_FONT,
+  DEFAULT_UI_FONT,
+  MONO_FONTS,
+  resolveMonoStack,
+  resolveUiStack,
+  UI_FONTS,
+  useFonts,
+  type MonoFontChoice,
+  type UiFontChoice,
+} from "@/lib/fonts";
 import type {
   AiLanguage,
   CalendarAccountPublic,
@@ -52,6 +89,7 @@ import {
   InformationCircleIcon,
   MagicWandIcon,
   Mic01Icon,
+  PaintBoardIcon,
   PauseIcon,
   PlayIcon,
   PuzzleIcon,
@@ -63,6 +101,7 @@ import {
 
 type SectionKey =
   | "general"
+  | "appearance"
   | "transcription"
   | "ai"
   | "company-kb"
@@ -86,6 +125,12 @@ const SECTIONS: SectionDef[] = [
     labelKey: "settings.section.general",
     descriptionKey: "settings.section.general.desc",
     icon: Settings01Icon,
+  },
+  {
+    key: "appearance",
+    labelKey: "settings.section.appearance",
+    descriptionKey: "settings.section.appearance.desc",
+    icon: PaintBoardIcon,
   },
   {
     key: "transcription",
@@ -149,6 +194,18 @@ export function SettingsView() {
   const t = useT();
   const previousSection = useScribe((s) => s.previousSection);
   const setActiveSection = useScribe((s) => s.setActiveSection);
+  const sectionRequest = useScribe((s) => s.settingsSectionRequest);
+  const clearSectionRequest = useScribe((s) => s.clearSettingsSectionRequest);
+
+  // Deep link from the command palette ("Settings: Appearance" …). One-shot:
+  // apply the requested tab if it's a real one, then clear the request.
+  useEffect(() => {
+    if (!sectionRequest) return;
+    if (SECTIONS.some((s) => s.key === sectionRequest)) {
+      setActive(sectionRequest as SectionKey);
+    }
+    clearSectionRequest();
+  }, [sectionRequest, clearSectionRequest]);
 
   function close() {
     setActiveSection(previousSection);
@@ -267,6 +324,7 @@ export function SettingsView() {
           </header>
 
           {active === "general" && <GeneralSection />}
+          {active === "appearance" && <AppearanceSection />}
           {active === "transcription" && (
             <>
               <TranscriptionModeCard />
@@ -447,33 +505,334 @@ function ThemeRow() {
   );
 }
 
-function AccentRow() {
+function AccentRow({
+  accent,
+  customHue,
+  setAccent,
+  setCustomHue,
+}: ReturnType<typeof useAccent>) {
   const t = useT();
-  const { accent, setAccent } = useAccent();
+  const chipClass = (selected: boolean) =>
+    cn(
+      "size-6 rounded-full ring-offset-2 ring-offset-card transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+      selected ? "ring-2 ring-foreground" : "ring-1 ring-border hover:scale-110",
+    );
   return (
-    <FieldRow
-      label={t("settings.appearance.accent")}
-      description={t("settings.appearance.accent.desc")}
-    >
-      <div role="radiogroup" className="flex items-center gap-2">
-        {ACCENTS.map((opt) => {
-          const selected = opt.name === accent;
-          return (
+    <>
+      <FieldRow
+        label={t("settings.appearance.accent")}
+        description={t("settings.appearance.accent.desc")}
+      >
+        <div
+          role="radiogroup"
+          className="flex flex-wrap items-center justify-end gap-2"
+        >
+          {ACCENTS.map((opt) => (
             <button
               key={opt.name}
               type="button"
               role="radio"
-              aria-checked={selected}
+              aria-checked={opt.name === accent}
               aria-label={t(
                 `settings.appearance.accent.${opt.name}` as TranslationKey,
               )}
-              onClick={() => setAccent(opt.name as AccentName)}
+              onClick={() => setAccent(opt.name)}
               style={{ backgroundColor: opt.swatch }}
+              className={chipClass(opt.name === accent)}
+            />
+          ))}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={accent === "custom"}
+            aria-label={t("settings.appearance.accent.custom")}
+            title={t("settings.appearance.accent.custom")}
+            onClick={() => setAccent("custom")}
+            style={{
+              background:
+                "conic-gradient(oklch(0.6 0.21 0), oklch(0.6 0.21 60), oklch(0.6 0.21 120), oklch(0.6 0.21 180), oklch(0.6 0.21 240), oklch(0.6 0.21 300), oklch(0.6 0.21 360))",
+            }}
+            className={chipClass(accent === "custom")}
+          />
+        </div>
+      </FieldRow>
+      {accent === "custom" && (
+        <div className="flex items-center gap-3 pb-1">
+          <input
+            type="range"
+            min={0}
+            max={360}
+            step={1}
+            value={Math.round(customHue)}
+            onChange={(e) => setCustomHue(Number(e.target.value))}
+            aria-label={t("settings.appearance.accent.custom")}
+            className="scribe-hue-slider min-w-0 flex-1"
+          />
+          <span
+            aria-hidden
+            className="size-5 shrink-0 rounded-full ring-1 ring-border"
+            style={{ backgroundColor: swatchForHue(customHue) }}
+          />
+          <span className="w-9 shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">
+            {Math.round(customHue)}°
+          </span>
+        </div>
+      )}
+    </>
+  );
+}
+
+function PaletteRow({
+  palette,
+  onChange,
+}: {
+  palette: PaletteName;
+  onChange: (name: PaletteName) => void;
+}) {
+  const t = useT();
+  return (
+    <div className="flex flex-col gap-2.5 py-2">
+      <div className="flex flex-col gap-0.5">
+        <Label className="text-sm font-medium text-foreground">
+          {t("settings.appearance.palette")}
+        </Label>
+        <p className="text-[12px] leading-snug text-muted-foreground">
+          {t("settings.appearance.palette.desc")}
+        </p>
+      </div>
+      <div role="radiogroup" className="grid grid-cols-3 gap-2">
+        {PALETTES.map((p) => {
+          const selected = p.name === palette;
+          return (
+            <button
+              key={p.name}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => onChange(p.name)}
               className={cn(
-                "size-6 rounded-full ring-offset-2 ring-offset-card transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "flex flex-col gap-1.5 rounded-lg border p-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 selected
-                  ? "ring-2 ring-foreground"
-                  : "ring-1 ring-border hover:scale-110",
+                  ? "border-primary ring-1 ring-primary"
+                  : "border-border hover:border-ring/60",
+              )}
+            >
+              <span
+                aria-hidden
+                className="h-9 w-full rounded-md ring-1 ring-border ring-inset"
+                style={{
+                  background: `linear-gradient(115deg, ${p.swatchLight} 0%, ${p.swatchLight} 50%, ${p.swatchDark} 50%, ${p.swatchDark} 100%)`,
+                }}
+              />
+              <span className="text-xs font-medium">{t(p.i18nKey)}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// One font dropdown: presets (each rendered in its own face) plus a
+// "Custom…" item that reveals a free-text family input. Used twice below —
+// once for the interface font, once for monospace.
+function FontPicker({
+  label,
+  description,
+  options,
+  value,
+  custom,
+  customPreview,
+  onSelect,
+  onCustomChange,
+}: {
+  label: string;
+  description: ReactNode;
+  options: readonly {
+    key: string;
+    label: string;
+    i18nKey?: TranslationKey;
+    stack: string;
+  }[];
+  value: string;
+  custom: string;
+  customPreview: string;
+  onSelect: (value: string) => void;
+  onCustomChange: (value: string) => void;
+}) {
+  const t = useT();
+  return (
+    <FieldRow label={label} description={description}>
+      <div className="flex flex-col items-end gap-2">
+        <Select value={value} onValueChange={(v) => onSelect(v ?? value)}>
+          <SelectTrigger size="sm" className="min-w-40">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {options.map((opt) => (
+              <SelectItem
+                key={opt.key}
+                value={opt.key}
+                style={{ fontFamily: opt.stack }}
+              >
+                {opt.i18nKey ? t(opt.i18nKey) : opt.label}
+              </SelectItem>
+            ))}
+            <SelectItem value="custom">
+              {t("settings.appearance.font.custom")}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        {value === "custom" && (
+          <Input
+            value={custom}
+            onChange={(e) => onCustomChange(e.target.value)}
+            placeholder={t("settings.appearance.font.customPlaceholder")}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            className="h-8 w-52 text-sm"
+            style={{ fontFamily: customPreview }}
+          />
+        )}
+      </div>
+    </FieldRow>
+  );
+}
+
+function FontRow({ fonts }: { fonts: ReturnType<typeof useFonts> }) {
+  const t = useT();
+  const {
+    uiFont,
+    uiFontCustom,
+    monoFont,
+    monoFontCustom,
+    setUiFont,
+    setUiCustom,
+    setMonoFont,
+    setMonoCustom,
+  } = fonts;
+
+  return (
+    <>
+      <FontPicker
+        label={t("settings.appearance.fontUi")}
+        description={t("settings.appearance.fontUi.desc")}
+        options={UI_FONTS}
+        value={uiFont}
+        custom={uiFontCustom}
+        customPreview={resolveUiStack("custom", uiFontCustom)}
+        onSelect={(v) => setUiFont(v as UiFontChoice)}
+        onCustomChange={setUiCustom}
+      />
+      <Separator />
+      <FontPicker
+        label={t("settings.appearance.fontMono")}
+        description={t("settings.appearance.fontMono.desc")}
+        options={MONO_FONTS}
+        value={monoFont}
+        custom={monoFontCustom}
+        customPreview={resolveMonoStack("custom", monoFontCustom)}
+        onSelect={(v) => setMonoFont(v as MonoFontChoice)}
+        onCustomChange={setMonoCustom}
+      />
+    </>
+  );
+}
+
+function FontSizeRow({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (scale: number) => void;
+}) {
+  const t = useT();
+  return (
+    <FieldRow
+      label={t("settings.appearance.fontSize")}
+      description={t("settings.appearance.fontSize.desc")}
+    >
+      <input
+        type="range"
+        min={MIN_FONT_SCALE}
+        max={MAX_FONT_SCALE}
+        step={FONT_SCALE_STEP}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        aria-label={t("settings.appearance.fontSize")}
+        className="w-36 accent-primary"
+      />
+      <span className="w-10 text-right font-mono text-xs tabular-nums text-muted-foreground">
+        {Math.round(value * 100)}%
+      </span>
+    </FieldRow>
+  );
+}
+
+function DensityRow({
+  value,
+  onChange,
+}: {
+  value: Density;
+  onChange: (density: Density) => void;
+}) {
+  const t = useT();
+  return (
+    <FieldRow
+      label={t("settings.appearance.density")}
+      description={t("settings.appearance.density.desc")}
+    >
+      <Select
+        value={value}
+        onValueChange={(v) => onChange((v as Density) ?? value)}
+      >
+        <SelectTrigger size="sm" className="min-w-40">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {DENSITIES.map((d) => (
+            <SelectItem key={d} value={d}>
+              {t(`settings.appearance.density.${d}` as TranslationKey)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </FieldRow>
+  );
+}
+
+function RadiusRow({
+  value,
+  onChange,
+}: {
+  value: RadiusChoice;
+  onChange: (choice: RadiusChoice) => void;
+}) {
+  const t = useT();
+  return (
+    <FieldRow
+      label={t("settings.appearance.radius")}
+      description={t("settings.appearance.radius.desc")}
+    >
+      <div role="radiogroup" className="flex items-center gap-2">
+        {RADII.map((r) => {
+          const selected = r.key === value;
+          // Scaled-down preview of the real --radius on a 32px square.
+          const previewRem = (r.rem ?? STYLESHEET_RADIUS_REM) * 0.55;
+          return (
+            <button
+              key={r.key}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              aria-label={t(r.i18nKey)}
+              title={t(r.i18nKey)}
+              onClick={() => onChange(r.key)}
+              style={{ borderRadius: `${previewRem}rem` }}
+              className={cn(
+                "size-8 border-2 bg-muted/60 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                selected ? "border-primary" : "border-border hover:border-ring/70",
               )}
             />
           );
@@ -483,22 +842,174 @@ function AccentRow() {
   );
 }
 
-function GeneralSection() {
+function ZoomRow({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (factor: number) => void;
+}) {
+  const t = useT();
+  const pct = Math.round(value * 100);
+  return (
+    <FieldRow
+      label={t("settings.appearance.zoom")}
+      description={t("settings.appearance.zoom.desc")}
+    >
+      {pct !== 100 && (
+        <Button size="sm" variant="ghost" onClick={() => onChange(DEFAULT_ZOOM)}>
+          {t("common.reset")}
+        </Button>
+      )}
+      <Button
+        size="sm"
+        variant="outline"
+        className="size-8 px-0 font-mono"
+        aria-label="−"
+        disabled={value <= MIN_ZOOM}
+        onClick={() => onChange(value - ZOOM_STEP)}
+      >
+        −
+      </Button>
+      <span className="w-12 text-center font-mono text-xs tabular-nums text-muted-foreground">
+        {pct}%
+      </span>
+      <Button
+        size="sm"
+        variant="outline"
+        className="size-8 px-0 font-mono"
+        aria-label="+"
+        disabled={value >= MAX_ZOOM}
+        onClick={() => onChange(value + ZOOM_STEP)}
+      >
+        +
+      </Button>
+    </FieldRow>
+  );
+}
+
+function CustomCssRow({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (css: string) => void;
+}) {
+  const t = useT();
+  const [draft, setDraft] = useState(value);
+  const [touched, setTouched] = useState(false);
+  // Follow the stored value until the user edits (hydration lands after the
+  // first render); after Apply we go back to following it.
+  useEffect(() => {
+    if (!touched) setDraft(value);
+  }, [value, touched]);
+  const dirty = draft !== value;
+  return (
+    <div className="flex flex-col gap-2 py-2">
+      <div className="flex flex-col gap-0.5">
+        <Label className="text-sm font-medium text-foreground">
+          {t("settings.appearance.customCss")}
+        </Label>
+        <p className="text-[12px] leading-snug text-muted-foreground">
+          {t("settings.appearance.customCss.desc")}
+        </p>
+      </div>
+      <Textarea
+        value={draft}
+        onChange={(e) => {
+          setTouched(true);
+          setDraft(e.target.value);
+        }}
+        placeholder={"body { letter-spacing: 0.01em; }"}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        className="min-h-32 font-mono text-xs"
+      />
+      <div className="flex justify-end">
+        <Button
+          size="sm"
+          disabled={!dirty}
+          onClick={() => {
+            onChange(draft);
+            setTouched(false);
+          }}
+        >
+          {t("settings.appearance.customCss.apply")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function AppearanceSection() {
+  const t = useT();
+  const { setTheme } = useTheme();
+  const accent = useAccent();
+  const fonts = useFonts();
+  const appearance = useAppearance();
   const sidebarWidth = useScribe((s) => s.sidebarWidth);
   const setSidebarWidth = useScribe((s) => s.setSidebarWidth);
   const persistSidebarWidth = useScribe((s) => s.persistSidebarWidth);
-  const t = useT();
+
+  function resetAll() {
+    setTheme("system");
+    accent.setAccent(DEFAULT_ACCENT);
+    // Custom names first: setUiFont/setMonoFont win the final DOM write.
+    fonts.setUiCustom("");
+    fonts.setUiFont(DEFAULT_UI_FONT);
+    fonts.setMonoCustom("");
+    fonts.setMonoFont(DEFAULT_MONO_FONT);
+    appearance.setPalette(DEFAULT_PALETTE);
+    appearance.setFontScale(DEFAULT_FONT_SCALE);
+    appearance.setDensity(DEFAULT_DENSITY);
+    appearance.setRadius(DEFAULT_RADIUS);
+    appearance.setZoom(DEFAULT_ZOOM);
+    appearance.setCustomCss("");
+    setSidebarWidth(288);
+    persistSidebarWidth();
+  }
 
   return (
     <div className="flex flex-col gap-6">
-      <LanguageSection />
       <SettingCard
-        title={t("settings.appearance.title")}
-        description={t("settings.appearance.desc")}
+        title={t("settings.appearance.card.theme")}
+        description={t("settings.appearance.card.theme.desc")}
       >
         <ThemeRow />
         <Separator />
-        <AccentRow />
+        <PaletteRow
+          palette={appearance.palette}
+          onChange={appearance.setPalette}
+        />
+        <Separator />
+        <AccentRow {...accent} />
+      </SettingCard>
+
+      <SettingCard
+        title={t("settings.appearance.card.typography")}
+        description={t("settings.appearance.card.typography.desc")}
+      >
+        <FontRow fonts={fonts} />
+        <Separator />
+        <FontSizeRow
+          value={appearance.fontScale}
+          onChange={appearance.setFontScale}
+        />
+      </SettingCard>
+
+      <SettingCard
+        title={t("settings.appearance.card.layout")}
+        description={t("settings.appearance.card.layout.desc")}
+      >
+        <DensityRow
+          value={appearance.density}
+          onChange={appearance.setDensity}
+        />
+        <Separator />
+        <RadiusRow value={appearance.radius} onChange={appearance.setRadius} />
+        <Separator />
+        <ZoomRow value={appearance.zoom} onChange={appearance.setZoom} />
         <Separator />
         <FieldRow
           label={t("settings.appearance.sidebarWidth")}
@@ -519,6 +1030,33 @@ function GeneralSection() {
           </Button>
         </FieldRow>
       </SettingCard>
+
+      <SettingCard
+        title={t("settings.appearance.card.advanced")}
+        description={t("settings.appearance.card.advanced.desc")}
+      >
+        <CustomCssRow
+          value={appearance.customCss}
+          onChange={appearance.setCustomCss}
+        />
+        <Separator />
+        <FieldRow
+          label={t("settings.appearance.reset")}
+          description={t("settings.appearance.reset.desc")}
+        >
+          <Button size="sm" variant="outline" onClick={resetAll}>
+            {t("common.reset")}
+          </Button>
+        </FieldRow>
+      </SettingCard>
+    </div>
+  );
+}
+
+function GeneralSection() {
+  return (
+    <div className="flex flex-col gap-6">
+      <LanguageSection />
     </div>
   );
 }
@@ -2940,7 +3478,7 @@ function CalendarSetupWizard(props: {
             Google Docs API
           </ExternalLink>{" "}
           (both needed to import Meet transcripts — Docs is the fallback for
-          meetings you were invited to but didn't attend).
+          meetings you were invited to but didn&apos;t attend).
         </>
       ),
     },

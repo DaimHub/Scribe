@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useScribe } from "@/lib/store";
 import { useT } from "@/lib/i18n";
 import { Input } from "@/components/ui/input";
@@ -12,25 +12,33 @@ import {
   Search01Icon,
 } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
+import {
+  clearFind,
+  findNext,
+  findPrev,
+  getFindSnapshot,
+  researchFind,
+  subscribeFind,
+  updateFind,
+} from "@/lib/find";
 
 /**
- * Cmd+F find-in-page bar. Renders a small overlay in the top-right of the
- * app shell; delegates the actual text search to Electron's
- * `webContents.findInPage` so matches highlight in-place anywhere in the
- * current renderer DOM, exactly like Chromium's built-in find.
+ * Cmd+F find bar. A small overlay in the top-right of the app shell; the
+ * actual searching, highlighting and navigation live in the custom engine in
+ * `lib/find.ts` (which understands the virtualized transcript, CodeMirror
+ * docs and textareas — Electron's native findInPage did not).
  *
- * The match count is rendered via `::after { content: attr(data-c) ... }`
- * (see `scribe-find-counter` in globals.css) so it never appears in the
- * searchable DOM text — otherwise a search for "1" or "/" would feed back
- * into its own counter and keep incrementing.
+ * The bar owns the query text and the match-case toggle; match counts come
+ * back via the engine's snapshot subscription. The query intentionally
+ * survives close/reopen (Chrome behavior) — reopening re-selects it.
  */
 export function FindBar() {
   const open = useScribe((s) => s.findOpen);
   const focusTick = useScribe((s) => s.findFocusTick);
   const close = useScribe((s) => s.closeFind);
-  // Re-trigger the search whenever the user swaps the visible view — section
-  // change, meeting tab change, or different meeting selected — so the
-  // counter never lies about a DOM the user just navigated away from.
+  // Re-run the search whenever the user swaps the visible view — section
+  // change, meeting tab change, different meeting or doc — so the counter
+  // never describes a DOM the user just navigated away from.
   const viewKey = useScribe(
     (s) =>
       `${s.activeSection}:${s.meetingTab}:${s.selectedId ?? ""}:${s.activeDocPath ?? ""}`,
@@ -40,79 +48,50 @@ export function FindBar() {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState("");
   const [matchCase, setMatchCase] = useState(false);
-  const [matches, setMatches] = useState<{
-    current: number;
-    total: number;
-    final: boolean;
-  } | null>(null);
-  // Last requestId we kicked off — used to ignore stale `found-in-page`
-  // events when the user typed multiple characters in quick succession.
-  const lastRequestId = useRef<number>(-1);
-
-  // Native event subscription: filter on requestId so a slow search doesn't
-  // overwrite the count from a newer one.
-  useEffect(() => {
-    if (typeof window === "undefined" || !window.scribe?.find) return;
-    return window.scribe.find.onResult((payload) => {
-      if (payload.requestId !== lastRequestId.current) return;
-      setMatches({
-        current: payload.activeMatchOrdinal,
-        total: payload.matches,
-        final: payload.finalUpdate,
-      });
-    });
-  }, []);
+  const snap = useSyncExternalStore(subscribeFind, getFindSnapshot, getFindSnapshot);
 
   // Autofocus on open and re-focus when Cmd+F is pressed while already open.
+  // Like Chrome, a non-collapsed page selection prefills the query.
   useEffect(() => {
     if (!open) return;
-    const id = window.requestAnimationFrame(() => {
+    let selectId = 0;
+    const focusId = window.requestAnimationFrame(() => {
+      const sel = window.getSelection();
+      const text = sel && !sel.isCollapsed ? sel.toString().trim() : "";
+      if (text && text.length <= 200 && !text.includes("\n")) {
+        setQuery(text);
+      }
       inputRef.current?.focus();
-      inputRef.current?.select();
+      // Select once React has applied the (possibly prefilled) value.
+      selectId = window.requestAnimationFrame(() => {
+        inputRef.current?.select();
+      });
     });
-    return () => window.cancelAnimationFrame(id);
+    return () => {
+      window.cancelAnimationFrame(focusId);
+      window.cancelAnimationFrame(selectId);
+    };
   }, [open, focusTick]);
 
-  // When the bar closes (or unmounts), clear any active highlight so the
-  // selection doesn't linger over the page contents.
-  useEffect(() => {
-    if (open) return;
-    setQuery("");
-    setMatches(null);
-    lastRequestId.current = -1;
-  }, [open]);
-
-  const runSearch = useCallback(
-    async (
-      text: string,
-      opts: { forward?: boolean; findNext?: boolean } = {},
-    ) => {
-      if (!window.scribe?.find) return;
-      if (!text) {
-        setMatches(null);
-        lastRequestId.current = -1;
-        await window.scribe.find.stop("clearSelection");
-        return;
-      }
-      const res = await window.scribe.find.start(text, {
-        forward: opts.forward ?? true,
-        findNext: opts.findNext ?? false,
-        matchCase,
-      });
-      lastRequestId.current = res.requestId;
-    },
-    [matchCase],
-  );
-
-  // Re-run the search when the query (or match-case toggle) changes. A
-  // distinct `findNext: false` request resets the cursor to the first match
-  // for the new query — matches "type to filter" behavior in Chrome's bar.
-  // viewKey is in the dep array so a section/tab switch re-runs against the
-  // freshly mounted DOM instead of leaving a stale count on screen.
+  // Drive the engine. Typing is debounced engine-side; an empty query clears
+  // instantly.
   useEffect(() => {
     if (!open) return;
-    void runSearch(query, { findNext: false });
-  }, [open, query, matchCase, viewKey, runSearch]);
+    updateFind(query, { matchCase });
+  }, [open, query, matchCase]);
+
+  // View switches re-run against the freshly mounted DOM (late-mounting lazy
+  // sections are caught by the engine's MutationObserver).
+  useEffect(() => {
+    if (!open) return;
+    researchFind();
+  }, [open, viewKey]);
+
+  // Closing drops matches + highlights but keeps the query for reopen.
+  useEffect(() => {
+    if (open) return;
+    clearFind();
+  }, [open]);
 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Escape") {
@@ -123,37 +102,29 @@ export function FindBar() {
     }
     if (e.key === "Enter") {
       e.preventDefault();
-      const forward = !e.shiftKey;
-      void runSearch(query, { forward, findNext: true });
+      if (e.shiftKey) findPrev();
+      else findNext();
       return;
     }
-    if (
-      (e.metaKey || e.ctrlKey) &&
-      !e.altKey &&
-      (e.key === "g" || e.key === "G")
-    ) {
-      e.preventDefault();
-      const forward = !e.shiftKey;
-      void runSearch(query, { forward, findNext: true });
-      return;
-    }
+    // Cmd+G / Shift+Cmd+G are handled by the global shortcut listener (they
+    // work even when focus is elsewhere on the page).
   }
 
   if (!open) return null;
 
-  const counterLabel =
-    matches === null
-      ? ""
-      : matches.total === 0
-        ? t("find.noMatches")
-        : t("find.matches", { current: matches.current, total: matches.total });
+  const hasQuery = query.length > 0;
+  const counterLabel = !hasQuery
+    ? ""
+    : snap.total === 0
+      ? t("find.noMatches")
+      : t("find.matches", { current: snap.current, total: snap.total });
 
   return (
     <div
       role="search"
       // Sits below the 48px topbar so it doesn't fight the Start Scribe
       // button and the traffic lights. Same right margin as the toasts.
-      className="pointer-events-auto absolute right-4 top-16 z-50 flex w-[min(22rem,calc(100vw-2rem))] items-center gap-1 rounded-2xl border bg-card/95 p-1.5 pl-3 shadow-2xl ring-1 ring-black/5 backdrop-blur-md animate-in fade-in-0 slide-in-from-top-2 duration-150"
+      className="pointer-events-auto absolute right-4 top-16 z-50 flex w-[min(24rem,calc(100vw-2rem))] items-center gap-1 rounded-2xl border bg-card/95 p-1.5 pl-3 shadow-2xl ring-1 ring-black/5 backdrop-blur-md animate-in fade-in-0 slide-in-from-top-2 duration-150"
     >
       <HugeiconsIcon
         icon={Search01Icon}
@@ -171,23 +142,15 @@ export function FindBar() {
         className="h-8 flex-1 rounded-md border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0"
       />
 
-      {/* Counter: visible via CSS-generated content so the digits never become
-       *  searchable DOM text. `aria-label` keeps it accessible to screen
-       *  readers without polluting the searched content. */}
-      {matches !== null && (
+      {hasQuery && (
         <span
+          aria-live="polite"
           className={cn(
-            "scribe-find-counter shrink-0 select-none text-xs tabular-nums",
-            matches.total === 0
-              ? "text-muted-foreground"
-              : "text-muted-foreground",
+            "shrink-0 select-none whitespace-nowrap text-xs tabular-nums text-muted-foreground",
           )}
-          aria-label={counterLabel}
-          data-current={matches.current}
-          data-total={matches.total}
-          data-empty={matches.total === 0 ? "true" : "false"}
-          data-empty-label={t("find.noMatches")}
-        />
+        >
+          {counterLabel}
+        </span>
       )}
 
       <button
@@ -211,10 +174,8 @@ export function FindBar() {
           type="button"
           aria-label={t("find.previous")}
           title={t("find.previous")}
-          disabled={!matches || matches.total === 0}
-          onClick={() =>
-            void runSearch(query, { forward: false, findNext: true })
-          }
+          disabled={snap.total === 0}
+          onClick={() => findPrev()}
           className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
         >
           <HugeiconsIcon icon={ArrowUp01Icon} className="size-3.5" />
@@ -223,10 +184,8 @@ export function FindBar() {
           type="button"
           aria-label={t("find.next")}
           title={t("find.next")}
-          disabled={!matches || matches.total === 0}
-          onClick={() =>
-            void runSearch(query, { forward: true, findNext: true })
-          }
+          disabled={snap.total === 0}
+          onClick={() => findNext()}
           className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
         >
           <HugeiconsIcon icon={ArrowDown01Icon} className="size-3.5" />

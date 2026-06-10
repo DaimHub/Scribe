@@ -37,6 +37,7 @@ import {
   type KbTreeSnapshot,
 } from "@/lib/kb-tree-data";
 import { DiffView } from "./diff-view";
+import { ViewHeader } from "./view-header";
 
 type Commit = {
   repo: "company" | "personal";
@@ -133,14 +134,14 @@ export function GitDashboard() {
   }, [tree, entries, meetings, labels, git]);
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-10 pb-16 pt-8">
-      <header className="flex items-start justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-2xl font-bold tracking-tight">{t("git.title")}</h2>
-          <p className="text-sm text-muted-foreground">{t("git.subtitle")}</p>
-        </div>
-      </header>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <ViewHeader
+        icon={GitBranchIcon}
+        title={t("git.title")}
+        subtitle={t("git.subtitle")}
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-8 pb-16">
 
       <section className="flex flex-col gap-2 rounded-xl border bg-card p-5">
         <h3 className="text-sm font-semibold tracking-tight">
@@ -250,6 +251,7 @@ export function GitDashboard() {
         )}
       </section>
       {crossDialog}
+      </div>
       </div>
     </div>
   );

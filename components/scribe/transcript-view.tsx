@@ -13,6 +13,14 @@ import type { MeetingDetail } from "@/lib/scribe-global";
 import { SpeakerChip } from "./speaker-chip";
 import { formatDuration, useScribe } from "@/lib/store";
 import {
+  findInFolded,
+  foldText,
+  notifyFindRepaint,
+  registerFindProvider,
+  type FindQuery,
+  type Folded,
+} from "@/lib/find";
+import {
   getPlayback,
   seekTo,
   subscribePlayback,
@@ -102,6 +110,127 @@ export function TranscriptView({ detail }: { detail: MeetingDetail }) {
     virtualizer.scrollToIndex(activeIdx, { align: "auto" });
   }, [activeIdx, scrollEl, virtualizer]);
 
+  // --- Cmd+F integration -----------------------------------------------
+  // Only the visible rows exist in the DOM, so the find engine can't scan
+  // this list. Instead we register a provider that searches the segment DATA
+  // (every occurrence counts, on-screen or not) and drives the virtualizer to
+  // navigate; the engine paints whatever rows happen to be mounted.
+  const findMatchesRef = useRef<{ segIdx: number; start: number; end: number }[]>([]);
+  const foldedSegsRef = useRef<{
+    transcript: MeetingDetail["transcript"];
+    matchCase: boolean;
+    folded: Folded[];
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isActiveTab || !scrollEl) return;
+    const rowTextNode = (segIdx: number): Text | null => {
+      const el = containerRef.current?.querySelector<HTMLElement>(
+        `[data-index="${segIdx}"] [data-find-seg]`,
+      );
+      const tn = el?.firstChild;
+      return tn && tn.nodeType === Node.TEXT_NODE ? (tn as Text) : null;
+    };
+    return registerFindProvider({
+      el: () => containerRef.current,
+      search: (q: FindQuery | null) => {
+        findMatchesRef.current = [];
+        if (!q) return 0;
+        // Folding every segment is the per-query cost; cache it per
+        // transcript + case-mode so typing only re-folds the query.
+        let cache = foldedSegsRef.current;
+        if (
+          !cache ||
+          cache.transcript !== detail.transcript ||
+          cache.matchCase !== q.matchCase
+        ) {
+          cache = {
+            transcript: detail.transcript,
+            matchCase: q.matchCase,
+            folded: detail.transcript.map((s) =>
+              foldText(s.text, { matchCase: q.matchCase }),
+            ),
+          };
+          foldedSegsRef.current = cache;
+        }
+        const out: { segIdx: number; start: number; end: number }[] = [];
+        cache.folded.forEach((folded, segIdx) => {
+          for (const m of findInFolded(folded, q.folded)) {
+            out.push({ segIdx, start: m.start, end: m.end });
+          }
+        });
+        findMatchesRef.current = out;
+        return out.length;
+      },
+      setActive: (local, opts) => {
+        if (local == null) return;
+        const m = findMatchesRef.current[local];
+        if (!m) return;
+        if (!opts.scroll) {
+          notifyFindRepaint();
+          return;
+        }
+        // With dynamic row measurement a single scrollToIndex can land short
+        // of the target — retry a few frames until the row mounts.
+        let tries = 0;
+        const go = () => {
+          virtualizer.scrollToIndex(m.segIdx, { align: "center" });
+          tries += 1;
+          if (tries < 4 && !rowTextNode(m.segIdx)) {
+            window.requestAnimationFrame(go);
+          } else {
+            notifyFindRepaint();
+          }
+        };
+        go();
+      },
+      matchRect: (local) => {
+        const m = findMatchesRef.current[local];
+        const tn = m ? rowTextNode(m.segIdx) : null;
+        if (!m || !tn) return null;
+        const len = tn.data.length;
+        const range = document.createRange();
+        range.setStart(tn, Math.min(m.start, len));
+        range.setEnd(tn, Math.min(m.end, len));
+        return range.getBoundingClientRect();
+      },
+      getVisibleRanges: (activeLocal) => {
+        const ranges: Range[] = [];
+        let active: Range | null = null;
+        const container = containerRef.current;
+        if (!container) return { ranges, active };
+        const mounted = new Map<number, Text>();
+        container
+          .querySelectorAll<HTMLElement>("[data-index]")
+          .forEach((row) => {
+            const idx = Number(row.dataset.index);
+            const tn = row.querySelector<HTMLElement>("[data-find-seg]")
+              ?.firstChild;
+            if (!Number.isNaN(idx) && tn?.nodeType === Node.TEXT_NODE) {
+              mounted.set(idx, tn as Text);
+            }
+          });
+        findMatchesRef.current.forEach((m, i) => {
+          const tn = mounted.get(m.segIdx);
+          if (!tn) return;
+          const len = tn.data.length;
+          const range = document.createRange();
+          range.setStart(tn, Math.min(m.start, len));
+          range.setEnd(tn, Math.min(m.end, len));
+          ranges.push(range);
+          if (i === activeLocal) active = range;
+        });
+        return { ranges, active };
+      },
+    });
+  }, [isActiveTab, scrollEl, detail.transcript, virtualizer]);
+
+  // Rows mount/unmount as the user scrolls — let the engine re-resolve which
+  // matches are paintable after every render. No-op while find is idle.
+  useEffect(() => {
+    notifyFindRepaint();
+  });
+
   if (detail.transcript.length === 0) {
     return <TranscriptEmptyOrLoading meetingId={detail.meeting.id} />;
   }
@@ -109,7 +238,13 @@ export function TranscriptView({ detail }: { detail: MeetingDetail }) {
   const items = scrollEl && isActiveTab ? virtualizer.getVirtualItems() : [];
 
   return (
-    <div ref={containerRef} className="mx-auto max-w-3xl px-8 py-6">
+    // data-find-exclude: the registered provider owns this subtree's matches
+    // (the DOM scan would only see the rendered rows and double-count them).
+    <div
+      ref={containerRef}
+      data-find-exclude=""
+      className="mx-auto max-w-3xl px-8 py-6"
+    >
       <div
         className="relative w-full"
         style={{ height: scrollEl ? virtualizer.getTotalSize() : undefined }}
@@ -155,7 +290,9 @@ export function TranscriptView({ detail }: { detail: MeetingDetail }) {
                   className="self-start"
                   editable={!!seg.speaker_id}
                 />
-                <div className="text-sm leading-relaxed">{seg.text}</div>
+                <div data-find-seg="" className="text-sm leading-relaxed">
+                  {seg.text}
+                </div>
               </div>
             </div>
           );

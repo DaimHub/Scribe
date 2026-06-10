@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { EditorState, type Range } from "@codemirror/state";
+import {
+  EditorState,
+  StateEffect,
+  StateField,
+  type Range,
+} from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
@@ -28,6 +33,13 @@ import {
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { tags as t } from "@lezer/highlight";
+import {
+  findInFolded,
+  foldText,
+  notifyFindContentChanged,
+  registerFindProvider,
+  type FindQuery,
+} from "@/lib/find";
 
 /**
  * Obsidian-style "live preview" Markdown editor on CodeMirror 6.
@@ -284,6 +296,41 @@ const scribeHighlight = HighlightStyle.define([
   { tag: t.meta, color: "var(--muted-foreground)" },
 ]);
 
+// --- Find-in-page (Cmd+F) integration ---------------------------------------
+//
+// CodeMirror only materializes the viewport in the DOM, so the find engine's
+// DOM scan can't see the whole document. The editor registers a FindProvider
+// instead: matches come from the document text, and they're painted with mark
+// decorations (styled in globals.css, same palette as ::highlight).
+
+const setFindDecorations = StateEffect.define<{
+  matches: { start: number; end: number }[];
+  active: number | null;
+}>();
+
+const findMark = Decoration.mark({ class: "cm-scribe-find" });
+const findActiveMark = Decoration.mark({ class: "cm-scribe-find-active" });
+
+const findField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes);
+    for (const e of tr.effects) {
+      if (e.is(setFindDecorations)) {
+        const { matches, active } = e.value;
+        deco = Decoration.set(
+          matches.map((m, i) =>
+            (i === active ? findActiveMark : findMark).range(m.start, m.end),
+          ),
+          true,
+        );
+      }
+    }
+    return deco;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
 // --- Component -------------------------------------------------------------
 
 export function MarkdownEditor({
@@ -319,6 +366,7 @@ export function MarkdownEditor({
         markdown({ base: markdownLanguage, codeLanguages: languages }),
         syntaxHighlighting(scribeHighlight),
         livePreview,
+        findField,
         scribeTheme,
         keymap.of([
           {
@@ -334,13 +382,64 @@ export function MarkdownEditor({
           ...defaultKeymap,
         ]),
         EditorView.updateListener.of((u) => {
-          if (u.docChanged) onChangeRef.current(u.state.doc.toString());
+          if (u.docChanged) {
+            onChangeRef.current(u.state.doc.toString());
+            // Keep an open Cmd+F session's count in sync while typing.
+            notifyFindContentChanged();
+          }
         }),
       ],
     });
     const view = new EditorView({ state, parent: hostRef.current });
     viewRef.current = view;
+
+    // Cmd+F provider: search the document, paint via decorations, navigate
+    // with scrollIntoView. Registered for the editor's lifetime.
+    const findMatches: { start: number; end: number }[] = [];
+    const unregisterFind = registerFindProvider({
+      el: () => hostRef.current,
+      search: (q: FindQuery | null) => {
+        findMatches.length = 0;
+        const v = viewRef.current;
+        if (!v) return 0;
+        if (q) {
+          const folded = foldText(v.state.doc.toString(), {
+            matchCase: q.matchCase,
+          });
+          for (const m of findInFolded(folded, q.folded)) findMatches.push(m);
+        }
+        v.dispatch({
+          effects: setFindDecorations.of({
+            matches: [...findMatches],
+            active: null,
+          }),
+        });
+        return findMatches.length;
+      },
+      setActive: (local, opts) => {
+        const v = viewRef.current;
+        if (!v) return;
+        const m = local != null ? findMatches[local] : undefined;
+        v.dispatch({
+          effects:
+            m && opts.scroll
+              ? [
+                  setFindDecorations.of({
+                    matches: [...findMatches],
+                    active: local ?? null,
+                  }),
+                  EditorView.scrollIntoView(m.start, { y: "center" }),
+                ]
+              : setFindDecorations.of({
+                  matches: [...findMatches],
+                  active: m ? (local ?? null) : null,
+                }),
+        });
+      },
+    });
+
     return () => {
+      unregisterFind();
       view.destroy();
       viewRef.current = null;
     };
@@ -361,5 +460,7 @@ export function MarkdownEditor({
     }
   }, [value]);
 
-  return <div ref={hostRef} className="scribe-cm" />;
+  // data-find-exclude: the FindProvider registered above owns this subtree
+  // (the DOM scan would only see the rendered viewport lines).
+  return <div ref={hostRef} data-find-exclude="" className="scribe-cm" />;
 }

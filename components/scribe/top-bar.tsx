@@ -16,7 +16,10 @@ export function TopBar() {
   const toggleDiffPanel = useScribe((s) => s.toggleDiffPanel);
 
   return (
-    <div className="relative flex h-12 shrink-0 items-center gap-3 border-b px-3 [-webkit-app-region:drag]">
+    <div
+      data-find-exclude=""
+      className="relative flex h-12 shrink-0 items-center gap-3 border-b px-3 [-webkit-app-region:drag]"
+    >
       {/* Spacer keeps the action group right-aligned. The transcription-mode
           and AI-provider selectors that used to sit here moved to Settings —
           the top bar stays minimal chrome (search lives in the sidebar). */}

@@ -14,6 +14,7 @@ import { TerminalPanel } from "./terminal-panel";
 import { DiffPanel } from "./diff-panel";
 import { ViewErrorBoundary } from "./error-boundary";
 import { useScribe, workspaceTabKey } from "@/lib/store";
+import { findNext, findPrev } from "@/lib/find";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   AlertCircleIcon,
@@ -105,7 +106,13 @@ function AppShellInner() {
     <div className="relative flex h-full w-full">
       <ScribeSidebar />
 
-      <SidebarInset className="relative flex h-full min-w-0 flex-1 flex-col bg-background">
+      {/* data-find-root scopes Cmd+F to the page content (the sidebar and
+          overlays are intentionally not searched — the top bar opts out with
+          data-find-exclude). */}
+      <SidebarInset
+        data-find-root=""
+        className="relative flex h-full min-w-0 flex-1 flex-col bg-background"
+      >
         <TopBar />
         <ViewErrorBoundary label={activeSection} resetKey={viewResetKey}>
           {activeSection === "meetings" && <WorkspaceView />}
@@ -413,6 +420,9 @@ function useGlobalShortcuts() {
     }
 
     function onKey(e: KeyboardEvent) {
+      // A dialog (base-ui handles Escape on document, before window) or other
+      // handler already consumed this key.
+      if (e.defaultPrevented) return;
       const mod = e.metaKey || e.ctrlKey;
       const s = useScribe.getState();
 
@@ -420,6 +430,14 @@ function useGlobalShortcuts() {
       if (e.key === "Escape" && s.error) {
         e.preventDefault();
         s.clearError();
+        return;
+      }
+
+      // Esc closes the find bar from anywhere on the page (Chrome behavior),
+      // not just while its input has focus.
+      if (e.key === "Escape" && s.findOpen && !s.paletteOpen) {
+        e.preventDefault();
+        s.closeFind();
         return;
       }
 
@@ -437,6 +455,15 @@ function useGlobalShortcuts() {
       if (mod && !e.shiftKey && !e.altKey && (e.key === "f" || e.key === "F")) {
         e.preventDefault();
         s.openFind();
+        return;
+      }
+
+      // Cmd+G / Shift+Cmd+G cycle matches while the find bar is open — also
+      // from inside inputs (Chrome behavior), including the find input itself.
+      if (s.findOpen && mod && !e.altKey && (e.key === "g" || e.key === "G")) {
+        e.preventDefault();
+        if (e.shiftKey) findPrev();
+        else findNext();
         return;
       }
 

@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { SpeakerAvatar } from "./speaker-avatar";
 import { SampleAudioButton } from "./sample-audio-button";
+import { ViewHeader } from "./view-header";
 import { useT, type TranslateFn } from "@/lib/i18n";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -73,25 +74,22 @@ export function PeopleView() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <ViewHeader
+        icon={UserMultipleIcon}
+        title={t("people.title")}
+        subtitle={t("settings.voice.desc")}
+        actions={
+          <span className="text-sm text-muted-foreground">
+            {loading
+              ? t("common.loading")
+              : people.length === 1
+                ? t("people.countOne")
+                : t("people.countMany", { count: people.length })}
+          </span>
+        }
+      />
       <ScrollArea className="min-h-0 flex-1">
-        <div className="mx-auto w-full max-w-3xl px-8 pt-10 pb-12">
-          <header className="mb-6 flex items-baseline justify-between gap-3">
-            <h1 className="text-2xl font-bold tracking-tight">
-              {t("people.title")}
-            </h1>
-            <span className="text-sm text-muted-foreground">
-              {loading
-                ? t("common.loading")
-                : people.length === 1
-                  ? t("people.countOne")
-                  : t("people.countMany", { count: people.length })}
-            </span>
-          </header>
-
-          <p className="mb-6 max-w-prose text-sm text-muted-foreground">
-            {t("settings.voice.desc")}
-          </p>
-
+        <div className="mx-auto w-full max-w-3xl px-8 pb-12">
           {!loading && people.length === 0 && <EmptyState />}
 
           {people.length > 0 && (
