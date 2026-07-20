@@ -23,9 +23,9 @@ Status: `[ ]` open · `[x]` done.
 - [x] 🔴 **LLM auto-tag + action-item inserts not in a transaction** — new `transaction()` helper; both loops wrapped.
 - [x] 🟠 **No FTS for search** — SQLite FTS5 virtual table `transcripts_fts` with triggers + one-time backfill; `searchMeetings` now uses MATCH + `snippet()`.
 - [x] 🟠 **`loadTree()` polls every 5s AND fires on every mutation** — replaced with main-process broadcast: mutation sites in `db.ts`/`tree.ts` call `broadcastTreeInvalidated()`; renderer subscribes via `tree.onInvalidated` and reloads with an 80ms debounce. Sidebar 5s poll removed.
-- [ ] 🟠 **`listAllMeetingTagPairs` returns everything** — `electron/services/db.ts:900`. Inline tag IDs in tree snapshot.
-- [ ] 🟠 **`meetings:get` returns full transcript every time** — split into `getMeta` + paginated `getTranscript`.
-- [ ] 🟠 **`updatePipeline` read-modify-write JSON each call** — split into 4 dedicated TEXT columns.
+- [ ] 🟠 **`listAllMeetingTagPairs` returns everything** — `electron/services/db.ts:900`. Inline tag IDs in tree snapshot. (Renderer side mitigated: `loadTags` keeps previous array refs when unchanged, so the cascade no longer re-renders every sidebar row.)
+- [x] 🟠 **`meetings:get` returns full transcript every time** — `meetings:getMeta` added (detail minus transcript + segment count); the tree-invalidation cascade now refetches the transcript only when the count moved. Direct opens still use the full `get`.
+- [ ] 🟠 **`updatePipeline` read-modify-write JSON each call** — split into 4 dedicated TEXT columns. (Redundant double `initDb()` removed; RMW itself remains, a few calls per run.)
 - [x] 🟡 **`autoLink` runs twice per recording (start + stop)** — start call dropped; stop is now authoritative. `loadTree`/`selectMeeting` parallelized.
 - [ ] 🟡 **Missing indices on `meetings.title`, `tags.name`** — `db.ts` schema. `CREATE INDEX … COLLATE NOCASE`.
 - [ ] 🟡 **DB init blocks `app.whenReady`** — `electron/main.ts:62`. Show window first; defer IPC registration.

@@ -65,8 +65,18 @@ export function listTree(): TreeSnapshot {
       `SELECT id, parent_id, name, position, created_at_ms, auto_tag_id FROM folders ORDER BY parent_id, position ASC, name ASC`,
     )
     .all() as unknown as FolderRow[];
+  // The tree only needs the light columns; the JSON blobs (summary, pipeline,
+  // bullets, scratchpad) can reach hundreds of KB across meetings and are read
+  // exclusively through meetings:get. NULL them to keep the row shape stable.
   const meetings = db
-    .prepare(`SELECT * FROM meetings ORDER BY started_at_ms DESC`)
+    .prepare(
+      `SELECT id, title, started_at_ms, ended_at_ms, mic_wav_path, sys_wav_path,
+              status, duration_ms, folder_id, position, pinned, notes_template_id,
+              visibility, kb_folder,
+              NULL AS summary_json, NULL AS pipeline_json,
+              NULL AS bullets_json, NULL AS scratchpad
+       FROM meetings ORDER BY started_at_ms DESC`,
+    )
     .all() as unknown as MeetingRow[];
   return { folders, meetings };
 }

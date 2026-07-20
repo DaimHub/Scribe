@@ -108,9 +108,29 @@ export function meetingNotePath(
     : path.join(repoDir, noteFileName(fm));
 }
 
+/** Deep-drop keys whose value is `undefined`. js-yaml (via gray-matter) THROWS
+ *  on undefined values rather than omitting them, so a meeting missing optional
+ *  fields (no calendar event / tags / participants) can't be serialized
+ *  otherwise. null is kept (valid YAML, e.g. action-item `due: null`).
+ *  Mirrored in mcp-server/src/kb-notes.ts — keep both in sync. */
+function stripUndefined<T>(v: T): T {
+  if (Array.isArray(v)) return v.map((x) => stripUndefined(x)) as unknown as T;
+  if (v && typeof v === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+      if (val !== undefined) out[k] = stripUndefined(val);
+    }
+    return out as T;
+  }
+  return v;
+}
+
 /** Serialize front-matter + body into a Markdown file string. */
 export function serializeNote(fm: NoteFrontMatter, body: string): string {
-  return matter.stringify(`\n${body.trim()}\n`, fm as Record<string, unknown>);
+  return matter.stringify(
+    `\n${body.trim()}\n`,
+    stripUndefined(fm) as Record<string, unknown>,
+  );
 }
 
 export function parseNoteContent(raw: string, absPath: string): ParsedNote {

@@ -287,6 +287,15 @@ interface SidecarHandle {
 let sidecar: SidecarHandle | null = null;
 const IDLE_TIMEOUT_MS = 5 * 60 * 1000;
 
+// Last-resort reaper. A sidecar mid-transcription doesn't read the stdin
+// shutdown message, and shutdownSidecar's 500 ms SIGTERM timer never fires
+// when the app is quitting — leaving a multi-GB Python process orphaned.
+// 'exit' runs synchronously on every main-process termination path short of
+// SIGKILL, so kill the child hard here.
+process.on("exit", () => {
+  sidecar?.child.kill("SIGKILL");
+});
+
 function startSidecar(): SidecarHandle {
   const child = spawn(VENV_PYTHON(), [locatePythonScript("whisperx_runner.py"), "--serve"], {
     stdio: ["pipe", "pipe", "pipe"],

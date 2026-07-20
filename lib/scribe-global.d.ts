@@ -496,6 +496,13 @@ export interface ScribeAPI {
   meetings: {
     list(): Promise<MeetingRow[]>;
     get(id: string): Promise<MeetingDetail | null>;
+    /** meetings:get minus the transcript rows, plus a segment count used as a
+     *  freshness token by background refreshes. */
+    getMeta(
+      id: string,
+    ): Promise<
+      (Omit<MeetingDetail, "transcript"> & { transcriptCount: number }) | null
+    >;
     setTitle(id: string, title: string): Promise<MeetingRow | null>;
     setStatus(id: string, status: MeetingStatus): Promise<MeetingRow | null>;
     setScratchpad(id: string, text: string): Promise<{ ok: boolean }>;
@@ -805,9 +812,7 @@ export interface ScribeAPI {
       meetingId: string;
       templateId?: string | null;
     }): Promise<{ ok: boolean; error?: string }>;
-    getProviderConfig(): Promise<{
-      claude_code_handoff_variant: ClaudeHandoffVariant;
-    }>;
+    getHandoffVariant(): Promise<ClaudeHandoffVariant>;
     /** Company KB = a user-managed folder. The app reads its git status/history
      *  read-only and writes .md files there; it never commits/pushes/pulls —
      *  the user's own git tooling owns versioning. */

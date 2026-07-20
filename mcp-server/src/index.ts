@@ -1,10 +1,8 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { rm } from "node:fs/promises";
-import path from "node:path";
 import { z } from "zod";
 import {
-  addActionItem,
   appendAudit,
   attachTagToMeeting,
   clearLinkForMeeting,

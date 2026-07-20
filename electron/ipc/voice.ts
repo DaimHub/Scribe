@@ -1,5 +1,7 @@
-import { ipcMain } from "electron";
+import { app, ipcMain } from "electron";
 import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { mediaRoot } from "../services/vault-paths.js";
 import {
   deleteVoiceLibraryEntry,
   getSpeakerEmbedding,
@@ -196,11 +198,22 @@ export function registerVoiceIpc(): void {
     },
   );
 
-  /** Read a sample clip wav from disk so the renderer can play it. */
+  /** Read a sample clip wav from disk so the renderer can play it. The path
+   *  comes from the renderer (DB rows), so confine it to the dirs that hold
+   *  clips — otherwise this is an arbitrary-file read primitive. */
   ipcMain.handle(
     "voice:readSampleClip",
     async (_e, filePath: string): Promise<Uint8Array> => {
-      const buf = await readFile(filePath);
+      const abs = path.resolve(filePath);
+      const roots = [
+        path.resolve(mediaRoot()),
+        // Pre-vault rows can still point at the legacy per-instance dir.
+        path.resolve(path.join(app.getPath("userData"), "meetings")),
+      ];
+      if (!roots.some((r) => abs === r || abs.startsWith(r + path.sep))) {
+        throw new Error("readSampleClip: path outside the audio media root");
+      }
+      const buf = await readFile(abs);
       return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
     },
   );

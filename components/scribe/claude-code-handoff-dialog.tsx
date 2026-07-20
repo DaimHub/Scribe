@@ -70,9 +70,9 @@ export function ClaudeCodeHandoffDialog() {
     if (!open) return;
     let cancelled = false;
     void window.scribe.llm
-      .getProviderConfig()
-      .then((cfg) => {
-        if (!cancelled) setVariant(cfg.claude_code_handoff_variant);
+      .getHandoffVariant()
+      .then((v) => {
+        if (!cancelled) setVariant(v);
       })
       .catch(() => undefined);
     return () => {

@@ -402,11 +402,11 @@ function NotesEmptyOrLoading({ detail }: { detail: MeetingDetail }) {
   const kbConfigured = useScribe((s) => s.kbConfigured);
   const isBusy =
     processing.kind === "processing" && processing.meetingId === meetingId;
-  // The only in-app background phase is transcription (processMeeting's "full"
-  // flow). Show the skeleton while that runs; notes themselves are generated
-  // externally via the handoff.
+  // The only in-app background phase is transcription. Show the skeleton
+  // while that runs; notes themselves are generated externally via the
+  // handoff.
   const isGenerating =
-    isBusy && processing.kind === "processing" && processing.flow === "full";
+    isBusy && processing.kind === "processing" && processing.flow === "transcribe-only";
   const hasTranscript = detail.transcript.length > 0;
   if (isGenerating) {
     return (

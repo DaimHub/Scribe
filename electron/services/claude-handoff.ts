@@ -18,7 +18,7 @@ import { getMeeting, listAllTags, listSpeakers } from "./db.js";
 import { resolveTemplate } from "./notes-templates.js";
 import {
   getAiLanguage,
-  getKbFilesystemPath,
+  getKbCompanyPath,
   type AiLanguage,
 } from "./settings.js";
 import { readdir } from "node:fs/promises";
@@ -241,7 +241,7 @@ export async function buildClaudeHandoff(opts: {
   const [template, aiLanguage, kbPath] = await Promise.all([
     resolveTemplate(opts.templateId ?? meeting.notes_template_id),
     getAiLanguage(),
-    getKbFilesystemPath(),
+    getKbCompanyPath(),
   ]);
   const speakerNames = listSpeakers(opts.meetingId)
     .map((s) => s.display_name)

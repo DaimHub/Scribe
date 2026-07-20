@@ -38,6 +38,8 @@ interface MeetingRow {
   notes_template_id: string | null;
   bullets_json: string | null;
   scratchpad: string | null;
+  visibility: "company" | "personal";
+  kb_folder: string | null;
 }
 
 interface FolderRow {
@@ -228,6 +230,13 @@ interface MeetingDetail {
   meeting: MeetingRow;
   transcript: TranscriptRow[];
   speakers: SpeakerRow[];
+  linkedEvent?: unknown | null;
+  note?: {
+    body: string;
+    key_points: string[];
+    action_items: unknown[];
+    scratchpad: string;
+  } | null;
 }
 
 interface MeetingResult {
@@ -300,6 +309,10 @@ const scribe = {
     list: (): Promise<MeetingRow[]> => ipcRenderer.invoke("meetings:list"),
     get: (id: string): Promise<MeetingDetail | null> =>
       ipcRenderer.invoke("meetings:get", id),
+    getMeta: (
+      id: string,
+    ): Promise<(Omit<MeetingDetail, "transcript"> & { transcriptCount: number }) | null> =>
+      ipcRenderer.invoke("meetings:getMeta", id),
     setTitle: (id: string, title: string): Promise<MeetingRow | null> =>
       ipcRenderer.invoke("meetings:setTitle", id, title),
     setStatus: (id: string, status: MeetingStatus): Promise<MeetingRow | null> =>
@@ -778,10 +791,9 @@ const scribe = {
     }): Promise<{ ok: boolean; error?: string }> =>
       ipcRenderer.invoke("llm:openClaudeDeepLink", args),
 
-    // --- Provider configuration ------------------------------------------
-    getProviderConfig: (): Promise<{
-      claude_code_handoff_variant: "cli" | "desktop";
-    }> => ipcRenderer.invoke("llm:getProviderConfig"),
+    // --- Claude handoff configuration -------------------------------------
+    getHandoffVariant: (): Promise<"cli" | "desktop"> =>
+      ipcRenderer.invoke("llm:getHandoffVariant"),
     getCompanyKbStatus: (): Promise<CompanyKbStatus> =>
       ipcRenderer.invoke("llm:getCompanyKbStatus"),
     setCompanyKbPath: (folderPath: string): Promise<CompanyKbStatus> =>

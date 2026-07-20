@@ -40,14 +40,8 @@ const TRANSCRIPTION_MODES: ReadonlySet<TranscriptionMode> = new Set([
   "online",
 ]);
 
-export interface LlmProviderConfig {
-  /** Preferred variant of the "Claude copy" handoff command. */
-  claude_code_handoff_variant: ClaudeHandoffVariant;
-}
-
 interface Settings {
   hf_token_enc?: string; // base64 of safeStorage-encrypted token
-  preferred_whisper_model?: string;
   display_language?: DisplayLanguage;
   ai_language?: AiLanguage;
   /** Preferred variant for the "Claude copy" (claude-code-handoff) provider's
@@ -183,17 +177,11 @@ export async function setAiLanguage(lang: AiLanguage): Promise<void> {
   await save(s);
 }
 
-// --- LLM handoff config -----------------------------------------------------
-//
-// Read-side returns a fully-populated config object with defaults applied so
-// the caller (UI) never has to handle missing fields.
+// --- Claude handoff config ---------------------------------------------------
 
-export async function getLlmProviderConfig(): Promise<LlmProviderConfig> {
+export async function getClaudeHandoffVariant(): Promise<ClaudeHandoffVariant> {
   const s = await load();
-  return {
-    claude_code_handoff_variant:
-      s.claude_code_handoff_variant || DEFAULT_CLAUDE_CODE_HANDOFF_VARIANT,
-  };
+  return s.claude_code_handoff_variant || DEFAULT_CLAUDE_CODE_HANDOFF_VARIANT;
 }
 
 export async function setClaudeCodeHandoffConfig(opts: {
@@ -221,19 +209,6 @@ export async function setTranscriptionMode(
   const s = await load();
   s.transcription_mode = mode;
   await save(s);
-}
-
-export async function getKbFilesystemPath(): Promise<string | null> {
-  // Merged into a single KB folder: the notes agent reads the very folder where
-  // notes are written + git-tracked (kb_company_path). Kept as a thin alias so
-  // existing readers (llm.ts agent-gate/primer/MCP, claude-handoff, terminal
-  // cwd) need no changes.
-  return getKbCompanyPath();
-}
-
-export async function setKbFilesystemPath(p: string | null): Promise<void> {
-  // Redirect to the company-path setter so the two legacy keys can't desync.
-  await setKbCompanyPath(p);
 }
 
 export async function getKbMigrated(): Promise<boolean> {

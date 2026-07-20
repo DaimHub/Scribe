@@ -30,12 +30,12 @@ import {
   moveKbEntry,
   readKbFile,
   renameKbEntry,
+  resolveInsideKb,
   writeKbFile,
 } from "../services/kb-files.js";
 import {
-  getLlmProviderConfig,
+  getClaudeHandoffVariant,
   setClaudeCodeHandoffConfig,
-  type LlmProviderConfig,
 } from "../services/settings.js";
 import {
   createCustomTemplate,
@@ -91,9 +91,9 @@ export function registerLlmIpc(): void {
   // --- Provider configuration ---------------------------------------------
 
   ipcMain.handle(
-    "llm:getProviderConfig",
-    async (): Promise<LlmProviderConfig> => {
-      return getLlmProviderConfig();
+    "llm:getHandoffVariant",
+    async (): Promise<"cli" | "desktop"> => {
+      return getClaudeHandoffVariant();
     },
   );
 
@@ -160,7 +160,10 @@ export function registerLlmIpc(): void {
   });
 
   ipcMain.handle("llm:openKbFile", async (_e, filePath: string) => {
-    await shell.openPath(filePath);
+    // Renderer-supplied path; openPath on an arbitrary file can execute it.
+    const abs = await resolveInsideKb(filePath);
+    if (!abs) return { ok: false, error: "path outside the KB" };
+    await shell.openPath(abs);
     return { ok: true };
   });
 

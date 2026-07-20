@@ -137,3 +137,23 @@ export async function stopMeeting(meetingId: string): Promise<MeetingResult> {
 export function isActive(meetingId: string): boolean {
   return active.has(meetingId);
 }
+
+export function hasActiveMeetings(): boolean {
+  return active.size > 0;
+}
+
+/** Finalize every in-flight recording (valid WAV headers + DB row closed).
+ *  Safety net for paths where the renderer can no longer call
+ *  `audio:stopMeeting`: renderer crash, app quit while recording. Without it
+ *  the WAV keeps a zero-length data header until the next-launch recovery
+ *  pass, and the last buffered chunk is lost on hard exit. */
+export async function stopAllActiveMeetings(): Promise<void> {
+  const ids = [...active.keys()];
+  await Promise.all(
+    ids.map((id) =>
+      stopMeeting(id).catch((err) =>
+        console.error(`[recorder] emergency finalize failed for ${id}:`, err),
+      ),
+    ),
+  );
+}

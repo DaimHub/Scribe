@@ -164,6 +164,16 @@ export function createMockTransport(): {
     ping: () => ({ ok: true, at: now }),
 
     "meetings.list": () => MEETINGS,
+    "meetings.getMeta": (id: string) => {
+      const m = MEETINGS.find((x) => x.id === id) ?? MEETINGS[0];
+      return {
+        meeting: m,
+        transcriptCount: m.id === "m-1" ? TRANSCRIPT.length : 0,
+        speakers: m.id === "m-1" ? SPEAKERS : [],
+        linkedEvent: null,
+        note: m.id === "m-1" ? NOTE : null,
+      };
+    },
     "meetings.get": (id: string) => {
       const m = MEETINGS.find((x) => x.id === id) ?? MEETINGS[0];
       return {
@@ -202,8 +212,13 @@ export function createMockTransport(): {
     }),
     "llm.readKbFile": () => ({
       path: "/fake/kb/team/Design/Icon system.md",
+      name: "Icon system",
       content: "# Icon system\n\nSolar, linear variant. Vendored into `lib/solar-icons.ts`.\n",
+      body: "# Icon system\n\nSolar, linear variant. Vendored into `lib/solar-icons.ts`.",
+      frontMatter: {},
+      breadcrumb: ["Design"],
     }),
+    "llm.getHandoffVariant": () => "cli",
     "llm.getKbFolder": () => "/fake/kb",
     "llm.listKbSkillNames": () => ["symphonics"],
     // configured:true keeps the "choose a KB folder" soft gate out of the way.

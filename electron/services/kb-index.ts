@@ -471,30 +471,77 @@ export async function listKbTree(): Promise<{
 
 let watchers: FSWatcher[] = [];
 let debounceTimer: NodeJS.Timeout | null = null;
+// Batched incremental work for the debounce window. A `null` entry (unknown
+// filename from fs.watch) escalates the whole batch to a full rebuild.
+let pendingFiles = new Map<string, "company" | "personal">();
+let pendingFullRebuild = false;
 
-function scheduleReindex(): void {
+function removeNoteFromIndex(absPath: string): void {
+  initDb().prepare("DELETE FROM kb_notes WHERE abs_path = ?").run(absPath);
+}
+
+function scheduleReindex(repo?: "company" | "personal", absPath?: string): void {
+  if (!repo || !absPath) pendingFullRebuild = true;
+  else pendingFiles.set(absPath, repo);
   if (debounceTimer) return;
   debounceTimer = setTimeout(() => {
     debounceTimer = null;
-    void rebuildKbIndex().catch(() => undefined);
+    const batch = pendingFiles;
+    const full = pendingFullRebuild;
+    pendingFiles = new Map();
+    pendingFullRebuild = false;
+    if (full) {
+      void rebuildKbIndex().catch(() => undefined);
+      return;
+    }
+    void (async () => {
+      for (const [abs, r] of batch) {
+        if (existsSync(abs)) await reindexNoteFile(r, abs);
+        else removeNoteFromIndex(abs); // deleted or renamed away
+      }
+      // reindexNoteFile broadcasts for indexed notes; broadcast once more to
+      // cover deletions and id-less files (perso/Tasks.md) — the renderer
+      // debounces, so the duplicate is absorbed.
+      broadcast(KB_INDEX_INVALIDATED);
+      broadcastTreeInvalidated();
+    })().catch(() => undefined);
   }, 300);
 }
 
-/** Build the index once, then watch both repos' meetings/ dirs and re-index on
- *  any change (incl. git pulls bringing teammates' edits). Safe to call when
- *  the KB isn't configured yet — it just indexes nothing and watches nothing. */
+/** Build the index once, then watch both repo roots recursively and re-index
+ *  the changed files on any event (incl. git pulls bringing teammates' edits
+ *  and notes filed outside `meetings/` — custom folders, perso root, Tasks.md).
+ *  Safe to call when the KB isn't configured yet — it just indexes nothing and
+ *  watches nothing. */
 export async function startKbIndexWatcher(): Promise<void> {
   ensureSchema();
   await rebuildKbIndex().catch(() => undefined);
   stopKbIndexWatcher();
   const paths = await resolveCompanyKbPaths();
-  for (const dir of [
-    path.join(paths.company, "meetings"),
-    path.join(paths.privateDir, "meetings"),
-  ]) {
-    if (!existsSync(dir)) continue;
+  const priv = paths.privateDir;
+  const roots: Array<["company" | "personal", string]> = [
+    ["company", paths.company],
+    ["personal", priv],
+  ];
+  for (const [repo, root] of roots) {
+    if (!existsSync(root)) continue;
     try {
-      watchers.push(watch(dir, { persistent: false }, () => scheduleReindex()));
+      watchers.push(
+        watch(root, { persistent: false, recursive: true }, (_ev, filename) => {
+          if (!filename) return scheduleReindex(); // unknown path → full rebuild
+          const rel = String(filename);
+          const segs = rel.split(path.sep);
+          // Ignore .git/.obsidian/.scribe churn and anything non-note.
+          if (segs.some((s) => s.startsWith(".") || s === "node_modules")) return;
+          if (!rel.endsWith(".md")) return;
+          const abs = path.join(root, rel);
+          // perso/ nests inside the company folder — those events belong to
+          // the personal watcher, not this one.
+          if (repo === "company" && (abs === priv || abs.startsWith(priv + path.sep)))
+            return;
+          scheduleReindex(repo, abs);
+        }),
+      );
     } catch {
       /* a failed watch must not crash startup */
     }

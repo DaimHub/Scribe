@@ -3,6 +3,7 @@ import { rm } from "node:fs/promises";
 import {
   deleteMeeting,
   getCalendarEventForMeeting,
+  countTranscriptSegments,
   getMeeting,
   listMeetings,
   listSpeakers,
@@ -42,6 +43,21 @@ export function registerMeetingsIpc(): void {
       linkedEvent: getCalendarEventForMeeting(id),
       // File-native note (the canonical source for summary, key points, action
       // items, and scratchpad). Null for meetings with no note file yet.
+      note: getIndexedNote(id),
+    };
+  });
+
+  // Light variant for background refreshes: everything meetings:get returns
+  // except the transcript rows (which can be 10k+), plus a segment count the
+  // renderer compares to decide whether the full transcript needs refetching.
+  ipcMain.handle("meetings:getMeta", (_e, id: string) => {
+    const meeting = getMeeting(id);
+    if (!meeting) return null;
+    return {
+      meeting,
+      transcriptCount: countTranscriptSegments(id),
+      speakers: listSpeakers(id),
+      linkedEvent: getCalendarEventForMeeting(id),
       note: getIndexedNote(id),
     };
   });

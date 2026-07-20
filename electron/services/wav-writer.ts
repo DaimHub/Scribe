@@ -20,10 +20,18 @@ export class WavWriter {
   // across the whole recording instead of one per chunk.
   private convBuf: Buffer = Buffer.allocUnsafe(0);
   private peakSample = 0;
+  private streamError: Error | null = null;
 
   constructor(opts: WavWriterOpts) {
     this.opts = opts;
     this.stream = createWriteStream(opts.filePath, { flags: "w" });
+    // Without a listener, a write error (ENOSPC, EACCES, unplugged volume)
+    // emits an unhandled 'error' and takes down the whole main process —
+    // losing the in-flight recording. Capture it; finalize() surfaces it,
+    // and the header-up-front design keeps the bytes so far recoverable.
+    this.stream.on("error", (err) => {
+      this.streamError = err;
+    });
     // Write the full header up front (data size = 0). If the app crashes
     // before finalize(), the file still has a valid format chunk so a
     // recovery pass only needs to patch the size fields from disk dimensions.
@@ -32,7 +40,7 @@ export class WavWriter {
   }
 
   writeFloat32Samples(samples: Float32Array): void {
-    if (this.closed) return;
+    if (this.closed || this.streamError) return;
     const byteLen = samples.length * 2;
     if (this.convBuf.length < byteLen) {
       this.convBuf = Buffer.allocUnsafe(byteLen);
@@ -55,7 +63,7 @@ export class WavWriter {
   }
 
   writeInt16Samples(samples: Int16Array): void {
-    if (this.closed) return;
+    if (this.closed || this.streamError) return;
     const buf = Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength);
     this.stream.write(buf);
     this.bytesWritten += buf.length;
@@ -76,8 +84,15 @@ export class WavWriter {
         if (err) reject(err);
         else resolve();
       });
+    }).catch((err: Error) => {
+      this.streamError ??= err;
     });
-    await this.patchHeader();
+    // Patch the header even after a stream error — whatever made it to disk
+    // stays playable/recoverable.
+    await this.patchHeader().catch((err: Error) => {
+      this.streamError ??= err;
+    });
+    if (this.streamError) throw this.streamError;
     return {
       filePath: this.opts.filePath,
       bytes: this.bytesWritten,

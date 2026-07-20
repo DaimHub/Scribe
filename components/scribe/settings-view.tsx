@@ -81,7 +81,6 @@ import {
   CalendarIcon,
   Cancel01Icon,
   CheckCircleIcon,
-  CpuBoltIcon,
   FolderWithFilesIcon,
   InfoCircleIcon,
   MagicStickIcon,
@@ -102,7 +101,6 @@ type SectionKey =
   | "general"
   | "appearance"
   | "transcription"
-  | "ai"
   | "company-kb"
   | "templates"
   | "speakers"
@@ -136,12 +134,6 @@ const SECTIONS: SectionDef[] = [
     labelKey: "settings.section.transcription",
     descriptionKey: "settings.section.transcription.desc",
     icon: MicrophoneIcon,
-  },
-  {
-    key: "ai",
-    labelKey: "settings.section.ai",
-    descriptionKey: "settings.section.ai.desc",
-    icon: CpuBoltIcon,
   },
   {
     key: "company-kb",
@@ -330,13 +322,17 @@ export function SettingsView() {
               <TranscriptionSection />
             </>
           )}
-          {active === "ai" && <AiProviderSection />}
           {active === "company-kb" && <CompanyKbSection />}
           {active === "templates" && <NotesTemplatesSection />}
           {active === "speakers" && <SpeakersSection />}
           {active === "voice-library" && <VoiceLibrarySection />}
           {active === "calendar" && <CalendarSection />}
-          {active === "claude-mcp" && <ClaudeMcpSection />}
+          {active === "claude-mcp" && (
+            <>
+              <ClaudeMcpSection />
+              <AiProviderSection />
+            </>
+          )}
           {active === "about" && <AboutSection />}
         </div>
       </ScrollArea>
@@ -1332,20 +1328,15 @@ function StatusLabel({ state }: { state: InstallState }) {
 // AI notes — generation happens outside the app via the Claude Code handoff
 // ---------------------------------------------------------------------------
 
-interface ProviderConfig {
-  claude_code_handoff_variant: ClaudeHandoffVariant;
-}
-
 function AiProviderSection() {
   const t = useT();
   // Raise the copy-command dialog for "Preview" in the handoff section.
   const openHandoff = useScribe((s) => s.openHandoff);
   const selectedMeetingId = useScribe((s) => s.selectedId);
-  const [cfg, setCfg] = useState<ProviderConfig | null>(null);
+  const [variant, setVariantState] = useState<ClaudeHandoffVariant | null>(null);
 
   async function refresh() {
-    const next = await window.scribe.llm.getProviderConfig();
-    setCfg(next);
+    setVariantState(await window.scribe.llm.getHandoffVariant());
   }
 
   useEffect(() => {
@@ -1358,7 +1349,7 @@ function AiProviderSection() {
     await refresh();
   }
 
-  if (!cfg) {
+  if (!variant) {
     return (
       <SettingCard title={t("settings.ai.title")} description={t("settings.ai.desc")}>
         <Skeleton className="h-32 w-full" />
@@ -1389,7 +1380,7 @@ function AiProviderSection() {
           description={t("settings.ai.claudeCodeHandoff.variantDesc")}
         >
           <Select
-            value={cfg.claude_code_handoff_variant}
+            value={variant}
             onValueChange={(v) =>
               v && void changeHandoffVariant(v as ClaudeHandoffVariant)
             }
@@ -3285,7 +3276,7 @@ function AboutSection() {
 function DevDebugCard() {
   const selectedId = useScribe((s) => s.selectedId);
   const [log, setLog] = useState<string[]>([]);
-  const [mockRunning, setMockRunning] = useState<null | "transcribe" | "generate">(
+  const [mockRunning, setMockRunning] = useState<null | "transcribe">(
     null,
   );
   const mockTimerRef = useRef<number | null>(null);
@@ -3362,33 +3353,29 @@ function DevDebugCard() {
     setMockRunning(null);
   }
 
-  function startMock(phase: "transcribe" | "generate") {
+  function startMock(phase: "transcribe") {
     if (mockRunning) stopMock();
     const meetingId = selectedId ?? "dev-mock-meeting";
     setMockRunning(phase);
     pushLog(`mock processing started: ${phase} (meeting ${meetingId})`);
     let pct = 0;
-    const stages =
-      phase === "transcribe"
-        ? [
-            "starting",
-            "mixing",
-            "loading-model",
-            "transcribing",
-            "transcribed",
-            "diarizing",
-          ]
-        : ["starting", "loading-runtime", "drafting", "polishing"];
+    const stages = [
+      "starting",
+      "mixing",
+      "loading-model",
+      "transcribing",
+      "transcribed",
+      "diarizing",
+    ];
     const now = Date.now();
     useScribe.setState({
       processing: {
         kind: "processing",
         meetingId,
-        flow: phase === "transcribe" ? "transcribe-only" : "generate-only",
-        phase,
+        flow: "transcribe-only",
         stage: stages[0],
         pct: 0,
-        model: phase === "transcribe" ? "whisper-large-v3" : "llama-3.1-8b",
+        model: "whisper-large-v3",
         startedAt: now,
         driftAnchorStage: stages[0],
         driftAnchorAt: now,
@@ -3495,16 +3482,6 @@ function DevDebugCard() {
           {mockRunning === "transcribe"
             ? "Stop mock transcribe"
             : "Mock processing — transcribe"}
-        </DebugBtn>
-        <DebugBtn
-          onClick={() =>
-            mockRunning === "generate" ? stopMock() : startMock("generate")
-          }
-          active={mockRunning === "generate"}
-        >
-          {mockRunning === "generate"
-            ? "Stop mock generate"
-            : "Mock processing — generate"}
         </DebugBtn>
         <DebugBtn onClick={mockActiveCalendarEvent}>
           Mock “happening now” event

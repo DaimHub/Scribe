@@ -29,6 +29,7 @@ import {
 } from "./services/event-notifier.js";
 import { initDb } from "./services/db.js";
 import { recoverInterruptedMeetings } from "./services/recovery.js";
+import { hasActiveMeetings, stopAllActiveMeetings } from "./services/recorder.js";
 import {
   startMcpWriteWatcher,
   stopMcpWriteWatcher,
@@ -154,6 +155,12 @@ async function createMainWindow() {
   });
 
   mainWindow.once("ready-to-show", revealMain);
+  // The renderer owns the capture stream and is the only caller of
+  // `audio:stopMeeting`. If it dies mid-recording, nothing would ever
+  // finalize the WAV — do it here (frames stopped flowing anyway).
+  mainWindow.webContents.on("render-process-gone", () => {
+    void stopAllActiveMeetings();
+  });
   mainWindow.webContents.on(
     "did-fail-load",
     (_e, _code, _desc, _url, isMainFrame) => {
@@ -263,11 +270,22 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
-app.on("before-quit", () => {
+let emergencyStopDone = false;
+app.on("before-quit", (e) => {
   void shutdownSidecar();
   stopEventNotifier();
   stopMcpWriteWatcher();
   stopKbIndexWatcher();
   destroyFloatingWindows();
   killTerminal();
+  // Quit while recording: hold the quit long enough to finalize WAV headers
+  // and close the meeting row, then re-quit. Otherwise the recording stays
+  // `status='recording'` with a zero-length data header until next launch.
+  if (hasActiveMeetings() && !emergencyStopDone) {
+    e.preventDefault();
+    void stopAllActiveMeetings().finally(() => {
+      emergencyStopDone = true;
+      app.quit();
+    });
+  }
 });

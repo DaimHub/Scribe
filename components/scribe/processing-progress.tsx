@@ -8,7 +8,6 @@ import { cn } from "@/lib/utils";
 import {
   Icon,
   CheckCircleIcon,
-  MagicStick3Icon,
   MicrophoneIcon,
   RestartIcon,
   SoundwaveIcon,
@@ -17,7 +16,7 @@ import {
   UsersGroupTwoRoundedIcon,
 } from "@/components/ui/icon";
 
-type StepKey = "mix" | "transcribe" | "align" | "diarize" | "notes";
+type StepKey = "mix" | "transcribe" | "align" | "diarize";
 type StepStatus = "pending" | "active" | "complete" | "skipped";
 
 interface StepDef {
@@ -45,13 +44,6 @@ const STAGE_DRIFT: Record<string, { driftTo: number; durationMs: number }> = {
   aligning: { driftTo: 85, durationMs: 15000 },
   diarizing: { driftTo: 65, durationMs: 45000 },
   "loading-embed": { driftTo: 98, durationMs: 12000 },
-  loading: { driftTo: 50, durationMs: 15000 },
-  generating: { driftTo: 85, durationMs: 30000 },
-  // Agent runs are bursty: each turn = one model call + N tool calls. We
-  // emit deterministic pct steps in the provider (20→85 across maxTurns),
-  // so the local drift band is narrow — just enough to keep the bar
-  // breathing while the network round-trips happen.
-  agent: { driftTo: 88, durationMs: 25000 },
 };
 
 const TRANSCRIBE_STEPS: StepDef[] = [
@@ -68,13 +60,6 @@ const DIARIZE_ONLY_STEPS: StepDef[] = [
   { key: "mix", labelKey: "processing.step.mixAudio", icon: SoundwaveIcon, weight: 10 },
   { key: "diarize", labelKey: "processing.step.identifySpeakers", icon: UsersGroupTwoRoundedIcon, weight: 90 },
 ];
-
-const NOTES_STEP: StepDef = {
-  key: "notes",
-  labelKey: "summary.generateNotes",
-  icon: MagicStick3Icon,
-  weight: 30,
-};
 
 const STAGE_KEYS: Record<string, TranslationKey> = {
   starting: "processing.stage.starting",
@@ -96,11 +81,6 @@ const STAGE_KEYS: Record<string, TranslationKey> = {
   "diarize-skipped": "processing.stage.diarizeSkipped",
   serializing: "processing.stage.serializing",
   done: "status.done",
-  model: "processing.stage.model",
-  loading: "processing.stage.loading",
-  generating: "processing.stage.generating",
-  agent: "processing.stage.agent",
-  writing: "processing.stage.writing",
 };
 
 function stageLabel(stage: string, t: TranslateFn): string {
@@ -138,28 +118,13 @@ function stageToStepNatural(stage: string): StepKey {
     stage === "embed-failed"
   )
     return "diarize";
-  if (
-    stage === "model" ||
-    stage === "loading" ||
-    stage === "generating" ||
-    stage === "agent" ||
-    stage === "writing"
-  )
-    return "notes";
   return "mix";
 }
 
-function stageToStep(
-  stage: string,
-  steps: StepDef[],
-  phase: "transcribe" | "generate",
-): StepKey {
-  // "starting" is the sentinel set by the store at flow kickoff and at every
-  // phase transition — before any backend event has arrived. Land on the
-  // first not-yet-done step of the current phase so the bar doesn't snap
-  // backward when phase changes (transcribe → generate in the full flow).
+function stageToStep(stage: string, steps: StepDef[]): StepKey {
+  // "starting" is the sentinel set by the store at flow kickoff, before any
+  // backend event has arrived.
   if (stage === "starting") {
-    if (phase === "generate") return "notes";
     return steps[0]?.key ?? "mix";
   }
   const natural = stageToStepNatural(stage);
@@ -171,10 +136,8 @@ function stageToStep(
 }
 
 function activeSteps(p: Extract<ProcessingState, { kind: "processing" }>): StepDef[] {
-  if (p.flow === "transcribe-only") return TRANSCRIBE_STEPS;
-  if (p.flow === "generate-only") return [NOTES_STEP];
   if (p.flow === "diarize-only") return DIARIZE_ONLY_STEPS;
-  return [...TRANSCRIBE_STEPS, NOTES_STEP];
+  return TRANSCRIBE_STEPS;
 }
 
 function computeStatus(
@@ -277,7 +240,7 @@ function ProcessingPanel({
   // the raw emitted pct (both would happen with component-local useState).
   const elapsed = now - state.startedAt;
   const steps = activeSteps(state);
-  const currentStep = stageToStep(state.stage, steps, state.phase);
+  const currentStep = stageToStep(state.stage, steps);
   const smoothedPct = driftedPct(
     state.pct,
     state.stage,
@@ -293,13 +256,9 @@ function ProcessingPanel({
   );
 
   const headline =
-    state.flow === "generate-only"
-      ? t("processing.headline.generate")
-      : state.flow === "transcribe-only"
-        ? t("processing.headline.transcribe")
-        : state.flow === "diarize-only"
-          ? t("processing.headline.diarize")
-          : t("processing.headline.default");
+    state.flow === "diarize-only"
+      ? t("processing.headline.diarize")
+      : t("processing.headline.transcribe");
 
   return (
     <div className="border-y bg-gradient-to-b from-accent/40 via-accent/20 to-transparent">

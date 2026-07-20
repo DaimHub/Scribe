@@ -1,6 +1,6 @@
 import { ipcMain } from "electron";
 import { existsSync } from "node:fs";
-import { getKbFilesystemPath } from "../services/settings.js";
+import { getKbCompanyPath } from "../services/settings.js";
 import {
   createTerminal,
   killTerminal,
@@ -30,7 +30,7 @@ export function registerTerminalIpc(): void {
       let cwd = opts.cwd;
       if (!cwd) {
         try {
-          const kb = await getKbFilesystemPath();
+          const kb = await getKbCompanyPath();
           if (kb && existsSync(kb)) cwd = kb;
         } catch {
           /* fall back to home (handled in the service) */

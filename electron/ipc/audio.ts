@@ -40,14 +40,6 @@ export function registerAudioIpc(): void {
     appendFrames(payload.meetingId, payload.channel, view, payload.sampleRate);
   });
 
-  ipcMain.handle("audio:listSystemSources", async () => {
-    const sources = await desktopCapturer.getSources({
-      types: ["screen"],
-      fetchWindowIcons: false,
-    });
-    return sources.map((s) => ({ id: s.id, name: s.name }));
-  });
-
   // System-audio capture goes through getDisplayMedia, which needs Screen
   // Recording permission on macOS. The renderer checks this before recording to
   // warn up front instead of failing with an opaque "Invalid capture constraints".

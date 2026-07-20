@@ -142,10 +142,10 @@ export function SummaryView({ detail }: { detail: MeetingDetail }) {
   }
 
   if (!summary) {
-    // The only in-app background phase is transcription (processMeeting's
-    // "full" flow); notes are generated externally via the handoff.
+    // The only in-app background phase is transcription; notes are generated
+    // externally via the handoff.
     const isGenerating =
-      isBusy && processing.kind === "processing" && processing.flow === "full";
+      isBusy && processing.kind === "processing" && processing.flow === "transcribe-only";
     if (isGenerating) {
       return (
         <div className="mx-auto flex max-w-3xl flex-col gap-10 px-8 py-6">

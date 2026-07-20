@@ -27,12 +27,7 @@ export type RecordingState =
   | { kind: "recording"; meetingId: string; startedAt: number }
   | { kind: "stopping" };
 
-export type ProcessingFlow =
-  | "transcribe-only"
-  | "generate-only"
-  | "full"
-  | "diarize-only";
-export type ProcessingPhase = "transcribe" | "generate";
+export type ProcessingFlow = "transcribe-only" | "diarize-only";
 
 export type ProcessingState =
   | { kind: "idle" }
@@ -40,7 +35,6 @@ export type ProcessingState =
       kind: "processing";
       meetingId: string;
       flow: ProcessingFlow;
-      phase: ProcessingPhase;
       stage: string;
       pct: number;
       note?: string;
@@ -611,20 +605,15 @@ function saveTagsCollapsed(collapsed: boolean) {
 /** Fresh processing state to seed a new run. Lives in the store (not the
  *  ProcessingPanel component) so the bar's elapsed timer and smoothing
  *  drift anchor survive view changes that unmount the panel. */
-function freshProcessing<
-  F extends ProcessingFlow,
-  P extends ProcessingPhase,
->(
+function freshProcessing(
   meetingId: string,
-  flow: F,
-  phase: P,
+  flow: ProcessingFlow,
 ): Extract<ProcessingState, { kind: "processing" }> {
   const now = Date.now();
   return {
     kind: "processing",
     meetingId,
     flow,
-    phase,
     stage: "starting",
     pct: 0,
     startedAt: now,
@@ -783,8 +772,7 @@ export const useScribe = create<ScribeState>((set, get) => ({
         set((s) => {
           if (
             s.processing.kind !== "processing" ||
-            s.processing.meetingId !== p.meetingId ||
-            s.processing.phase !== "transcribe"
+            s.processing.meetingId !== p.meetingId
           )
             return s;
           const cur = s.processing;
@@ -856,10 +844,33 @@ export const useScribe = create<ScribeState>((set, get) => ({
           // empty until the user reloads.
           const sel = get().selectedId;
           if (sel) {
+            // Light refresh first: this cascade fires on every mutation (pin,
+            // tag, folder move, KB reindex…) and the open meeting's transcript
+            // is usually untouched — don't re-ship 10k segments over IPC for a
+            // pin toggle. Only fall back to the full fetch when the segment
+            // count moved (transcription progress) or nothing is cached yet.
             void window.scribe.meetings
-              .get(sel)
-              .then((detail) => {
-                if (detail && get().selectedId === sel) set({ detail });
+              .getMeta(sel)
+              .then((meta) => {
+                if (!meta || get().selectedId !== sel) return;
+                const cur = get().detail;
+                if (
+                  cur &&
+                  cur.meeting.id === sel &&
+                  cur.transcript.length === meta.transcriptCount
+                ) {
+                  const { transcriptCount: _n, ...light } = meta;
+                  set({ detail: { ...cur, ...light } });
+                  return;
+                }
+                void window.scribe.meetings
+                  .get(sel)
+                  .then((detail) => {
+                    if (detail && get().selectedId === sel) set({ detail });
+                  })
+                  .catch(() => {
+                    /* non-fatal; next user action will refetch */
+                  });
               })
               .catch(() => {
                 /* non-fatal; next user action will refetch */
@@ -1084,7 +1095,7 @@ export const useScribe = create<ScribeState>((set, get) => ({
 
   async transcribe(meetingId, numSpeakers) {
     set({
-      processing: freshProcessing(meetingId, "transcribe-only", "transcribe"),
+      processing: freshProcessing(meetingId, "transcribe-only"),
       error: null,
     });
     try {
@@ -1099,7 +1110,7 @@ export const useScribe = create<ScribeState>((set, get) => ({
 
   async rediarize(meetingId, numSpeakers) {
     set({
-      processing: freshProcessing(meetingId, "diarize-only", "transcribe"),
+      processing: freshProcessing(meetingId, "diarize-only"),
       error: null,
     });
     try {
@@ -1115,7 +1126,7 @@ export const useScribe = create<ScribeState>((set, get) => ({
   async processMeeting(meetingId, numSpeakers) {
     if (!get().kbConfigured) return;
     set({
-      processing: freshProcessing(meetingId, "full", "transcribe"),
+      processing: freshProcessing(meetingId, "transcribe-only"),
       error: null,
     });
     try {
@@ -1706,7 +1717,18 @@ export const useScribe = create<ScribeState>((set, get) => ({
         window.scribe.tags.listAll(),
         window.scribe.tags.listMeetingPairs(),
       ]);
-      set({ allTags: all, meetingTagPairs: pairs });
+      // Keep the previous array refs when nothing changed. loadTags runs on
+      // every tree-invalidation cascade; fresh refs would re-render every
+      // sidebar row and recompute its tag dots for no reason.
+      const s = get();
+      const sameTags = JSON.stringify(s.allTags) === JSON.stringify(all);
+      const samePairs =
+        JSON.stringify(s.meetingTagPairs) === JSON.stringify(pairs);
+      if (sameTags && samePairs) return;
+      set({
+        allTags: sameTags ? s.allTags : all,
+        meetingTagPairs: samePairs ? s.meetingTagPairs : pairs,
+      });
     } catch {
       /* non-fatal */
     }

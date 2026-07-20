@@ -33,7 +33,7 @@ export interface KbFile {
 
 /** Resolve `target` and verify it sits inside a KB root; null if outside (or
  *  the roots aren't configured). Guards against `..` traversal. */
-async function resolveInsideKb(target: string): Promise<string | null> {
+export async function resolveInsideKb(target: string): Promise<string | null> {
   if (!target) return null;
   const paths = await resolveCompanyKbPaths();
   const abs = path.resolve(target);

@@ -120,7 +120,7 @@ export function DocBody({ path }: { path: string }) {
       .catch(() => reportError(t("common.saveFailed")));
   }
 
-  const props = file ? Object.entries(file.frontMatter) : [];
+  const props = file ? Object.entries(file.frontMatter ?? {}) : [];
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">

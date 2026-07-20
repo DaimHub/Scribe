@@ -360,8 +360,6 @@ export const de: Dictionary = {
   "settings.section.appearance.desc": "Design, Farben, Schriften & Layout",
   "settings.section.transcription": "Transkription",
   "settings.section.transcription.desc": "WhisperX-Engine",
-  "settings.section.ai": "KI-Anbieter",
-  "settings.section.ai.desc": "Engine für Notizen & Zusammenfassungen",
   "settings.section.companyKb": "Wissensdatenbank",
   "settings.section.companyKb.desc": "Geteilte Team-KB über Git",
   "settings.section.templates": "Notiz-Vorlagen",
@@ -817,17 +815,10 @@ export const de: Dictionary = {
   "processing.stage.diarizeFailed": "Diarisierung nicht verfügbar",
   "processing.stage.diarizeSkipped": "Diarisierung übersprungen",
   "processing.stage.serializing": "Transkript wird finalisiert",
-  "processing.stage.model": "Sprachmodell wird vorbereitet",
-  "processing.stage.loading": "Sprachmodell wird geladen",
-  "processing.stage.generating": "Zusammenfassung & Aufgaben werden geschrieben",
-  "processing.stage.agent": "Wissensdatenbank wird gelesen",
-  "processing.stage.writing": "Notizen werden gespeichert",
 
   // Processing — headlines
-  "processing.headline.generate": "Notizen werden erstellt",
   "processing.headline.transcribe": "Transkript wird verarbeitet",
   "processing.headline.diarize": "Erneute Diarisierung",
-  "processing.headline.default": "Besprechung wird verarbeitet",
 
   // Tree (folders / meetings)
   "tree.autoTagTooltip": "Auto-Tag: #{name}",
@@ -890,11 +881,6 @@ export const de: Dictionary = {
   "sample.failed": "Beispiel konnte nicht geladen werden",
   "sample.unavailable": "Kein Beispiel verfügbar",
   "sample.play": "Beispiel abspielen",
-
-  // Model prompt dialog
-  "modelPrompt.title": "Modell auswählen",
-  "modelPrompt.desc":
-    "Claude (Abo) fragt jedes Mal nach. Wähle ein Modell für: {intent}.",
 
   // Meeting notification (floating window)
   "notification.startsInMin": "Beginnt in {count} Min.",

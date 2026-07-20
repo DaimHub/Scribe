@@ -79,7 +79,7 @@ export const fr: Dictionary = {
   "git.history": "Historique",
   "git.noCommits": "Aucun commit pour l'instant.",
   "git.title": "Versionnage",
-  "git.subtitle": "Ta base de connaissances, versionnée avec git",
+  "git.subtitle": "Votre base de connaissances, versionnée avec git",
   "git.companyRepo": "Dépôt d'équipe",
   "git.structure": "Structure",
   "git.activity": "Activité récente",
@@ -178,7 +178,7 @@ export const fr: Dictionary = {
   "header.time": "Heure",
   "header.speakers": "Intervenants",
   "header.status": "Statut",
-  "header.versioning": "Versioning",
+  "header.versioning": "Versionnage",
   "header.visibility": "Partage",
   "header.event": "Événement",
   "header.tags": "Étiquettes",
@@ -253,7 +253,7 @@ export const fr: Dictionary = {
   "tasks.personal.placeholder":
     "Ajoutez une tâche personnelle et appuyez sur Entrée…",
   "tasks.personal.empty": "Aucune tâche personnelle. Ajoutez-en une ci-dessus.",
-  "tasks.meetings.title": "Issues des réunions",
+  "tasks.meetings.title": "Tâches des réunions",
   "tasks.meetings.empty": "Aucune action issue des réunions pour le moment.",
   "tasks.delete": "Supprimer la tâche",
   "tasks.openMeeting": "Ouvrir la réunion",
@@ -300,8 +300,8 @@ export const fr: Dictionary = {
   "meet.notConnected": "Connecte d'abord un compte Google.",
   "meet.dialogTitle": "Importer une réunion Google Meet",
   "meet.dialogDesc":
-    "Choisis une réunion récente — son transcript passe dans ton pipeline de notes habituel.",
-  "meet.loading": "Chargement de tes réunions Meet…",
+    "Choisissez une réunion récente — son transcript passe dans votre pipeline de notes habituel.",
+  "meet.loading": "Chargement de vos réunions Meet…",
   "meet.empty": "Aucune réunion Google Meet récente trouvée.",
   "meet.transcriptReady": "Transcript prêt",
   "meet.noTranscript": "Pas encore de transcript",
@@ -327,9 +327,9 @@ export const fr: Dictionary = {
   "claudeCode.copy": "Copier",
   "claudeCode.copied": "Copié !",
   "claudeCode.hintCli":
-    "Colle dans un terminal. Claude Code s'ouvre dans ta base de connaissance et écrit les notes dans Scribe.",
+    "Collez dans un terminal. Claude Code s'ouvre dans votre base de connaissances et écrit les notes dans Scribe.",
   "claudeCode.hintDesktop":
-    "Ouvre ta base de connaissance comme projet dans Claude Code, puis colle ce prompt.",
+    "Ouvrez votre base de connaissances comme projet dans Claude Code, puis collez ce prompt.",
   "claudeCode.afterRun":
     "Quand Claude a terminé, re-sélectionne la réunion ici pour voir les notes.",
   "claudeCode.loading": "Préparation de la commande…",
@@ -359,8 +359,6 @@ export const fr: Dictionary = {
     "Thème, couleurs, polices et mise en page",
   "settings.section.transcription": "Transcription",
   "settings.section.transcription.desc": "Moteur WhisperX",
-  "settings.section.ai": "Moteur IA",
-  "settings.section.ai.desc": "Notes et résumés",
   "settings.section.companyKb": "Base de connaissances",
   "settings.section.companyKb.desc": "KB d'équipe partagée via Git",
   "settings.section.templates": "Modèles de notes",
@@ -379,7 +377,7 @@ export const fr: Dictionary = {
   // Settings — language
   "settings.language.title": "Langue",
   "settings.language.desc":
-    "Choisissez la langue de l'interface de Scribe et celle de l'IA qui transcrit et résume vos réunions.",
+    "Choisissez la langue de l'interface de Scribe et celle utilisée pour la transcription et les notes de réunion.",
   "settings.language.display": "Langue d'affichage",
   "settings.language.display.desc": "Langue utilisée dans l'interface de Scribe.",
   "settings.language.ai": "Langue de l'IA",
@@ -576,8 +574,8 @@ export const fr: Dictionary = {
   "kbGate.chooseFolder": "Choisir un dossier…",
   "settings.ai.companyKb.repoLabel": "Dossier",
   "settings.ai.companyKb.desc":
-    "Indique à Scribe un dossier que tu gères (un clone git, un dossier synchronisé, ou un vault Obsidian). Scribe y écrit les notes de réunion ; le commit et le push, c'est toi (ou ton outil git) qui les gères.",
-  "settings.ai.companyKb.repoPlaceholder": "/Users/toi/kb-equipe",
+    "Indiquez à Scribe un dossier que vous gérez (un clone git, un dossier synchronisé, ou un vault Obsidian). Scribe y écrit les notes de réunion ; le commit et le push restent de votre côté (vous ou votre outil git).",
+  "settings.ai.companyKb.repoPlaceholder": "/Users/vous/kb-equipe",
   "settings.ai.companyKb.connect": "Connecter",
   "settings.ai.companyKb.disconnect": "Déconnecter",
   "settings.ai.companyKb.busy": "En cours…",
@@ -621,7 +619,7 @@ export const fr: Dictionary = {
   // Settings — intégration Claude (serveur MCP)
   "settings.mcp.title": "Intégration Claude Desktop & Code",
   "settings.mcp.desc":
-    "Expose tes réunions Scribe à Claude via le Model Context Protocol. Claude pourra lister, lire, rechercher et résumer tes réunions — en combinant leur contenu avec tout ce qu'il sait par ailleurs (ton vault Obsidian, le web, ton code, etc.).",
+    "Expose vos réunions Scribe à Claude via le Model Context Protocol. Claude pourra lister, lire, rechercher et résumer vos réunions — en combinant leur contenu avec tout ce qu'il sait par ailleurs (votre vault Obsidian, le web, votre code, etc.).",
   "settings.mcp.status": "Serveur",
   "settings.mcp.status.desc":
     "Indique si le script du serveur MCP est disponible sur le disque.",
@@ -631,7 +629,7 @@ export const fr: Dictionary = {
   "settings.mcp.recheck": "Re-vérifier",
   "settings.mcp.scriptPath": "Chemin du serveur",
   "settings.mcp.scriptPath.desc":
-    "Chemin absolu du serveur MCP. À utiliser dans ta config Claude.",
+    "Chemin absolu du serveur MCP. À utiliser dans votre config Claude.",
   "settings.mcp.snippet": "Extrait de configuration",
   "settings.mcp.snippet.desc":
     "Fusionne ceci dans claude_desktop_config.json sous \"mcpServers\".",
@@ -652,17 +650,17 @@ export const fr: Dictionary = {
   // Settings — Claude skill
   "settings.mcp.skill.title": "Skill Claude",
   "settings.mcp.skill.desc":
-    "Installe la skill `scribe-mcp` globalement pour Claude Desktop et Claude Code. Elle apprend à Claude quand utiliser les outils MCP de Scribe — lister les réunions, réécrire les résumés, ajouter des action items en masse — et comment combiner avec ton propre vocabulaire métier.",
+    "Installe la skill `scribe-mcp` globalement pour Claude Desktop et Claude Code. Elle apprend à Claude quand utiliser les outils MCP de Scribe — lister les réunions, réécrire les résumés, ajouter des action items en masse — et comment combiner avec votre propre vocabulaire métier.",
   "settings.mcp.skill.status": "État",
   "settings.mcp.skill.status.desc":
     "Indique si la skill bundlée correspond à celle installée sous ~/.claude/skills/.",
   "settings.mcp.skill.status.installed": "Installée (à jour)",
   "settings.mcp.skill.status.outdated":
-    "La partie Scribe est obsolète. Mettre à jour la rafraîchit en conservant tes ajouts.",
+    "La partie Scribe est obsolète. Mettre à jour la rafraîchit en conservant vos ajouts.",
   "settings.mcp.skill.userSection":
     "Section perso détectée : conservée à la mise à jour et ignorée par la vérification d'obsolescence.",
   "settings.mcp.skill.preserved":
-    "Mise à jour effectuée. Ta section perso a été conservée.",
+    "Mise à jour effectuée. Votre section perso a été conservée.",
   "settings.mcp.skill.backedUp":
     "Mise à jour effectuée. L'ancien fichier n'avait pas de marqueur de section perso, il a été sauvegardé dans :",
   "settings.mcp.skill.status.notInstalled": "Non installée",
@@ -673,7 +671,7 @@ export const fr: Dictionary = {
     "Emplacement global standard que Claude lit au démarrage.",
   "settings.mcp.skill.actions": "Actions",
   "settings.mcp.skill.actions.desc":
-    "Installer copie la skill bundlée dans ~/.claude/skills/. Ta section perso (sous le marqueur) est conservée à la mise à jour. Redémarre Claude Desktop pour appliquer les changements.",
+    "Installer copie la skill bundlée dans ~/.claude/skills/. Votre section perso (sous le marqueur) est conservée à la mise à jour. Redémarrez Claude Desktop pour appliquer les changements.",
   "settings.mcp.skill.install": "Installer la skill",
   "settings.mcp.skill.update": "Mettre à jour",
   "settings.mcp.skill.upToDate": "À jour",
@@ -787,7 +785,7 @@ export const fr: Dictionary = {
   // People view
   "people.heardInOne": "Entendu dans 1 réunion",
   "people.heardInMany": "Entendu dans {count} réunions",
-  "people.lastOn": "dernière le {date}",
+  "people.lastOn": "dernière fois : {date}",
   "people.delete.title": "Supprimer cette voix ?",
   "people.delete.body":
     "« {name} » sera retiré de votre bibliothèque vocale. Les réunions passées conservent le nom du locuteur, mais les futures réunions ne reconnaîtront plus automatiquement cette voix. Vous pouvez recréer l'entrée en la taguant à nouveau.",
@@ -816,17 +814,10 @@ export const fr: Dictionary = {
   "processing.stage.diarizeFailed": "Diarisation indisponible",
   "processing.stage.diarizeSkipped": "Diarisation ignorée",
   "processing.stage.serializing": "Finalisation de la transcription",
-  "processing.stage.model": "Préparation du modèle de langage",
-  "processing.stage.loading": "Chargement du modèle de langage",
-  "processing.stage.generating": "Rédaction du résumé et des tâches",
-  "processing.stage.agent": "Lecture de la base de connaissances",
-  "processing.stage.writing": "Enregistrement des notes",
 
   // Processing — headlines
-  "processing.headline.generate": "Génération des notes",
   "processing.headline.transcribe": "Traitement de la transcription",
   "processing.headline.diarize": "Re-diarisation",
-  "processing.headline.default": "Traitement de la réunion",
 
   // Tree (folders / meetings)
   "tree.autoTagTooltip": "Tag auto : #{name}",
@@ -889,11 +880,6 @@ export const fr: Dictionary = {
   "sample.failed": "Échec du chargement de l'extrait",
   "sample.unavailable": "Aucun extrait disponible",
   "sample.play": "Écouter l'extrait",
-
-  // Model prompt dialog
-  "modelPrompt.title": "Choisir un modèle",
-  "modelPrompt.desc":
-    "Claude (abonnement) demande à chaque fois. Choisissez un modèle pour : {intent}.",
 
   // Meeting notification (floating window)
   "notification.startsInMin": "Commence dans {count} min",

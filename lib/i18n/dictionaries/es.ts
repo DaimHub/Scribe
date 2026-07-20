@@ -359,8 +359,6 @@ export const es: Dictionary = {
   "settings.section.appearance.desc": "Tema, colores, fuentes y diseño",
   "settings.section.transcription": "Transcripción",
   "settings.section.transcription.desc": "Motor WhisperX",
-  "settings.section.ai": "Proveedor de IA",
-  "settings.section.ai.desc": "Motor de notas y resúmenes",
   "settings.section.companyKb": "Base de conocimiento",
   "settings.section.companyKb.desc": "KB de equipo compartida vía Git",
   "settings.section.templates": "Plantillas de notas",
@@ -818,17 +816,10 @@ export const es: Dictionary = {
   "processing.stage.diarizeFailed": "Diarización no disponible",
   "processing.stage.diarizeSkipped": "Diarización omitida",
   "processing.stage.serializing": "Finalizando transcripción",
-  "processing.stage.model": "Preparando modelo de lenguaje",
-  "processing.stage.loading": "Cargando modelo de lenguaje",
-  "processing.stage.generating": "Redactando resumen y tareas",
-  "processing.stage.agent": "Leyendo base de conocimiento",
-  "processing.stage.writing": "Guardando notas",
 
   // Processing — headlines
-  "processing.headline.generate": "Generando notas",
   "processing.headline.transcribe": "Procesando transcripción",
   "processing.headline.diarize": "Rediarización",
-  "processing.headline.default": "Procesando reunión",
 
   // Tree (folders / meetings)
   "tree.autoTagTooltip": "Auto-etiqueta: #{name}",
@@ -891,11 +882,6 @@ export const es: Dictionary = {
   "sample.failed": "No se pudo cargar la muestra",
   "sample.unavailable": "No hay muestra disponible",
   "sample.play": "Reproducir muestra",
-
-  // Model prompt dialog
-  "modelPrompt.title": "Elegir un modelo",
-  "modelPrompt.desc":
-    "Claude (suscripción) está configurado para preguntar cada vez. Elige un modelo para: {intent}.",
 
   // Meeting notification (floating window)
   "notification.startsInMin": "Comienza en {count} min",

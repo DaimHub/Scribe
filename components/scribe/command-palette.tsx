@@ -145,17 +145,23 @@ function scoreToken(tok: string, text: string): number {
     return (atWordStart ? 0.84 : 0.62) - positionPenalty;
   }
   // Subsequence ("mtg" in "meeting") — scored by how compact the match is.
+  // Initials ("wps" → "Weekly Product Sync") get a strong fixed score; sparse
+  // scatter matches ("acme" hitting 4 random letters of a long label) land
+  // below MATCH_THRESHOLD instead of polluting the results.
   let ti = 0;
   let start = -1;
   let last = -1;
+  let wordStartHits = 0;
   for (let i = 0; i < text.length && ti < tok.length; i++) {
     if (text[i] === tok[ti]) {
       if (ti === 0) start = i;
+      if (i === 0 || /[^a-z0-9]/.test(text[i - 1])) wordStartHits++;
       last = i;
       ti++;
     }
   }
   if (ti !== tok.length) return 0;
+  if (wordStartHits === tok.length) return 0.8;
   const span = last - start + 1;
   return 0.28 + 0.18 * (tok.length / span);
 }
@@ -171,7 +177,7 @@ function scoreText(tokens: string[], text: string): number {
   return total / tokens.length;
 }
 
-const MATCH_THRESHOLD = 0.25;
+const MATCH_THRESHOLD = 0.32;
 
 /** Original-string [start, end) ranges of each token's first occurrence,
  *  merged — drives the bold highlight in result titles. */
@@ -384,7 +390,6 @@ const SETTINGS_SECTIONS: ReadonlyArray<{
   { key: "general", labelKey: "settings.section.general" },
   { key: "appearance", labelKey: "settings.section.appearance" },
   { key: "transcription", labelKey: "settings.section.transcription" },
-  { key: "ai", labelKey: "settings.section.ai" },
   { key: "company-kb", labelKey: "settings.section.companyKb" },
   { key: "templates", labelKey: "settings.section.templates" },
   { key: "speakers", labelKey: "settings.section.speakers" },

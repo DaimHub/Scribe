@@ -351,8 +351,6 @@ export const en = {
   "settings.section.appearance.desc": "Theme, colours, fonts & layout",
   "settings.section.transcription": "Transcription",
   "settings.section.transcription.desc": "WhisperX engine",
-  "settings.section.ai": "AI provider",
-  "settings.section.ai.desc": "Notes & summaries engine",
   "settings.section.companyKb": "Knowledge base",
   "settings.section.companyKb.desc": "Shared team KB via Git",
   "settings.section.templates": "Notes templates",
@@ -803,17 +801,10 @@ export const en = {
   "processing.stage.diarizeFailed": "Diarization unavailable",
   "processing.stage.diarizeSkipped": "Diarization skipped",
   "processing.stage.serializing": "Finalizing transcript",
-  "processing.stage.model": "Preparing language model",
-  "processing.stage.loading": "Loading language model",
-  "processing.stage.generating": "Writing summary & action items",
-  "processing.stage.agent": "Reading knowledge base",
-  "processing.stage.writing": "Saving notes",
 
   // Processing — headlines
-  "processing.headline.generate": "Generating notes",
   "processing.headline.transcribe": "Processing transcript",
   "processing.headline.diarize": "Re-diarizing",
-  "processing.headline.default": "Processing meeting",
 
   // Tree (folders / meetings)
   "tree.autoTagTooltip": "Auto-tag: #{name}",
@@ -876,11 +867,6 @@ export const en = {
   "sample.failed": "Sample failed to load",
   "sample.unavailable": "No sample available",
   "sample.play": "Play sample",
-
-  // Model prompt dialog
-  "modelPrompt.title": "Pick a model",
-  "modelPrompt.desc":
-    "Claude (subscription) is set to ask each time. Pick a model for this {intent} run.",
 
   // Meeting notification (floating window)
   "notification.startsInMin": "Starts in {count} min",

@@ -310,8 +310,7 @@ function TranscriptEmptyOrLoading({ meetingId }: { meetingId: string }) {
   const isTranscribing =
     isBusy &&
     processing.kind === "processing" &&
-    (processing.phase === "transcribe" || processing.flow === "transcribe-only" ||
-      processing.flow === "full");
+    processing.flow !== "diarize-only";
   if (isTranscribing) {
     return (
       <div className="mx-auto flex max-w-3xl flex-col gap-4 px-8 py-6">

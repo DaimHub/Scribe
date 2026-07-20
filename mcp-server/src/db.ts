@@ -187,6 +187,7 @@ function getDb(): DatabaseSync {
   // Writers (the Electron app) keep the WAL; readers see a consistent
   // snapshot without lock contention.
   db = new DatabaseSync(file, { readOnly: true });
+  db.exec("PRAGMA busy_timeout = 5000;");
   return db;
 }
 
@@ -692,6 +693,9 @@ function getWriteDb(): DatabaseSync {
   // in the app.
   writeDb = new DatabaseSync(file);
   writeDb.exec("PRAGMA foreign_keys = ON;");
+  // The app writes from its own process; without a busy_timeout a concurrent
+  // write gets an immediate SQLITE_BUSY instead of waiting a few ms.
+  writeDb.exec("PRAGMA busy_timeout = 5000;");
   return writeDb;
 }
 
@@ -819,31 +823,6 @@ export function deleteKbNote(id: string): void {
   prepW("deleteKbNote", "DELETE FROM kb_notes WHERE id = ?").run(id);
 }
 
-// --- Summary --------------------------------------------------------------
-
-export interface SummaryInput {
-  executive_summary: Array<{ topic: string; detail: string }>;
-  full_summary: string;
-  sections?: Array<{ title: string; content: string }>;
-  decisions?: string[];
-}
-
-export function setSummary(meetingId: string, summary: SummaryInput): void {
-  // Mirror the shape the Electron app writes via setSummary() in db.ts so
-  // the renderer's MeetingSummary parser stays happy.
-  const payload = JSON.stringify({
-    executive_summary: summary.executive_summary,
-    full_summary: summary.full_summary,
-    sections: summary.sections ?? [],
-    decisions: summary.decisions ?? [],
-    generated_at_ms: Date.now(),
-  });
-  prepW(
-    "setSummary",
-    "UPDATE meetings SET summary_json = ? WHERE id = ?",
-  ).run(payload, meetingId);
-}
-
 // --- Status + pipeline ----------------------------------------------------
 //
 // Mirror electron/services/db.ts setStatus() and updatePipeline(). The MCP
@@ -913,89 +892,6 @@ export function setMeetingKbFolder(
     "setMeetingKbFolder",
     "UPDATE meetings SET kb_folder = ? WHERE id = ?",
   ).run(kbFolder && kbFolder.trim() ? kbFolder.trim() : null, meetingId);
-}
-
-// --- Key points (bullets) -------------------------------------------------
-
-/**
- * Replace a meeting's condensed "key points". Pass an array of bullet
- * strings (inline markdown allowed); empty entries are dropped and an empty
- * result clears the column. Mirrors the bullets_json the Electron notes pass
- * writes via setBullets() in electron/services/db.ts.
- */
-export function setBullets(meetingId: string, bullets: string[]): void {
-  const cleaned = bullets.map((b) => b.trim()).filter((b) => b.length > 0);
-  prepW(
-    "setBullets",
-    "UPDATE meetings SET bullets_json = ? WHERE id = ?",
-  ).run(cleaned.length > 0 ? JSON.stringify(cleaned) : null, meetingId);
-}
-
-// --- Scratch pad ----------------------------------------------------------
-
-/** Replace a meeting's free-form scratch pad text. Empty string clears it. */
-export function setScratchpad(meetingId: string, text: string): void {
-  prepW(
-    "setScratchpad",
-    "UPDATE meetings SET scratchpad = ? WHERE id = ?",
-  ).run(text.length > 0 ? text : null, meetingId);
-}
-
-// --- Tasks (action items) -------------------------------------------------
-
-export function addActionItem(opts: {
-  meetingId: string;
-  text: string;
-  assigneeSpeakerId?: string | null;
-}): TaskRow {
-  const text = opts.text.trim();
-  if (!text) throw new Error("action item text must not be empty");
-  // Validate the speaker belongs to this meeting — keeps the task table
-  // consistent with the speakers table the way the app does.
-  if (opts.assigneeSpeakerId) {
-    const check = prepW(
-      "checkSpeakerInMeeting",
-      "SELECT 1 FROM speakers WHERE meeting_id = ? AND speaker_id = ?",
-    ).get(opts.meetingId, opts.assigneeSpeakerId);
-    if (!check) {
-      throw new Error(
-        `speaker ${opts.assigneeSpeakerId} not found in meeting ${opts.meetingId}`,
-      );
-    }
-  }
-  const now = Date.now();
-  const res = prepW(
-    "insertTask",
-    `INSERT INTO tasks (meeting_id, assignee_speaker_id, text, done, created_at_ms)
-     VALUES (?, ?, ?, 0, ?)`,
-  ).run(opts.meetingId, opts.assigneeSpeakerId ?? null, text, now);
-  const id = Number(res.lastInsertRowid);
-  return {
-    id,
-    meeting_id: opts.meetingId,
-    assignee_speaker_id: opts.assigneeSpeakerId ?? null,
-    text,
-    done: 0,
-    priority: 0,
-    due_at_ms: null,
-    created_at_ms: now,
-  };
-}
-
-export function setActionItemDone(taskId: number, done: boolean): void {
-  prepW(
-    "setTaskDone",
-    "UPDATE tasks SET done = ? WHERE id = ?",
-  ).run(done ? 1 : 0, taskId);
-}
-
-export function deleteActionItem(taskId: number): void {
-  prepW("deleteTask", "DELETE FROM tasks WHERE id = ?").run(taskId);
-}
-
-export function getTask(taskId: number): TaskRow | null {
-  const row = prepW("getTask", "SELECT * FROM tasks WHERE id = ?").get(taskId);
-  return (row as TaskRow | undefined) ?? null;
 }
 
 // --- Tags -----------------------------------------------------------------
@@ -1071,52 +967,6 @@ export function renameSpeaker(opts: {
 // DB-direct process can't reach the running app's services. UI refresh after
 // these writes rides the existing audit-log watch
 // (electron/services/mcp-watch.ts), exactly like the Phase 2 writes above.
-
-// --- Action item rich fields ---------------------------------------------
-
-export function setTaskPriority(taskId: number, priority: number): void {
-  prepW("setTaskPriority", "UPDATE tasks SET priority = ? WHERE id = ?").run(
-    priority,
-    taskId,
-  );
-}
-
-export function setTaskDueDate(taskId: number, dueAtMs: number | null): void {
-  prepW("setTaskDueDate", "UPDATE tasks SET due_at_ms = ? WHERE id = ?").run(
-    dueAtMs,
-    taskId,
-  );
-}
-
-export function setTaskAssignee(taskId: number, speakerId: string | null): void {
-  // Validate the speaker belongs to the task's meeting, mirroring addActionItem.
-  if (speakerId) {
-    const task = getTask(taskId);
-    if (!task) throw new Error(`No task with id ${taskId}`);
-    const check = prepW(
-      "checkSpeakerForTask",
-      "SELECT 1 FROM speakers WHERE meeting_id = ? AND speaker_id = ?",
-    ).get(task.meeting_id, speakerId);
-    if (!check) {
-      throw new Error(
-        `speaker ${speakerId} not found in meeting ${task.meeting_id}`,
-      );
-    }
-  }
-  prepW(
-    "setTaskAssignee",
-    "UPDATE tasks SET assignee_speaker_id = ? WHERE id = ?",
-  ).run(speakerId, taskId);
-}
-
-export function updateTaskText(taskId: number, text: string): void {
-  const trimmed = text.trim();
-  if (!trimmed) throw new Error("task text must not be empty");
-  prepW("updateTaskText", "UPDATE tasks SET text = ? WHERE id = ?").run(
-    trimmed,
-    taskId,
-  );
-}
 
 // --- Personal tasks (standalone, not meeting-scoped) ----------------------
 
