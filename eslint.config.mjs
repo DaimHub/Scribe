@@ -33,6 +33,19 @@ const eslintConfig = defineConfig([
       "react-hooks/purity": "warn",
       "react-hooks/set-state-in-effect": "warn",
       "react-hooks/incompatible-library": "warn",
+
+      // The codebase already marks deliberately-unused bindings with a leading
+      // underscore (`_e` in ipc handlers, `_dropped` when discarding a prop);
+      // teach the rule that convention instead of hand-disabling it each time.
+      "@typescript-eslint/no-unused-vars": [
+        "warn",
+        {
+          argsIgnorePattern: "^_",
+          varsIgnorePattern: "^_",
+          caughtErrorsIgnorePattern: "^_",
+          destructuredArrayIgnorePattern: "^_",
+        },
+      ],
     },
   },
 ]);

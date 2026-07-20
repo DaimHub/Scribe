@@ -16,7 +16,6 @@ import {
 } from "./db.js";
 import { addToLibrary } from "./voice-match.js";
 import { autoLinkMeeting } from "./calendar.js";
-import { generateNotes } from "./llm.js";
 import {
   findConferencesByMeetingCode,
   getConferenceRecord,
@@ -116,22 +115,6 @@ function linkAndSetTitle(
     : opts.placeholderTitle;
   if (resolvedTitle !== opts.placeholderTitle) {
     setTitle(meetingId, resolvedTitle);
-  }
-}
-
-/** Optionally run the notes pipeline (Claude + KB + MCP) → .md note. Keeps the
- *  imported meeting + transcript even if generation fails. */
-async function maybeGenerateNotes(
-  meetingId: string,
-  auto: boolean | undefined,
-): Promise<boolean> {
-  if (!auto) return false;
-  try {
-    await generateNotes({ meetingId });
-    return true;
-  } catch (err) {
-    console.error("[meet-import] notes generation failed", err);
-    return false;
   }
 }
 
@@ -253,18 +236,14 @@ export async function importMeetConference(opts: {
     placeholderTitle,
   });
 
-  // 6. Optionally run the notes pipeline (Claude + KB + MCP) → .md note.
-  const notesGenerated = await maybeGenerateNotes(
-    meetingId,
-    opts.autoGenerateNotes,
-  );
-
+  // Note generation now happens externally via the Claude Code handoff, not in
+  // the app — Meet import only ingests the meeting + transcript.
   return {
     meetingId,
     alreadyExisted: false,
     segments: segIdx,
     speakers: speakerIdByParticipant.size,
-    notesGenerated,
+    notesGenerated: false,
   };
 }
 
@@ -457,17 +436,14 @@ export async function importFromGeminiDoc(opts: {
     placeholderTitle,
   });
 
-  // 6. Our own notes pipeline (never Gemini's summary).
-  const notesGenerated = await maybeGenerateNotes(
-    meetingId,
-    opts.autoGenerateNotes,
-  );
-
+  // Note generation now happens externally via the Claude Code handoff, not in
+  // the app — Meet import only ingests the meeting + transcript (Gemini's own
+  // summary is deliberately never used).
   return {
     meetingId,
     alreadyExisted: false,
     segments: segIdx,
     speakers: speakerIdByName.size,
-    notesGenerated,
+    notesGenerated: false,
   };
 }

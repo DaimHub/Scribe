@@ -7,7 +7,6 @@ import type {
   DisplayLanguage,
   FolderRow,
   IndexedActionItem,
-  LlmProvider,
   MeetingDetail,
   MeetingResult,
   MeetingRow,
@@ -125,22 +124,6 @@ export interface SpeakerPromptState {
   count: string;
 }
 
-/**
- * Pending action that needs a model pick before it can run. Raised by every
- * generation entry point when the active provider is claude-code with model
- * set to "ask". The dialog confirms with a real model id and re-dispatches
- * the action with `modelOverride` set.
- */
-export type ModelPromptIntent =
-  | { kind: "generate"; templateId?: string }
-  | { kind: "process"; numSpeakers?: number; templateId?: string };
-
-export interface ModelPromptState {
-  open: boolean;
-  meetingId: string | null;
-  intent: ModelPromptIntent | null;
-}
-
 interface ScribeState {
   folders: FolderRow[];
   meetings: MeetingRow[];
@@ -163,7 +146,6 @@ interface ScribeState {
   micUnavailableNotice: boolean;
   expandedFolderIds: Set<string>;
   speakerPrompt: SpeakerPromptState;
-  modelPrompt: ModelPromptState;
   /** Meeting whose "Claude copy" handoff dialog is open (null = closed). The
    *  dialog is store-owned so any Generate entry point can raise it when the
    *  active provider is "claude-code-handoff". */
@@ -178,10 +160,6 @@ interface ScribeState {
   sidebarHydrated: boolean;
 
   displayLanguage: DisplayLanguage;
-  /** Active LLM provider, surfaced by the top-bar "AI mode" selector and used
-   *  to route Generate to the copy-command dialog when it's "claude-code-handoff".
-   *  Main-process authoritative; mirrored here for synchronous UI reads. */
-  aiProvider: LlmProvider;
   /** Default transcription source, surfaced by the top-bar "Transcription mode"
    *  selector (drives the primary capture action). */
   transcriptionMode: TranscriptionMode;
@@ -289,13 +267,8 @@ interface ScribeState {
   stopRecording: () => Promise<void>;
   startRecordingForEvent: (eventId: string) => Promise<void>;
   transcribe: (meetingId: string, numSpeakers?: number) => Promise<void>;
-  generate: (meetingId: string, modelOverride?: string) => Promise<void>;
   rediarize: (meetingId: string, numSpeakers?: number) => Promise<void>;
-  processMeeting: (
-    meetingId: string,
-    numSpeakers?: number,
-    modelOverride?: string,
-  ) => Promise<void>;
+  processMeeting: (meetingId: string, numSpeakers?: number) => Promise<void>;
   openSpeakerPrompt: (
     meetingId: string,
     flow: SpeakerPromptFlow,
@@ -303,21 +276,6 @@ interface ScribeState {
   ) => void;
   setSpeakerPromptCount: (count: string) => void;
   closeSpeakerPrompt: () => void;
-  /** Open the model picker dialog. Caller specifies what action it wants
-   *  to run once the user confirms. The dialog dispatches the action
-   *  itself with `modelOverride` set to the picked model. */
-  openModelPrompt: (meetingId: string, intent: ModelPromptIntent) => void;
-  /** Pick the model and run the pending intent. */
-  confirmModelPrompt: (model: string) => void;
-  closeModelPrompt: () => void;
-  /** Resolve "should we prompt for model?" against the current provider
-   *  config. Returns true if a prompt was opened (caller should NOT
-   *  proceed); false if the caller should run the action immediately.
-   *  Centralizes the policy so every entry point branches the same way. */
-  requestGeneration: (
-    meetingId: string,
-    intent: ModelPromptIntent,
-  ) => Promise<boolean>;
   renameSpeaker: (speakerId: string, displayName: string) => Promise<void>;
   renameMeeting: (id: string, title: string) => Promise<void>;
   setScratchpad: (id: string, text: string) => Promise<void>;
@@ -334,12 +292,6 @@ interface ScribeState {
   persistSidebarWidth: () => void;
   hydrateSidebar: () => void;
   setDisplayLanguage: (lang: DisplayLanguage) => Promise<void>;
-  /** Switch the active LLM provider (top-bar "AI mode" selector). Persists via
-   *  IPC and updates `aiProvider` for synchronous reads. */
-  setAiProvider: (provider: LlmProvider) => Promise<void>;
-  /** Reflect a provider change made elsewhere (e.g. Settings) into store state
-   *  without re-issuing the IPC write. Keeps the top-bar selector in sync. */
-  syncAiProvider: (provider: LlmProvider) => void;
   /** Switch the default transcription source (top-bar "Transcription mode"). */
   setTranscriptionMode: (mode: TranscriptionMode) => Promise<void>;
   /** Open / close the "Claude copy" handoff dialog for a meeting. */
@@ -760,8 +712,6 @@ export const useScribe = create<ScribeState>((set, get) => ({
   // SSR-safe default; replaced by hydrateSidebar() (runs on init) once we can
   // touch localStorage and the main-process settings file.
   displayLanguage: "en" as DisplayLanguage,
-  // Main-process authoritative; reconciled in hydrateSidebar().
-  aiProvider: "bundled" as LlmProvider,
   transcriptionMode: "local" as TranscriptionMode,
   handoffMeetingId: null,
   kbConfigured: false,
@@ -807,11 +757,6 @@ export const useScribe = create<ScribeState>((set, get) => ({
     meetingId: null,
     flow: null,
     count: "",
-  },
-  modelPrompt: {
-    open: false,
-    meetingId: null,
-    intent: null,
   },
 
   async init() {
@@ -885,31 +830,6 @@ export const useScribe = create<ScribeState>((set, get) => ({
             autoLinked: p.autoLinked,
             needsReviewCount: p.needsReviewCount,
           },
-        });
-      }),
-      window.scribe.llm.onProgress((p) => {
-        set((s) => {
-          if (
-            s.processing.kind !== "processing" ||
-            s.processing.meetingId !== p.meetingId ||
-            s.processing.phase !== "generate"
-          )
-            return s;
-          const cur = s.processing;
-          const reAnchor =
-            cur.driftAnchorStage !== p.stage || p.pct > cur.driftAnchorPct;
-          return {
-            processing: {
-              ...cur,
-              stage: p.stage,
-              pct: p.pct,
-              note: p.note,
-              model: p.model ?? cur.model,
-              driftAnchorStage: reAnchor ? p.stage : cur.driftAnchorStage,
-              driftAnchorAt: reAnchor ? Date.now() : cur.driftAnchorAt,
-              driftAnchorPct: reAnchor ? p.pct : cur.driftAnchorPct,
-            },
-          };
         });
       }),
       // Main-process invalidates the tree whenever a meeting/folder changes,
@@ -1177,25 +1097,6 @@ export const useScribe = create<ScribeState>((set, get) => ({
     }
   },
 
-  async generate(meetingId, modelOverride) {
-    if (!get().kbConfigured) return;
-    set({
-      processing: freshProcessing(meetingId, "generate-only", "generate"),
-      error: null,
-    });
-    try {
-      await window.scribe.llm.generate(
-        meetingId,
-        modelOverride ? { modelOverride } : undefined,
-      );
-      await get().loadTree();
-      const detail = await window.scribe.meetings.get(meetingId);
-      set({ detail, processing: { kind: "idle" } });
-    } catch (err) {
-      set({ processing: { kind: "idle" }, error: errMsg(err) });
-    }
-  },
-
   async rediarize(meetingId, numSpeakers) {
     set({
       processing: freshProcessing(meetingId, "diarize-only", "transcribe"),
@@ -1211,7 +1112,7 @@ export const useScribe = create<ScribeState>((set, get) => ({
     }
   },
 
-  async processMeeting(meetingId, numSpeakers, modelOverride) {
+  async processMeeting(meetingId, numSpeakers) {
     if (!get().kbConfigured) return;
     set({
       processing: freshProcessing(meetingId, "full", "transcribe"),
@@ -1219,7 +1120,7 @@ export const useScribe = create<ScribeState>((set, get) => ({
     });
     try {
       await window.scribe.transcribe.run(meetingId, numSpeakers);
-      // Refresh detail to surface the transcript before LLM kicks in.
+      // Refresh detail to surface the transcript.
       let interim: MeetingDetail | null = null;
       try {
         interim = await window.scribe.meetings.get(meetingId);
@@ -1228,12 +1129,11 @@ export const useScribe = create<ScribeState>((set, get) => ({
         /* ignore */
       }
 
-      // Hold the LLM step when any speaker still needs review. The notes
-      // generation pulls assignee names from the transcript, and if the
-      // diarization left speakers unmatched, the LLM tends to invent
-      // plausible-but-wrong names — polluting both the tasks and the
-      // chip with phantoms. Stop here so the user can tag the unknown
-      // voices in the popover first; they then trigger "Generate notes"
+      // Hold before the handoff when any speaker still needs review. Notes
+      // generation (run externally in Claude Code) pulls assignee names from
+      // the transcript, and if diarization left speakers unmatched it tends to
+      // invent plausible-but-wrong names. Stop here so the user can tag the
+      // unknown voices in the popover first; they then open the handoff
       // manually from the notes view's empty state or the menu.
       const speakers = interim?.speakers ?? get().detail?.speakers ?? [];
       const needsReview = speakers.some((s) => s.needs_review === 1);
@@ -1243,36 +1143,16 @@ export const useScribe = create<ScribeState>((set, get) => ({
         return;
       }
 
-      set((s) => {
-        if (s.processing.kind !== "processing" || s.processing.meetingId !== meetingId)
-          return s;
-        const now = Date.now();
-        return {
-          processing: {
-            ...s.processing,
-            // Preserve startedAt — the elapsed timer should keep counting
-            // across the transcribe → generate handoff. Just re-anchor the
-            // drift so notes' first stage doesn't inherit a stale ceiling.
-            phase: "generate",
-            stage: "starting",
-            pct: 0,
-            note: undefined,
-            model: undefined,
-            driftAnchorStage: "starting",
-            driftAnchorAt: now,
-            driftAnchorPct: 0,
-          },
-        };
-      });
-      await window.scribe.llm.generate(
-        meetingId,
-        modelOverride ? { modelOverride } : undefined,
-      );
+      // Transcription is the only in-app phase now. Notes are generated
+      // externally: settle the transcript, then open the handoff dialog so the
+      // user runs the copied command in their own Claude Code.
+      set({ processing: { kind: "idle" } });
       await get().loadTree();
       const detail = await window.scribe.meetings.get(meetingId);
-      set({ detail, processing: { kind: "idle" } });
+      set({ detail });
       void get().loadTags();
       void get().loadTagsForSelected();
+      get().openHandoff(meetingId);
     } catch (err) {
       set({ processing: { kind: "idle" }, error: errMsg(err) });
     }
@@ -1515,17 +1395,6 @@ export const useScribe = create<ScribeState>((set, get) => ({
           /* ignore — selector falls back to the "local" default */
         });
     }
-    if (typeof window !== "undefined" && window.scribe?.llm) {
-      void window.scribe.llm
-        .getProviderConfig()
-        .then((cfg) => {
-          if (cfg.provider !== get().aiProvider)
-            set({ aiProvider: cfg.provider });
-        })
-        .catch(() => {
-          /* ignore — selector falls back to the "bundled" default */
-        });
-    }
   },
 
   async setDisplayLanguage(lang) {
@@ -1538,21 +1407,6 @@ export const useScribe = create<ScribeState>((set, get) => ({
     } catch {
       /* main process persistence is best-effort; localStorage is authoritative */
     }
-  },
-
-  async setAiProvider(provider) {
-    if (get().aiProvider === provider) return;
-    const prev = get().aiProvider;
-    set({ aiProvider: provider });
-    try {
-      await window.scribe.llm.setProvider(provider);
-    } catch (err) {
-      set({ aiProvider: prev, error: errMsg(err) });
-    }
-  },
-
-  syncAiProvider(provider) {
-    if (get().aiProvider !== provider) set({ aiProvider: provider });
   },
 
   async setTranscriptionMode(mode) {
@@ -2294,70 +2148,6 @@ export const useScribe = create<ScribeState>((set, get) => ({
         count: "",
       },
     });
-  },
-
-  openModelPrompt(meetingId, intent) {
-    set({ modelPrompt: { open: true, meetingId, intent } });
-  },
-
-  closeModelPrompt() {
-    set({ modelPrompt: { open: false, meetingId: null, intent: null } });
-  },
-
-  confirmModelPrompt(model) {
-    const { modelPrompt } = get();
-    if (!modelPrompt.open || !modelPrompt.meetingId || !modelPrompt.intent) {
-      return;
-    }
-    const meetingId = modelPrompt.meetingId;
-    const intent = modelPrompt.intent;
-    // Close first so the dialog dismisses immediately — the underlying
-    // action then dispatches into the processing state (which has its own
-    // UI). Avoids the dialog hanging open while the agent loop runs.
-    set({ modelPrompt: { open: false, meetingId: null, intent: null } });
-    if (intent.kind === "generate") {
-      // Persist the template choice when the caller pre-picked one (matches
-      // the existing persistAndRun flow). No-op when templateId is absent.
-      void (async () => {
-        if (intent.templateId) {
-          await window.scribe.templates.setMeetingTemplate(
-            meetingId,
-            intent.templateId,
-          );
-        }
-        await get().generate(meetingId, model);
-      })();
-    } else {
-      void (async () => {
-        if (intent.templateId) {
-          await window.scribe.templates.setMeetingTemplate(
-            meetingId,
-            intent.templateId,
-          );
-        }
-        await get().processMeeting(meetingId, intent.numSpeakers, model);
-      })();
-    }
-  },
-
-  async requestGeneration(meetingId, intent) {
-    // Only the claude-code provider has the "ask each time" sentinel;
-    // every other provider runs immediately with whatever model the user
-    // configured.
-    try {
-      const cfg = await window.scribe.llm.getProviderConfig();
-      if (
-        cfg.provider === "claude-code" &&
-        cfg.claude_code_model === "ask"
-      ) {
-        get().openModelPrompt(meetingId, intent);
-        return true;
-      }
-    } catch {
-      // Fall through — better to attempt the action than to silently block
-      // generation when the config fetch fails.
-    }
-    return false;
   },
 }));
 

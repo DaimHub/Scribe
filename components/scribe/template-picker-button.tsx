@@ -1,22 +1,23 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowDown01Icon, SparklesIcon } from "@hugeicons/core-free-icons";
+import { Icon, AltArrowDownIcon, StarsIcon } from "@/components/ui/icon";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useT } from "@/lib/i18n";
+import { useScribe } from "@/lib/store";
 import { useTemplatesList } from "@/lib/use-templates-list";
 import { TemplateMenuItems } from "./template-menu-items";
 
 /** Generate / Process button that, when clicked, opens a template picker
  *  popup. Clicking a template = persist on the meeting + invoke the parent's
- *  `onPick` (which kicks off generate/process). The template choice is bound to
- *  the action via the dropdown — no orphan picker state once notes exist.
- *  Shared by the summary and notes views (previously duplicated byte-for-byte). */
+ *  `onPick` (which processes the meeting or opens the handoff). The template
+ *  choice is bound to the action via the dropdown — no orphan picker state once
+ *  notes exist. Shared by the summary and notes views (previously duplicated
+ *  byte-for-byte). */
 export function TemplatePickerButton({
   currentTemplateId,
   hasTranscript,
@@ -30,6 +31,7 @@ export function TemplatePickerButton({
 }) {
   const t = useT();
   const { templates, defaultId } = useTemplatesList();
+  const openSettingsSection = useScribe((s) => s.openSettingsSection);
   const selectedId = currentTemplateId ?? defaultId;
   const label = isBusy
     ? t("summary.processing")
@@ -42,7 +44,7 @@ export function TemplatePickerButton({
   if (!templates) {
     return (
       <Button size="sm" className="mt-2 gap-1.5" disabled={isBusy}>
-        <HugeiconsIcon icon={SparklesIcon} className="size-3.5" />
+        <Icon icon={StarsIcon} className="size-3.5" />
         {label}
       </Button>
     );
@@ -53,9 +55,9 @@ export function TemplatePickerButton({
       <DropdownMenuTrigger
         render={(props) => (
           <Button {...props} size="sm" className="mt-2 gap-1.5" disabled={isBusy}>
-            <HugeiconsIcon icon={SparklesIcon} className="size-3.5" />
+            <Icon icon={StarsIcon} className="size-3.5" />
             {label}
-            <HugeiconsIcon icon={ArrowDown01Icon} className="size-3" />
+            <Icon icon={AltArrowDownIcon} className="size-3" />
           </Button>
         )}
       />
@@ -63,7 +65,9 @@ export function TemplatePickerButton({
         <TemplateMenuItems
           templates={templates}
           selectedId={selectedId}
+          defaultId={defaultId}
           onPick={onPick}
+          onManage={() => openSettingsSection("templates")}
         />
       </DropdownMenuContent>
     </DropdownMenu>

@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { PauseIcon, PlayIcon } from "@hugeicons/core-free-icons";
+import { Icon, PauseIcon, PlayIcon } from "@/components/ui/icon";
 import { Button } from "@/components/ui/button";
 import { useSampleClipUrl } from "@/lib/voice-clip";
 import { useT } from "@/lib/i18n";
@@ -113,7 +112,7 @@ export function SampleAudioButton({
         aria-label={variant === "icon" ? label : undefined}
         className={cn(variant === "labeled" && playing && "bg-muted", className)}
       >
-        <HugeiconsIcon icon={icon} />
+        <Icon icon={icon} />
         {variant === "labeled" && <span>{label}</span>}
       </Button>
       {url && <audio ref={audioRef} src={url} preload="auto" />}

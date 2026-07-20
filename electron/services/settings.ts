@@ -9,16 +9,6 @@ const SETTINGS_FILE = (): string =>
 
 export type DisplayLanguage = "en" | "fr" | "es" | "de";
 export type AiLanguage = "auto" | "en" | "fr" | "es" | "de";
-export type LlmProvider =
-  | "bundled"
-  | "ollama"
-  | "openai"
-  | "anthropic"
-  | "claude-code"
-  // "Claude copy" — not an in-app generator. When active, the renderer opens
-  // the copy-command handoff dialog instead of calling generate(); the factory
-  // returns a stub whose generate() throws (defensive). See claude-handoff.ts.
-  | "claude-code-handoff";
 
 /** Where a meeting's transcript comes from. "local" = record audio + WhisperX;
  *  "online" = pull a Google Meet transcript via the Calendar/Docs API. Purely a
@@ -28,15 +18,6 @@ export type TranscriptionMode = "local" | "online";
 
 export const DEFAULT_DISPLAY_LANGUAGE: DisplayLanguage = "en";
 export const DEFAULT_AI_LANGUAGE: AiLanguage = "auto";
-export const DEFAULT_LLM_PROVIDER: LlmProvider = "bundled";
-export const DEFAULT_BUNDLED_LLM_MODEL = "gemma-3-4b";
-export const DEFAULT_OLLAMA_ENDPOINT = "http://localhost:11434";
-// OpenAI's own API URL — also the default LM Studio runs on a different port
-// (1234), so we ship the official one and let the user override.
-export const DEFAULT_OPENAI_ENDPOINT = "https://api.openai.com/v1";
-export const DEFAULT_ANTHROPIC_ENDPOINT = "https://api.anthropic.com/v1";
-export const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6";
-export const DEFAULT_CLAUDE_CODE_MODEL = "claude-sonnet-4-6";
 export type ClaudeHandoffVariant = "cli" | "desktop";
 export const DEFAULT_CLAUDE_CODE_HANDOFF_VARIANT: ClaudeHandoffVariant = "cli";
 export const DEFAULT_TRANSCRIPTION_MODE: TranscriptionMode = "local";
@@ -54,38 +35,12 @@ const AI_LANGUAGES: ReadonlySet<AiLanguage> = new Set([
   "es",
   "de",
 ]);
-// "claude-code-handoff" is intentionally NOT in this set. It doesn't generate
-// in-app — it's a manual export action (meeting header → "Generate via Claude
-// Code…", or Settings → the Claude Code export subsection), not a selectable
-// generation engine. Excluding it here means getLlmProviderConfig() coerces any
-// previously-persisted "claude-code-handoff" value back to DEFAULT_LLM_PROVIDER
-// on read, and setLlmProvider() rejects it. The LlmProvider union and the stub
-// factory keep the case only as a defensive guard.
-const LLM_PROVIDERS: ReadonlySet<LlmProvider> = new Set([
-  "bundled",
-  "ollama",
-  "openai",
-  "anthropic",
-  "claude-code",
-]);
-
 const TRANSCRIPTION_MODES: ReadonlySet<TranscriptionMode> = new Set([
   "local",
   "online",
 ]);
 
 export interface LlmProviderConfig {
-  provider: LlmProvider;
-  bundled_model: string;
-  ollama_endpoint: string;
-  ollama_model: string | null;
-  openai_endpoint: string;
-  openai_model: string | null;
-  has_openai_key: boolean;
-  anthropic_endpoint: string;
-  anthropic_model: string | null;
-  has_anthropic_key: boolean;
-  claude_code_model: string;
   /** Preferred variant of the "Claude copy" handoff command. */
   claude_code_handoff_variant: ClaudeHandoffVariant;
 }
@@ -95,21 +50,6 @@ interface Settings {
   preferred_whisper_model?: string;
   display_language?: DisplayLanguage;
   ai_language?: AiLanguage;
-  llm_provider?: LlmProvider;
-  bundled_llm_model?: string;
-  ollama_endpoint?: string;
-  ollama_model?: string | null;
-  openai_endpoint?: string;
-  openai_model?: string | null;
-  openai_api_key_enc?: string;
-  anthropic_endpoint?: string;
-  anthropic_model?: string | null;
-  anthropic_api_key_enc?: string;
-  /** Model id passed to `claude -p --model` when using the subscription
-   *  provider. Stored separately from `anthropic_model` so the user can
-   *  prefer different defaults between API and CLI flows (e.g. Opus on
-   *  subscription where it's free under Max, Sonnet on metered API). */
-  claude_code_model?: string;
   /** Preferred variant for the "Claude copy" (claude-code-handoff) provider's
    *  copy-command: "cli" (terminal one-liner) or "desktop" (bare prompt). */
   claude_code_handoff_variant?: ClaudeHandoffVariant;
@@ -117,8 +57,7 @@ interface Settings {
    *  primary capture action only; both local + online paths remain usable. */
   transcription_mode?: TranscriptionMode;
   /** Absolute path to a folder the agent can read during notes generation.
-   *  When provider=anthropic this is exposed via an MCP filesystem server;
-   *  when provider=claude-code it's passed as `--add-dir`. Empty/unset
+   *  When provider=claude-code it's passed as `--add-dir`. Empty/unset
    *  disables KB access. */
   kb_filesystem_path?: string;
   /** Folder path for the shared company KB — a directory the USER manages
@@ -244,163 +183,17 @@ export async function setAiLanguage(lang: AiLanguage): Promise<void> {
   await save(s);
 }
 
-// --- LLM provider config ---------------------------------------------------
+// --- LLM handoff config -----------------------------------------------------
 //
 // Read-side returns a fully-populated config object with defaults applied so
-// the caller (UI, llm-providers/index) never has to handle missing fields.
-// API keys are never returned — only the `has_*_key` flags. Use the
-// matching `get*ApiKey()` from main-process code only.
+// the caller (UI) never has to handle missing fields.
 
 export async function getLlmProviderConfig(): Promise<LlmProviderConfig> {
   const s = await load();
-  const provider = s.llm_provider && LLM_PROVIDERS.has(s.llm_provider)
-    ? s.llm_provider
-    : DEFAULT_LLM_PROVIDER;
   return {
-    provider,
-    bundled_model: s.bundled_llm_model || DEFAULT_BUNDLED_LLM_MODEL,
-    ollama_endpoint: s.ollama_endpoint || DEFAULT_OLLAMA_ENDPOINT,
-    ollama_model: s.ollama_model ?? null,
-    openai_endpoint: s.openai_endpoint || DEFAULT_OPENAI_ENDPOINT,
-    openai_model: s.openai_model ?? null,
-    has_openai_key: !!s.openai_api_key_enc,
-    anthropic_endpoint: s.anthropic_endpoint || DEFAULT_ANTHROPIC_ENDPOINT,
-    anthropic_model: s.anthropic_model ?? DEFAULT_ANTHROPIC_MODEL,
-    has_anthropic_key: !!s.anthropic_api_key_enc,
-    claude_code_model: s.claude_code_model || DEFAULT_CLAUDE_CODE_MODEL,
     claude_code_handoff_variant:
       s.claude_code_handoff_variant || DEFAULT_CLAUDE_CODE_HANDOFF_VARIANT,
   };
-}
-
-export async function setLlmProvider(provider: LlmProvider): Promise<void> {
-  if (!LLM_PROVIDERS.has(provider)) {
-    throw new Error(`unknown LLM provider: ${provider}`);
-  }
-  const s = await load();
-  s.llm_provider = provider;
-  await save(s);
-}
-
-export async function setBundledLlmModel(model: string): Promise<void> {
-  const s = await load();
-  s.bundled_llm_model = model;
-  await save(s);
-}
-
-export async function setOllamaConfig(opts: {
-  endpoint?: string;
-  model?: string | null;
-}): Promise<void> {
-  const s = await load();
-  if (opts.endpoint !== undefined) {
-    const trimmed = opts.endpoint.trim().replace(/\/+$/, "");
-    s.ollama_endpoint = trimmed || DEFAULT_OLLAMA_ENDPOINT;
-  }
-  if (opts.model !== undefined) {
-    s.ollama_model = opts.model;
-  }
-  await save(s);
-}
-
-export async function setOpenAiConfig(opts: {
-  endpoint?: string;
-  model?: string | null;
-}): Promise<void> {
-  const s = await load();
-  if (opts.endpoint !== undefined) {
-    const trimmed = opts.endpoint.trim().replace(/\/+$/, "");
-    s.openai_endpoint = trimmed || DEFAULT_OPENAI_ENDPOINT;
-  }
-  if (opts.model !== undefined) {
-    s.openai_model = opts.model;
-  }
-  await save(s);
-}
-
-export async function setOpenAiApiKey(key: string): Promise<void> {
-  const s = await load();
-  if (!key) {
-    delete s.openai_api_key_enc;
-  } else if (!safeStorage.isEncryptionAvailable()) {
-    s.openai_api_key_enc = Buffer.from(`plain:${key}`, "utf8").toString("base64");
-  } else {
-    s.openai_api_key_enc = safeStorage.encryptString(key).toString("base64");
-  }
-  await save(s);
-}
-
-export async function getOpenAiApiKey(): Promise<string | null> {
-  const s = await load();
-  if (!s.openai_api_key_enc) return null;
-  const buf = Buffer.from(s.openai_api_key_enc, "base64");
-  if (buf.toString("utf8").startsWith("plain:")) {
-    return buf.toString("utf8").slice("plain:".length);
-  }
-  try {
-    return safeStorage.decryptString(buf);
-  } catch {
-    return null;
-  }
-}
-
-export async function clearOpenAiApiKey(): Promise<void> {
-  const s = await load();
-  delete s.openai_api_key_enc;
-  await save(s);
-}
-
-export async function setAnthropicConfig(opts: {
-  endpoint?: string;
-  model?: string | null;
-}): Promise<void> {
-  const s = await load();
-  if (opts.endpoint !== undefined) {
-    const trimmed = opts.endpoint.trim().replace(/\/+$/, "");
-    s.anthropic_endpoint = trimmed || DEFAULT_ANTHROPIC_ENDPOINT;
-  }
-  if (opts.model !== undefined) {
-    s.anthropic_model = opts.model;
-  }
-  await save(s);
-}
-
-export async function setAnthropicApiKey(key: string): Promise<void> {
-  const s = await load();
-  if (!key) {
-    delete s.anthropic_api_key_enc;
-  } else if (!safeStorage.isEncryptionAvailable()) {
-    s.anthropic_api_key_enc = Buffer.from(`plain:${key}`, "utf8").toString(
-      "base64",
-    );
-  } else {
-    s.anthropic_api_key_enc = safeStorage.encryptString(key).toString("base64");
-  }
-  await save(s);
-}
-
-export async function getAnthropicApiKey(): Promise<string | null> {
-  const s = await load();
-  if (!s.anthropic_api_key_enc) return null;
-  const buf = Buffer.from(s.anthropic_api_key_enc, "base64");
-  if (buf.toString("utf8").startsWith("plain:")) {
-    return buf.toString("utf8").slice("plain:".length);
-  }
-  try {
-    return safeStorage.decryptString(buf);
-  } catch {
-    return null;
-  }
-}
-
-export async function setClaudeCodeConfig(opts: {
-  model?: string;
-}): Promise<void> {
-  const s = await load();
-  if (opts.model !== undefined) {
-    s.claude_code_model = opts.model || DEFAULT_CLAUDE_CODE_MODEL;
-  }
-  await save(s);
 }
 
 export async function setClaudeCodeHandoffConfig(opts: {
@@ -491,12 +284,6 @@ export async function setKbCompanyPath(p: string | null): Promise<void> {
   } else {
     s.kb_company_path = trimmed;
   }
-  await save(s);
-}
-
-export async function clearAnthropicApiKey(): Promise<void> {
-  const s = await load();
-  delete s.anthropic_api_key_enc;
   await save(s);
 }
 

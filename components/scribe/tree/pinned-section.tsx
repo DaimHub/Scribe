@@ -20,8 +20,7 @@ import { useScribe, formatDuration } from "@/lib/store";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { MeetingRow, MeetingStatus } from "@/lib/scribe-global";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Cancel01Icon, PinIcon } from "@hugeicons/core-free-icons";
+import { Icon, Cancel01Icon, PinIcon } from "@/components/ui/icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 const STATUS_DOT: Record<MeetingStatus, string> = {
@@ -99,7 +98,7 @@ export function PinnedSection() {
   return (
     <>
       <div className="flex items-center gap-1.5 px-4 pb-1.5 pt-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-        <HugeiconsIcon icon={PinIcon} className="size-3" />
+        <Icon icon={PinIcon} className="size-3" />
         {t("pinned.heading")}
       </div>
       <DndContext
@@ -173,7 +172,7 @@ function PinnedItem({ meeting }: { meeting: MeetingRow }) {
           aria-label={t("tree.unpin")}
           className="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-100"
         >
-          <HugeiconsIcon icon={Cancel01Icon} className="size-3" />
+          <Icon icon={Cancel01Icon} className="size-3" />
         </TooltipTrigger>
         <TooltipContent>{t("tree.unpin")}</TooltipContent>
       </Tooltip>

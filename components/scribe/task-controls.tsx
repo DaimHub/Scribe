@@ -16,12 +16,12 @@ import {
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { useT, type TranslateFn } from "@/lib/i18n";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  ArrowDown01Icon,
-  Calendar03Icon,
+  Icon,
+  AltArrowDownIcon,
+  CalendarIcon,
   Cancel01Icon,
-} from "@hugeicons/core-free-icons";
+} from "@/components/ui/icon";
 import { SpeakerAvatar } from "./speaker-avatar";
 
 export type DueFilter = "all" | "overdue" | "today" | "week" | "none";
@@ -98,7 +98,7 @@ export function FilterPill({
   onClear,
   children,
 }: {
-  icon: React.ComponentProps<typeof HugeiconsIcon>["icon"];
+  icon: React.ComponentProps<typeof Icon>["icon"];
   active: boolean;
   label: string;
   onClear: () => void;
@@ -125,11 +125,11 @@ export function FilterPill({
                 active && "pr-1.5",
               )}
             >
-              <HugeiconsIcon icon={icon} className="size-3.5" />
+              <Icon icon={icon} className="size-3.5" />
               <span className={cn(active && "font-medium")}>{label}</span>
               {!active && (
-                <HugeiconsIcon
-                  icon={ArrowDown01Icon}
+                <Icon
+                  icon={AltArrowDownIcon}
                   className="size-3 opacity-60"
                 />
               )}
@@ -143,7 +143,7 @@ export function FilterPill({
             aria-label={t("tasks.filter.clear")}
             className="flex h-8 items-center rounded-r-full pr-2.5 pl-1 text-muted-foreground hover:text-foreground"
           >
-            <HugeiconsIcon icon={Cancel01Icon} className="size-3" />
+            <Icon icon={Cancel01Icon} className="size-3" />
           </button>
         )}
       </div>
@@ -343,7 +343,7 @@ export function DueDatePicker({
               overdue && "border-destructive/40 text-destructive",
             )}
           >
-            <HugeiconsIcon icon={Calendar03Icon} className="size-3" />
+            <Icon icon={CalendarIcon} className="size-3" />
             {value != null ? formatDueShort(value) : t("tasks.due.set")}
           </button>
         )}

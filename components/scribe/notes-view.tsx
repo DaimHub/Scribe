@@ -6,16 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Analytics01Icon,
-  Calendar03Icon,
-  Copy01Icon,
-  Delete02Icon,
-  MoreHorizontalIcon,
+  Icon,
+  CalendarIcon,
+  ChartSquareIcon,
+  CopyIcon,
+  MenuDotsIcon,
   PlusSignIcon,
+  TrashBinTrashIcon,
   UserCircleIcon,
-} from "@hugeicons/core-free-icons";
+} from "@/components/ui/icon";
 import { useScribe } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
@@ -29,7 +29,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TemplatePickerButton } from "./template-picker-button";
-import { AnthropicModelPicker, useAskMode } from "./anthropic-model-picker";
 import {
   AssigneePicker,
   DueDatePicker,
@@ -140,7 +139,7 @@ function TaskManager({ detail }: { detail: MeetingDetail }) {
         </FilterPill>
 
         <FilterPill
-          icon={Analytics01Icon}
+          icon={ChartSquareIcon}
           active={priority !== "all"}
           label={
             priority === "all"
@@ -163,7 +162,7 @@ function TaskManager({ detail }: { detail: MeetingDetail }) {
         </FilterPill>
 
         <FilterPill
-          icon={Calendar03Icon}
+          icon={CalendarIcon}
           active={due !== "all"}
           label={due === "all" ? t("tasks.filter.due") : dueFilterLabel(due, t)}
           onClear={() => setDue("all")}
@@ -197,7 +196,7 @@ function TaskManager({ detail }: { detail: MeetingDetail }) {
             onClick={() => setAdding(true)}
             aria-label={t("tasks.add")}
           >
-            <HugeiconsIcon icon={PlusSignIcon} className="size-4" />
+            <Icon icon={PlusSignIcon} className="size-4" />
           </Button>
           <Button
             size="icon-sm"
@@ -205,7 +204,7 @@ function TaskManager({ detail }: { detail: MeetingDetail }) {
             onClick={onCopyAll}
             aria-label={t("tasks.copyAll")}
           >
-            <HugeiconsIcon icon={Copy01Icon} className="size-4" />
+            <Icon icon={CopyIcon} className="size-4" />
           </Button>
         </div>
       </div>
@@ -369,7 +368,7 @@ function TaskItem({
                 aria-label={t("tasks.more")}
                 className="flex size-7 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none group-hover:opacity-100 focus-visible:opacity-100 hover:bg-accent aria-expanded:opacity-100"
               >
-                <HugeiconsIcon icon={MoreHorizontalIcon} className="size-4" />
+                <Icon icon={MenuDotsIcon} className="size-4" />
               </button>
             )}
           />
@@ -377,14 +376,14 @@ function TaskItem({
             <DropdownMenuItem
               onClick={() => void duplicate(meetingId, task.index)}
             >
-              <HugeiconsIcon icon={Copy01Icon} className="size-4" />
+              <Icon icon={CopyIcon} className="size-4" />
               {t("tasks.duplicate")}
             </DropdownMenuItem>
             <DropdownMenuItem
               variant="destructive"
               onClick={() => void remove(meetingId, task.index)}
             >
-              <HugeiconsIcon icon={Delete02Icon} className="size-4" />
+              <Icon icon={TrashBinTrashIcon} className="size-4" />
               {t("tasks.delete")}
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -398,17 +397,16 @@ function NotesEmptyOrLoading({ detail }: { detail: MeetingDetail }) {
   const t = useT();
   const meetingId = detail.meeting.id;
   const processing = useScribe((s) => s.processing);
-  const generate = useScribe((s) => s.generate);
+  const openHandoff = useScribe((s) => s.openHandoff);
   const openSpeakerPrompt = useScribe((s) => s.openSpeakerPrompt);
   const kbConfigured = useScribe((s) => s.kbConfigured);
-  const [chosenModel, setChosenModel] = useState<string | null>(null);
-  const askMode = useAskMode();
   const isBusy =
     processing.kind === "processing" && processing.meetingId === meetingId;
+  // The only in-app background phase is transcription (processMeeting's "full"
+  // flow). Show the skeleton while that runs; notes themselves are generated
+  // externally via the handoff.
   const isGenerating =
-    isBusy &&
-    processing.kind === "processing" &&
-    (processing.phase === "generate" || processing.flow === "full");
+    isBusy && processing.kind === "processing" && processing.flow === "full";
   const hasTranscript = detail.transcript.length > 0;
   if (isGenerating) {
     return (
@@ -440,35 +438,24 @@ function NotesEmptyOrLoading({ detail }: { detail: MeetingDetail }) {
           ? t("notes.empty.generate")
           : t("notes.empty.process")}
       </div>
-      {hasTranscript && (
-        <AnthropicModelPicker
-          value={chosenModel}
-          onChange={setChosenModel}
-          className="w-56 items-start text-left"
-        />
-      )}
       <TemplatePickerButton
         currentTemplateId={detail.meeting.notes_template_id}
         hasTranscript={hasTranscript}
-        isBusy={
-          !kbConfigured ||
-          isBusy ||
-          (hasTranscript && askMode && chosenModel === null)
-        }
+        isBusy={!kbConfigured || isBusy}
         onPick={(templateId) => {
           if (!kbConfigured) return;
-          // With a transcript already on hand we just regenerate notes —
-          // no diarization runs, no need for the speaker prompt. Without
-          // a transcript yet, processMeeting hits diarize, so funnel it
-          // through the prompt (templateId pre-picked → only num_speakers
-          // gets surfaced in the dialog; the model picker lives there too).
+          // With a transcript already on hand, notes are generated externally:
+          // pin the template, then open the handoff dialog. Without a transcript
+          // yet, processMeeting hits diarize, so funnel it through the speaker
+          // prompt (templateId pre-picked → only num_speakers gets surfaced);
+          // that flow ends by opening the handoff itself.
           if (hasTranscript) {
             void (async () => {
               await window.scribe.templates.setMeetingTemplate(
                 meetingId,
                 templateId,
               );
-              await generate(meetingId, chosenModel ?? undefined);
+              openHandoff(meetingId);
             })();
           } else {
             openSpeakerPrompt(meetingId, { kind: "process", templateId });

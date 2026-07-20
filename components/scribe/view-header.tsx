@@ -1,6 +1,6 @@
 "use client";
 
-import { HugeiconsIcon } from "@hugeicons/react";
+import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 
 /**
@@ -18,7 +18,7 @@ export function ViewHeader({
   className,
   children,
 }: {
-  icon: React.ComponentProps<typeof HugeiconsIcon>["icon"];
+  icon: React.ComponentProps<typeof Icon>["icon"];
   title: string;
   subtitle?: string;
   actions?: React.ReactNode;
@@ -33,7 +33,7 @@ export function ViewHeader({
       )}
     >
       <div className="flex items-center gap-3">
-        <HugeiconsIcon icon={icon} className="size-6 text-foreground/80" />
+        <Icon icon={icon} className="size-6 text-foreground/80" />
         <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
         {actions && (
           <div className="ml-auto flex items-center gap-2">{actions}</div>

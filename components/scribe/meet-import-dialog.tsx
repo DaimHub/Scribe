@@ -13,8 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Video01Icon, Loading03Icon } from "@hugeicons/core-free-icons";
+import { Icon, RestartIcon, VideocameraIcon } from "@/components/ui/icon";
 
 function fmtWhen(iso: string | null): string {
   if (!iso) return "";
@@ -92,7 +91,7 @@ export function MeetImportDialog() {
           void refresh();
         }}
       >
-        <HugeiconsIcon icon={Video01Icon} className="size-3.5" />
+        <Icon icon={VideocameraIcon} className="size-3.5" />
         {t("meet.import")}
       </Button>
 
@@ -162,8 +161,8 @@ export function MeetImportDialog() {
                           className="shrink-0 gap-1.5"
                         >
                           {importing && (
-                            <HugeiconsIcon
-                              icon={Loading03Icon}
+                            <Icon
+                              icon={RestartIcon}
                               className="size-3 animate-spin"
                             />
                           )}

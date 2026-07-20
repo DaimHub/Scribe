@@ -6,12 +6,12 @@ import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  ArrowRight01Icon,
+  Icon,
+  AltArrowRightIcon,
   Cancel01Icon,
   PlusSignIcon,
-} from "@hugeicons/core-free-icons";
+} from "@/components/ui/icon";
 
 export function TagsSection() {
   const tags = useScribe((s) => s.allTags);
@@ -33,8 +33,8 @@ export function TagsSection() {
       title={collapsed ? t("tagsSection.show") : t("tagsSection.hide")}
       className="group flex flex-1 items-center gap-1 rounded text-left text-[11px] font-medium uppercase tracking-wider text-sidebar-foreground/55 transition-colors hover:text-sidebar-foreground/80"
     >
-      <HugeiconsIcon
-        icon={ArrowRight01Icon}
+      <Icon
+        icon={AltArrowRightIcon}
         className={cn(
           "size-3 shrink-0 transition-transform",
           !collapsed && "rotate-90",
@@ -54,7 +54,7 @@ export function TagsSection() {
             onClick={() => setAdding(true)}
             className="flex items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
           >
-            <HugeiconsIcon icon={PlusSignIcon} className="size-3.5" />
+            <Icon icon={PlusSignIcon} className="size-3.5" />
             {t("tagsSection.newTag")}
           </button>
         )}
@@ -73,7 +73,7 @@ export function TagsSection() {
             onClick={() => setActiveTag(null)}
             className="h-5 gap-0.5 px-1 text-[10px] text-muted-foreground hover:bg-transparent hover:text-foreground"
           >
-            <HugeiconsIcon icon={Cancel01Icon} className="size-2.5" />
+            <Icon icon={Cancel01Icon} className="size-2.5" />
             {t("tagsSection.clear")}
           </Button>
         )}
@@ -123,7 +123,7 @@ export function TagsSection() {
                 aria-label={t("tagsSection.deleteTag", { name: tag.name })}
                 className="mr-1 size-5 text-muted-foreground opacity-0 hover:bg-sidebar-accent hover:text-foreground group-hover:opacity-100"
               >
-                <HugeiconsIcon icon={Cancel01Icon} className="size-3" />
+                <Icon icon={Cancel01Icon} className="size-3" />
               </Button>
             </li>
           );
@@ -164,7 +164,7 @@ export function TagsSection() {
           onClick={() => setAdding(true)}
           className="mt-1 flex items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
         >
-          <HugeiconsIcon icon={PlusSignIcon} className="size-3.5" />
+          <Icon icon={PlusSignIcon} className="size-3.5" />
           {t("tagsSection.newTag")}
         </button>
       )}

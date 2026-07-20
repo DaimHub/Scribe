@@ -52,48 +52,46 @@ import {
   type PaletteName,
 } from "@/lib/appearance";
 import { ACCENTS, useAccent, type AccentName } from "@/lib/accent";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  ArrowRight01Icon,
-  ArrowTurnBackwardIcon,
-  Calendar03Icon,
+  Icon,
+  AlignLeftIcon,
+  AltArrowRightIcon,
+  BranchingPathsUpIcon,
+  CalendarIcon,
   Cancel01Icon,
+  ChecklistMinimalisticIcon,
+  CodeSquareIcon,
   CommandIcon,
-  ComputerIcon,
-  ComputerTerminal01Icon,
-  DropletIcon,
-  Edit02Icon,
-  File01Icon,
+  FileIcon,
   FilterIcon,
-  FolderLibraryIcon,
-  GitBranchIcon,
-  GitCompareIcon,
-  ListViewIcon,
-  Moon02Icon,
-  Note01Icon,
-  PaintBoardIcon,
+  FolderWithFilesIcon,
+  ListIcon,
+  MagniferIcon,
+  MagniferZoomInIcon,
+  MagniferZoomOutIcon,
+  MonitorIcon,
+  MoonIcon,
+  NotesIcon,
+  PaletteIcon,
+  PenIcon,
   PinIcon,
-  PinOffIcon,
   RecordIcon,
-  Refresh01Icon,
-  Search01Icon,
-  SearchAreaIcon,
-  Settings01Icon,
-  SparklesIcon,
+  RefreshIcon,
+  SettingsIcon,
+  StarsIcon,
   StopCircleIcon,
-  Sun03Icon,
-  Tag01Icon,
-  TaskDone01Icon,
-  TextAlignLeft01Icon,
-  TextFontIcon,
+  SunIcon,
+  TagIcon,
+  TextIcon,
   Tick02Icon,
-  TranslateIcon,
-  UserMultipleIcon,
-  ZoomInAreaIcon,
-  ZoomOutAreaIcon,
-} from "@hugeicons/core-free-icons";
+  TransferHorizontalIcon,
+  TranslationIcon,
+  UndoLeftIcon,
+  UsersGroupTwoRoundedIcon,
+  WaterdropIcon,
+} from "@/components/ui/icon";
 
-type IconType = typeof Search01Icon;
+type IconType = typeof MagniferIcon;
 
 // ---------------------------------------------------------------------------
 // Matching. The palette owns filtering entirely (shouldFilter={false} on the
@@ -345,12 +343,12 @@ function scoreItem(tokens: string[], it: BuiltItem): number {
 // ---------------------------------------------------------------------------
 
 const SECTION_ICON: Record<SidebarSection, IconType> = {
-  meetings: Note01Icon,
-  tasks: TaskDone01Icon,
-  calendar: Calendar03Icon,
-  people: UserMultipleIcon,
-  git: GitBranchIcon,
-  settings: Settings01Icon,
+  meetings: NotesIcon,
+  tasks: ChecklistMinimalisticIcon,
+  calendar: CalendarIcon,
+  people: UsersGroupTwoRoundedIcon,
+  git: BranchingPathsUpIcon,
+  settings: SettingsIcon,
 };
 
 const SECTION_LABEL_KEY: Record<SidebarSection, TranslationKey> = {
@@ -371,11 +369,11 @@ const MEETING_TAB_LABEL_KEY: Record<MeetingTab, TranslationKey> = {
 };
 
 const MEETING_TAB_ICON: Record<MeetingTab, IconType> = {
-  summary: Note01Icon,
-  bullets: ListViewIcon,
-  transcript: TextAlignLeft01Icon,
-  tasks: TaskDone01Icon,
-  scratchpad: Edit02Icon,
+  summary: NotesIcon,
+  bullets: ListIcon,
+  transcript: AlignLeftIcon,
+  tasks: ChecklistMinimalisticIcon,
+  scratchpad: PenIcon,
 };
 
 /** Mirrors SettingsView's tab keys — deep links via openSettingsSection. */
@@ -763,7 +761,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
         group: "actions",
         title: t("palette.action.chooseKb"),
         subtitle: t("palette.action.chooseKb.sub"),
-        icon: FolderLibraryIcon,
+        icon: FolderWithFilesIcon,
         keywords: ["knowledge base", "kb", "vault", "folder", "dossier"],
         perform: () => void chooseKbFolder(),
       });
@@ -819,7 +817,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
         group: "actions",
         title: t("palette.action.processMeeting"),
         subtitle: activeMeeting.title,
-        icon: SparklesIcon,
+        icon: StarsIcon,
         keywords: [
           "process",
           "transcribe",
@@ -839,7 +837,9 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
           activeMeeting.pinned ? "palette.action.unpin" : "palette.action.pin"
         ),
         subtitle: activeMeeting.title,
-        icon: activeMeeting.pinned ? PinOffIcon : PinIcon,
+        // ponytail: Solar has no unpin glyph, so both states share the pin icon;
+        // the row's title already says Pin vs Unpin.
+        icon: PinIcon,
         keywords: ["pin", "favorite", "épingler"],
         hideWhenEmpty: true,
         perform: () => setPinned(activeMeeting.id, !activeMeeting.pinned),
@@ -849,7 +849,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
       id: "action:find",
       group: "actions",
       title: t("palette.action.find"),
-      icon: Search01Icon,
+      icon: MagniferIcon,
       shortcut: [MOD, "F"],
       keywords: ["find", "search", "page", "rechercher"],
       perform: () => openFind(),
@@ -881,7 +881,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
         title: t(
           diffPanelOpen ? "palette.action.diffClose" : "palette.action.diffOpen"
         ),
-        icon: GitCompareIcon,
+        icon: TransferHorizontalIcon,
         keywords: ["diff", "changes", "git", "modifications"],
         hideWhenEmpty: true,
         perform: () => toggleDiffPanel(),
@@ -895,7 +895,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
           ? "palette.action.terminalClose"
           : "palette.action.terminalOpen"
       ),
-      icon: ComputerTerminal01Icon,
+      icon: CodeSquareIcon,
       keywords: ["terminal", "shell", "console", "claude"],
       hideWhenEmpty: true,
       perform: () => toggleTerminal(),
@@ -904,7 +904,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
       id: "action:refresh",
       group: "actions",
       title: t("palette.action.refresh"),
-      icon: Refresh01Icon,
+      icon: RefreshIcon,
       keywords: ["refresh", "reload", "sync", "actualiser"],
       hideWhenEmpty: true,
       perform: () => void refreshActiveView(),
@@ -934,7 +934,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
         id: `nav:settings:${s.key}`,
         group: "navigation",
         title: t("palette.nav.settingsSection", { section: t(s.labelKey) }),
-        icon: Settings01Icon,
+        icon: SettingsIcon,
         keywords: ["settings", "preferences", "réglages", "options"],
         hideWhenEmpty: true,
         perform: () => openSettingsSection(s.key),
@@ -981,7 +981,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
         subtitle: doc.dir
           ? `${sectionLabel[doc.section]} · ${doc.dir}`
           : sectionLabel[doc.section],
-        icon: File01Icon,
+        icon: FileIcon,
         hideWhenEmpty: true,
         perform: () => openDoc(doc.path),
       });
@@ -992,7 +992,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
         group: "people",
         title: p.display_name,
         subtitle: p.email ?? t("palette.person.hint"),
-        icon: UserMultipleIcon,
+        icon: UsersGroupTwoRoundedIcon,
         hideWhenEmpty: true,
         perform: () => setActiveSection("people"),
       });
@@ -1003,7 +1003,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
         group: "tags",
         title: tag.name,
         subtitle: t("palette.tag.hint"),
-        icon: Tag01Icon,
+        icon: TagIcon,
         hideWhenEmpty: true,
         perform: () => {
           setActiveTag(tag.id);
@@ -1018,7 +1018,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
       group: "preferences",
       title: t("palette.page.theme"),
       subtitle: t(THEME_LABEL_KEY[themeKey]),
-      icon: themeKey === "dark" ? Moon02Icon : Sun03Icon,
+      icon: themeKey === "dark" ? MoonIcon : SunIcon,
       chevron: true,
       keepOpen: true,
       keywords: [
@@ -1041,7 +1041,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
         PALETTES.find((p) => p.name === palette)?.i18nKey ??
           "settings.appearance.palette.default"
       ),
-      icon: PaintBoardIcon,
+      icon: PaletteIcon,
       chevron: true,
       keepOpen: true,
       keywords: ["palette", "colors", "background", "couleurs", "fond"],
@@ -1055,7 +1055,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
         accent === "custom"
           ? t("settings.appearance.accent.custom")
           : t(`settings.appearance.accent.${accent}`),
-      icon: DropletIcon,
+      icon: WaterdropIcon,
       chevron: true,
       keepOpen: true,
       keywords: ["accent", "color", "primary", "couleur"],
@@ -1066,7 +1066,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
       group: "preferences",
       title: t("palette.page.density"),
       subtitle: t(DENSITY_LABEL_KEY[density]),
-      icon: ListViewIcon,
+      icon: ListIcon,
       chevron: true,
       keepOpen: true,
       keywords: ["density", "spacing", "compact", "densité", "espacement"],
@@ -1077,7 +1077,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
       group: "preferences",
       title: t("palette.page.fontScale"),
       subtitle: `${Math.round(fontScale * 100)} %`,
-      icon: TextFontIcon,
+      icon: TextIcon,
       chevron: true,
       keepOpen: true,
       keywords: ["font", "text", "size", "scale", "taille", "texte", "police"],
@@ -1088,7 +1088,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
       group: "preferences",
       title: t("palette.page.language"),
       subtitle: LANGUAGE_LABEL[language],
-      icon: TranslateIcon,
+      icon: TranslationIcon,
       chevron: true,
       keepOpen: true,
       keywords: [
@@ -1108,7 +1108,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
       group: "preferences",
       title: t("palette.action.zoomIn"),
       subtitle: `${Math.round(zoom * 100)} %`,
-      icon: ZoomInAreaIcon,
+      icon: MagniferZoomInIcon,
       keepOpen: true,
       hideWhenEmpty: true,
       keywords: ["zoom", "bigger", "agrandir"],
@@ -1119,7 +1119,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
       group: "preferences",
       title: t("palette.action.zoomOut"),
       subtitle: `${Math.round(zoom * 100)} %`,
-      icon: ZoomOutAreaIcon,
+      icon: MagniferZoomOutIcon,
       keepOpen: true,
       hideWhenEmpty: true,
       keywords: ["zoom", "smaller", "réduire"],
@@ -1129,7 +1129,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
       id: "pref:zoom-reset",
       group: "preferences",
       title: t("palette.action.zoomReset"),
-      icon: SearchAreaIcon,
+      icon: MagniferIcon,
       keepOpen: true,
       hideWhenEmpty: true,
       keywords: ["zoom", "reset", "100", "réinitialiser"],
@@ -1175,7 +1175,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
       subtitle: `${formatWhen(m.started_at_ms, language)}${
         m.duration_ms ? ` · ${formatDuration(m.duration_ms)}` : ""
       }`,
-      icon: Note01Icon,
+      icon: NotesIcon,
       trailingIcon: m.pinned ? PinIcon : undefined,
       perform: () => void selectMeeting(m.id),
     });
@@ -1206,7 +1206,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
               id: `meeting:${hit.meeting_id}`,
               group: "meetings" as const,
               title: hit.title,
-              icon: Note01Icon,
+              icon: NotesIcon,
               perform: () => void selectMeeting(hit.meeting_id),
             }),
             subtitle: hit.snippet ?? base?.subtitle,
@@ -1228,9 +1228,9 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
     const items: PaletteItem[] = [];
     if (page === "theme") {
       const icons = {
-        light: Sun03Icon,
-        dark: Moon02Icon,
-        system: ComputerIcon,
+        light: SunIcon,
+        dark: MoonIcon,
+        system: MonitorIcon,
       };
       for (const key of ["light", "dark", "system"] as const) {
         items.push({
@@ -1285,7 +1285,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
           id: `density:${d}`,
           group: "preferences",
           title: t(DENSITY_LABEL_KEY[d]),
-          icon: ListViewIcon,
+          icon: ListIcon,
           checked: density === d,
           keepOpen: true,
           perform: () => setDensity(d),
@@ -1302,7 +1302,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
           id: `font-scale:${step}`,
           group: "preferences",
           title: `${Math.round(step * 100)} %`,
-          icon: TextFontIcon,
+          icon: TextIcon,
           checked: Math.abs(fontScale - step) < 0.001,
           keepOpen: true,
           perform: () => setFontScale(step),
@@ -1314,7 +1314,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
           id: `lang:${lang}`,
           group: "preferences",
           title: LANGUAGE_LABEL[lang],
-          icon: TranslateIcon,
+          icon: TranslationIcon,
           checked: language === lang,
           keepOpen: true,
           perform: () => void setDisplayLanguage(lang),
@@ -1435,7 +1435,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
               <CommandItem key={item.id} value={item.id} onSelect={run(item)}>
                 {item.visual ??
                   (item.icon && (
-                    <HugeiconsIcon icon={item.icon} className="size-4" />
+                    <Icon icon={item.icon} className="size-4" />
                   ))}
                 <span className="truncate text-sm">
                   <HighlightedText text={item.title} tokens={tokens} />
@@ -1452,7 +1452,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
                   item.trailingIcon) && (
                   <span className="ml-auto flex shrink-0 items-center gap-1 pl-2">
                     {item.checked ? (
-                      <HugeiconsIcon
+                      <Icon
                         icon={Tick02Icon}
                         className="size-4 text-primary"
                       />
@@ -1470,12 +1470,12 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
                         </kbd>
                       ))
                     ) : item.chevron ? (
-                      <HugeiconsIcon
-                        icon={ArrowRight01Icon}
+                      <Icon
+                        icon={AltArrowRightIcon}
                         className="size-3.5 text-muted-foreground/60"
                       />
                     ) : item.trailingIcon ? (
-                      <HugeiconsIcon
+                      <Icon
                         icon={item.trailingIcon}
                         className="size-3.5 text-muted-foreground/60"
                       />
@@ -1491,7 +1491,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
       <div className="flex h-9 items-center justify-between gap-2 border-t bg-muted/30 px-2 text-[11px] text-muted-foreground">
         {page === "root" ? (
           <span className="flex items-center gap-1.5 px-1.5 opacity-70">
-            <HugeiconsIcon icon={CommandIcon} className="size-3" />
+            <Icon icon={CommandIcon} className="size-3" />
             Scribe
           </span>
         ) : (
@@ -1500,7 +1500,7 @@ function PaletteContents({ onClose }: { onClose: () => void }) {
             onClick={goRoot}
             className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 transition-colors hover:bg-muted hover:text-foreground"
           >
-            <HugeiconsIcon icon={ArrowTurnBackwardIcon} className="size-3" />
+            <Icon icon={UndoLeftIcon} className="size-3" />
             {t(PAGE_LABEL_KEY[page])}
           </button>
         )}

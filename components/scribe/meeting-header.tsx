@@ -12,11 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  ArrowRight01Icon,
-  MoreHorizontalIcon,
-} from "@hugeicons/core-free-icons";
+import { Icon, AltArrowRightIcon, MenuDotsIcon } from "@/components/ui/icon";
 import type { FolderRow, MeetingDetail } from "@/lib/scribe-global";
 import {
   useScribe,
@@ -26,7 +22,6 @@ import {
 import { SpeakersChip } from "./speakers-chip";
 import { TagChips } from "./tag-chips";
 import { LinkedEventRow } from "./linked-event-row";
-import { ModelPromptDialog } from "./model-prompt-dialog";
 import { ConfirmDialog } from "./confirm-dialog";
 import { useT } from "@/lib/i18n";
 import {
@@ -45,8 +40,6 @@ export function MeetingHeader({ detail }: { detail: MeetingDetail }) {
   const t = useT();
   const language = useScribe((s) => s.displayLanguage);
   const rename = useScribe((s) => s.renameMeeting);
-  const generate = useScribe((s) => s.generate);
-  const requestGeneration = useScribe((s) => s.requestGeneration);
   const remove = useScribe((s) => s.deleteMeeting);
   const processing = useScribe((s) => s.processing);
   const folders = useScribe((s) => s.folders);
@@ -149,7 +142,6 @@ export function MeetingHeader({ detail }: { detail: MeetingDetail }) {
   return (
     <header className="flex flex-col">
       <SpeakerPromptDialog />
-      <ModelPromptDialog />
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
@@ -174,7 +166,7 @@ export function MeetingHeader({ detail }: { detail: MeetingDetail }) {
                 size="icon-sm"
                 aria-label={t("header.meetingActions")}
               >
-                <HugeiconsIcon icon={MoreHorizontalIcon} className="size-4" />
+                <Icon icon={MenuDotsIcon} className="size-4" />
               </Button>
             )}
           />
@@ -211,30 +203,14 @@ export function MeetingHeader({ detail }: { detail: MeetingDetail }) {
               label={hasNotes ? t("header.regenerate") : t("header.generateOnly")}
               disabled={busy || !hasTranscript}
               onPick={(templateId) => {
-                // Header menu has no inline model picker, so route through
-                // requestGeneration — it opens the ModelPromptDialog when
-                // claude-code is in ask-mode, otherwise generates straight
-                // away with the configured default.
-                void (async () => {
-                  const opened = await requestGeneration(detail.meeting.id, {
-                    kind: "generate",
-                    templateId,
-                  });
-                  if (opened) return;
-                  await persistAndRun(
-                    detail.meeting.id,
-                    templateId,
-                    () => generate(detail.meeting.id),
-                  );
-                })();
+                // Notes are generated externally (the handoff). Pin the picked
+                // template on the meeting, then open the copy-command dialog so
+                // the user runs it in their own Claude Code.
+                void persistAndRun(detail.meeting.id, templateId, () =>
+                  openHandoff(detail.meeting.id),
+                );
               }}
             />
-            <DropdownMenuItem
-              onClick={() => openHandoff(detail.meeting.id)}
-              disabled={!hasTranscript}
-            >
-              {t("claudeCode.menuItem")}
-            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
@@ -419,7 +395,7 @@ function Breadcrumb({
       <span className="shrink-0 font-medium">{t("nav.meetings")}</span>
       {folderPath.map((f) => (
         <Fragment key={f.id}>
-          <HugeiconsIcon icon={ArrowRight01Icon} className="size-3 shrink-0" />
+          <Icon icon={AltArrowRightIcon} className="size-3 shrink-0" />
           <button
             type="button"
             onClick={() => onFolderClick(f.id)}
@@ -430,7 +406,7 @@ function Breadcrumb({
           </button>
         </Fragment>
       ))}
-      <HugeiconsIcon icon={ArrowRight01Icon} className="size-3 shrink-0" />
+      <Icon icon={AltArrowRightIcon} className="size-3 shrink-0" />
       <span className="truncate text-foreground" title={title}>
         {title}
       </span>

@@ -17,13 +17,18 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { SparklesIcon } from "@hugeicons/core-free-icons";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Icon, StarsIcon } from "@/components/ui/icon";
 import { useScribe, type SpeakerPromptFlow } from "@/lib/store";
 import { useT, type TranslateFn } from "@/lib/i18n";
 import { useTemplatesList } from "@/lib/use-templates-list";
 import { TemplateMenuItems } from "./template-menu-items";
-import { AnthropicModelPicker, useAskMode } from "./anthropic-model-picker";
 
 function flowLabels(
   flow: SpeakerPromptFlow | null,
@@ -76,8 +81,22 @@ export function SpeakerPromptDialog() {
   const processMeeting = useScribe((s) => s.processMeeting);
   const transcribe = useScribe((s) => s.transcribe);
   const rediarize = useScribe((s) => s.rediarize);
-  const { templates } = useTemplatesList();
-  const askMode = useAskMode();
+  const { templates, defaultId } = useTemplatesList();
+  // Name the fallback so "Default" is a concrete choice, not a mystery —
+  // the "" entry means "whatever the global default currently is" (no
+  // per-meeting pin). base-ui's SelectValue resolves the trigger label
+  // through the Root `items` prop, so the list is built once here.
+  const defaultTemplateName =
+    templates?.find((tpl) => tpl.id === defaultId)?.name ?? null;
+  const templateItems = [
+    {
+      value: "",
+      label: defaultTemplateName
+        ? `${t("header.dialog.templateDefault")} (${defaultTemplateName})`
+        : t("header.dialog.templateDefault"),
+    },
+    ...(templates ?? []).map((tpl) => ({ value: tpl.id, label: tpl.name })),
+  ];
 
   // Process flow needs a template — prefill from the meeting's current
   // template if the trigger didn't supply one (empty-state buttons in
@@ -89,9 +108,6 @@ export function SpeakerPromptDialog() {
   const [chosenTemplate, setChosenTemplate] = useState<string | undefined>(
     initialTemplateId,
   );
-  // null = use the user's default Anthropic model from Settings; a string
-  // means override for this call only.
-  const [chosenModel, setChosenModel] = useState<string | null>(null);
   // Reset chosenTemplate whenever the dialog opens against a fresh flow.
   const [lastFlowKey, setLastFlowKey] = useState<string>("");
   const flowKey =
@@ -101,7 +117,6 @@ export function SpeakerPromptDialog() {
   if (lastFlowKey !== flowKey) {
     setLastFlowKey(flowKey);
     setChosenTemplate(initialTemplateId ?? detail?.meeting.notes_template_id ?? undefined);
-    setChosenModel(null);
   }
 
   if (!speakerPrompt.open || !speakerPrompt.flow || !speakerPrompt.meetingId) {
@@ -118,25 +133,19 @@ export function SpeakerPromptDialog() {
   const labels = flowLabels(flow, t);
   const showTemplatePicker =
     flow.kind === "process" && flow.templateId === undefined;
-  // In ask mode the user MUST pick a model before the run starts —
-  // confirming with no pick would either silently use a wrong model or
-  // throw at the provider layer.
-  const needsModelPick =
-    flow.kind === "process" && askMode && chosenModel === null;
 
   const handleConfirm = async () => {
     const n = parseInt(speakerPrompt.count, 10);
     const numSpeakers = Number.isFinite(n) && n > 0 ? n : undefined;
-    const modelOverride = chosenModel ?? undefined;
     closeSpeakerPrompt();
     if (flow.kind === "process") {
       const templateId = flow.templateId ?? chosenTemplate;
       if (templateId) {
         await persistAndRun(meetingId, templateId, () =>
-          processMeeting(meetingId, numSpeakers, modelOverride),
+          processMeeting(meetingId, numSpeakers),
         );
       } else {
-        await processMeeting(meetingId, numSpeakers, modelOverride);
+        await processMeeting(meetingId, numSpeakers);
       }
     } else if (flow.kind === "transcribe") {
       await transcribe(meetingId, numSpeakers);
@@ -165,28 +174,27 @@ export function SpeakerPromptDialog() {
             >
               {t("header.dialog.template")}
             </label>
-            <select
-              id="speaker-prompt-template"
+            <Select
               value={chosenTemplate ?? ""}
-              onChange={(e) =>
-                setChosenTemplate(e.target.value || undefined)
-              }
-              className="h-9 rounded-md border bg-background px-2 text-sm"
+              onValueChange={(v) => setChosenTemplate(v || undefined)}
+              items={templateItems}
             >
-              <option value="">{t("header.dialog.templateDefault")}</option>
-              {(templates ?? []).map((tpl) => (
-                <option key={tpl.id} value={tpl.id}>
-                  {tpl.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger
+                id="speaker-prompt-template"
+                size="sm"
+                className="w-full"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {templateItems.map((it) => (
+                  <SelectItem key={it.value} value={it.value}>
+                    {it.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-        )}
-        {flow.kind === "process" && (
-          <AnthropicModelPicker
-            value={chosenModel}
-            onChange={setChosenModel}
-          />
         )}
         <div className="flex flex-col gap-1.5">
           <label
@@ -221,9 +229,8 @@ export function SpeakerPromptDialog() {
           <Button
             onClick={() => void handleConfirm()}
             className="gap-1.5"
-            disabled={needsModelPick}
           >
-            <HugeiconsIcon icon={SparklesIcon} className="size-3.5" />
+            <Icon icon={StarsIcon} className="size-3.5" />
             {labels.confirm}
           </Button>
         </DialogFooter>
@@ -233,7 +240,7 @@ export function SpeakerPromptDialog() {
 }
 
 /** Persists the picked template on the meeting and then triggers the
- *  caller-supplied action (generate / process). Centralizing this keeps
+ *  caller-supplied action (process / open handoff). Centralizing this keeps
  *  the picker → action sequence atomic from the UI's perspective. */
 export async function persistAndRun(
   meetingId: string,
@@ -246,8 +253,8 @@ export async function persistAndRun(
 
 /** Submenu item: shows the templates list with the currently-active
  *  template ticked. Click on a template = save + invoke the supplied
- *  callback (which runs generate/process). Used inside the meeting
- *  header's actions dropdown. Falls back to a plain item if the
+ *  callback (which processes the meeting or opens the handoff). Used inside
+ *  the meeting header's actions dropdown. Falls back to a plain item if the
  *  templates list hasn't loaded yet, so the menu stays responsive. */
 export function ProcessSubmenu({
   currentTemplateId,
@@ -261,6 +268,7 @@ export function ProcessSubmenu({
   onPick: (templateId: string) => void;
 }) {
   const { templates, defaultId } = useTemplatesList();
+  const openSettingsSection = useScribe((s) => s.openSettingsSection);
   if (!templates) {
     return (
       <DropdownMenuItem
@@ -281,7 +289,9 @@ export function ProcessSubmenu({
         <TemplateMenuItems
           templates={templates}
           selectedId={selectedId}
+          defaultId={defaultId}
           onPick={onPick}
+          onManage={() => openSettingsSection("templates")}
         />
       </DropdownMenuSubContent>
     </DropdownMenuSub>

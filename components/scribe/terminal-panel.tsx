@@ -13,12 +13,12 @@ import type { FitAddon as XFitAddon } from "@xterm/addon-fit";
 import { useScribe } from "@/lib/store";
 import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  Icon,
   Cancel01Icon,
-  Refresh01Icon,
-  TerminalIcon,
-} from "@hugeicons/core-free-icons";
+  CodeSquareIcon,
+  RefreshIcon,
+} from "@/components/ui/icon";
 
 export function TerminalPanel() {
   const t = useT();
@@ -158,7 +158,7 @@ export function TerminalPanel() {
     <div className="flex h-full w-[480px] shrink-0 flex-col border-l bg-[#0b0b0d]">
       <div className="flex items-center justify-between border-b border-border/60 px-3 py-1.5">
         <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
-          <HugeiconsIcon icon={TerminalIcon} className="size-3.5" />
+          <Icon icon={CodeSquareIcon} className="size-3.5" />
           {t("terminal.title")}
         </span>
         <div className="flex items-center gap-0.5">
@@ -171,7 +171,7 @@ export function TerminalPanel() {
               aria-label={t("terminal.restart")}
               title={t("terminal.restart")}
             >
-              <HugeiconsIcon icon={Refresh01Icon} className="size-3.5" />
+              <Icon icon={RefreshIcon} className="size-3.5" />
             </Button>
           )}
           <Button
@@ -182,7 +182,7 @@ export function TerminalPanel() {
             aria-label={t("terminal.close")}
             title={t("terminal.close")}
           >
-            <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+            <Icon icon={Cancel01Icon} className="size-3.5" />
           </Button>
         </div>
       </div>

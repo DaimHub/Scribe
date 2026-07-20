@@ -319,6 +319,8 @@ export const de: Dictionary = {
   "meet.lookingDocs": "Suche nach Anhängen…",
   "meet.transcriptBadge": "Transkript",
   "claudeCode.menuItem": "Mit Claude Code generieren…",
+  "settings.ai.claudeCode.usage.title": "Nutzung",
+  "settings.ai.claudeCodeHandoff.title": "Notizen mit Claude Code erstellen",
   "claudeCode.title": "Mit Claude Code generieren",
   "claudeCode.desc":
     "Führe die Notizerstellung in DEINEM Claude Code aus (scribe-MCP + Skills + KB) für beste Qualität. Füge den Befehl unten ein; die Notizen werden zurück in Scribe geschrieben.",
@@ -556,15 +558,7 @@ export const de: Dictionary = {
   // Settings — KI-Anbieter
   "settings.ai.title": "Notiz-Engine",
   "settings.ai.desc":
-    "Lege fest, wie Scribe Meeting-Notizen schreibt. „Eingebaut“ läuft komplett lokal; Ollama und OpenAI-kompatibel erlauben dir, jedes lokale oder entfernte Modell zu nutzen, das deren API folgt.",
-  "settings.ai.provider": "Anbieter",
-  "settings.ai.provider.desc": "Aktive Engine zur Notizgenerierung.",
-  "settings.ai.provider.bundled": "Eingebaut (lokal)",
-  "settings.ai.provider.ollama": "Ollama",
-  "settings.ai.provider.openai": "OpenAI-kompatibel",
-  "settings.ai.provider.anthropic": "Claude-API (Anthropic-Key)",
-  "settings.ai.provider.claudeCode": "Claude Code (claude -p)",
-  "settings.ai.provider.claudeCodeHandoff": "Claude kopieren (Terminal / App)",
+    "Scribe erzeugt die Notizen nicht in der App. Beim Verarbeiten eines Meetings wird es transkribiert und anschließend ein startbereiter Befehl vorbereitet — führe ihn in Claude Code (Terminal oder Desktop-App) oder über den scribe-MCP aus, und die Notizen werden zurück in Scribe geschrieben.",
   "settings.ai.claudeCodeHandoff.desc":
     "Generiert nicht in der App — erstellt einen fertigen Befehl, den du in dein eigenes Claude Code (Terminal oder App) einfügst, wo der scribe-MCP und die KB-Skills in voller Qualität laufen. Danach werden die Notizen automatisch synchronisiert.",
   "settings.ai.claudeCodeHandoff.variant": "Befehlsart",
@@ -576,50 +570,6 @@ export const de: Dictionary = {
   "settings.ai.claudeCodeHandoff.previewBtn": "Befehl anzeigen…",
   "settings.ai.claudeCodeHandoff.previewNoMeeting":
     "Zuerst eine Besprechung auswählen",
-  "settings.ai.bundled.model": "Modell",
-  "settings.ai.bundled.model.desc":
-    "Wird unter ~/Library/Application Support/Scribe/models gespeichert. Modelle, die größer als das Standard-Gemma 3 (4B) sind, müssen vor der Nutzung explizit heruntergeladen werden.",
-  "settings.ai.bundled.downloaded": "Heruntergeladen",
-  "settings.ai.bundled.download": "Herunterladen",
-  "settings.ai.bundled.downloading": "Herunterladen…",
-  "settings.ai.bundled.selected": "Ausgewählt",
-  "settings.ai.bundled.select": "Auswählen",
-  "settings.ai.bundled.notDownloadedHint":
-    "Lade dieses Modell herunter, bevor du damit Notizen generierst.",
-  "settings.ai.bundled.downloadFailed": "Download fehlgeschlagen",
-  "settings.ai.bundled.delete": "Entfernen",
-  "settings.ai.bundled.deleteConfirm": "Bestätigen",
-  "settings.ai.ollama.endpoint": "Endpunkt",
-  "settings.ai.ollama.endpoint.desc":
-    "URL deines Ollama-Servers. Standardmäßig die lokale App auf Port 11434.",
-  "settings.ai.ollama.model": "Modell",
-  "settings.ai.ollama.model.placeholder": "Modell wählen",
-  "settings.ai.ollama.noModels":
-    "Keine Modelle gefunden. `ollama pull <modell>` ausführen und aktualisieren.",
-  "settings.ai.openai.endpoint": "Endpunkt",
-  "settings.ai.openai.endpoint.desc":
-    "OpenAI-kompatible Basis-URL. Funktioniert mit OpenAI, LM Studio, vLLM, OpenRouter, Together, Groq usw.",
-  "settings.ai.openai.apiKey": "API-Schlüssel",
-  "settings.ai.openai.apiKey.desc":
-    "Lokal gespeichert und über den System-Schlüsselbund verschlüsselt.",
-  "settings.ai.openai.apiKey.placeholder": "sk-…",
-  "settings.ai.openai.apiKey.saved": "Schlüssel gespeichert",
-  "settings.ai.openai.model": "Modell",
-  "settings.ai.openai.model.placeholder": "Modell wählen",
-  "settings.ai.openai.noModels":
-    "Keine Modelle erhalten. Endpunkt und Schlüssel prüfen und aktualisieren.",
-  "settings.ai.anthropic.endpoint": "Endpunkt",
-  "settings.ai.anthropic.endpoint.desc":
-    "Anthropic API Basis-URL. Standardmäßig api.anthropic.com.",
-  "settings.ai.anthropic.apiKey": "API-Schlüssel",
-  "settings.ai.anthropic.apiKey.desc":
-    "Lokal gespeichert und über den System-Schlüsselbund verschlüsselt. Schlüssel anfordern: console.anthropic.com.",
-  "settings.ai.anthropic.apiKey.placeholder": "sk-ant-…",
-  "settings.ai.anthropic.apiKey.saved": "Schlüssel gespeichert",
-  "settings.ai.anthropic.model": "Modell",
-  "settings.ai.anthropic.model.placeholder": "Modell wählen",
-  "settings.ai.anthropic.noModels":
-    "Keine Modelle erhalten. Schlüssel prüfen und aktualisieren.",
   "settings.ai.companyKb.label": "Firmen-Wissensdatenbank (Git)",
   "kbGate.title": "Wähle einen Wissensdatenbank-Ordner",
   "kbGate.desc":
@@ -639,25 +589,6 @@ export const de: Dictionary = {
   "settings.ai.companyKb.lastSync": "Letzte Synchronisierung:",
   "settings.ai.companyKb.never": "nie",
   "settings.ai.companyKb.errorPrefix": "Fehler:",
-  "settings.ai.claudeCode.status": "CLI-Status",
-  "settings.ai.claudeCode.statusDesc":
-    "Führt `claude -p` über die lokale Claude-Code-CLI mit deinem Pro-/Max-Abo aus. Kein API-Key, keine tokenweise Abrechnung — der Verbrauch zählt gegen das Abo-Kontingent (bis 15. Juni 2026; danach gegen einen separaten Pool von 100 $/Monat zu API-Preisen).",
-  "settings.ai.claudeCode.notInstalled":
-    "claude-CLI nicht im PATH gefunden. Installiere Claude Code zuerst.",
-  "settings.ai.claudeCode.notAuthed":
-    "claude-CLI gefunden, aber nicht angemeldet. Führe `claude login` im Terminal aus.",
-  "settings.ai.claudeCode.ready": "Bereit",
-  "settings.ai.claudeCode.model": "Modell",
-  "settings.ai.claudeCode.askOption": "Jedes Mal fragen",
-  "settings.ai.claudeCode.askDesc":
-    "Vor jeder Generierung ein Modell auswählen. Praktisch, um Haiku für Stand-ups und Opus für strategische Meetings zu verwenden, ohne die Einstellungen jedes Mal zu ändern.",
-  "settings.ai.claudeCode.kbDesc":
-    "Absoluter Pfad zu einem Ordner, den die CLI lesen darf. Wird als `--add-dir` übergeben. Leer lassen für keinen zusätzlichen Dateisystemzugriff.",
-  "settings.ai.claudeCode.usage.title": "Nutzung",
-  "settings.ai.claudeCode.usage.desc":
-    "Summen aller Meetings, die mit Claude Code verarbeitet wurden. Die Kosten entsprechen den von der CLI gemeldeten API-Äquivalenzwerten — unter deinem aktiven Max-Abo werden sie absorbiert; nach dem 15. Juni 2026 belasten sie den separaten programmatischen Kredit-Pool.",
-  "settings.ai.claudeCode.usage.emptyDesc":
-    "Bisher wurde noch keine Sitzung mit diesem Anbieter verarbeitet.",
   "settings.ai.test": "Verbindung testen",
   "settings.ai.test.ok": "Verbunden",
   "settings.ai.test.fail": "Verbindung fehlgeschlagen",
@@ -843,15 +774,6 @@ export const de: Dictionary = {
   "usage.tip.duration": "Dauer: {value}s",
   "usage.tip.session": "Sitzung: {value}",
 
-  // Claude Code usage stats (settings)
-  "settings.ai.claudeCode.usage.meetings": "Besprechungen",
-  "settings.ai.claudeCode.usage.tokens": "Tokens ein / aus",
-  "settings.ai.claudeCode.usage.cacheRead": "Cache-Lesen",
-  "settings.ai.claudeCode.usage.cost": "Kosten (API-Äquiv.)",
-  "settings.ai.claudeCode.usage.avg": "Ø / Besprechung",
-  "settings.ai.claudeCode.usage.totalTime": "Gesamtzeit",
-  "settings.ai.claudeCode.usage.lastRun": "Letzter Lauf",
-
   // Relative time
   "time.justNow": "gerade eben",
   "time.minAgo": "vor {value} Min.",
@@ -1004,11 +926,6 @@ export const de: Dictionary = {
   "eventPopover.openNotes": "Notizen öffnen",
   "eventPopover.noRecording": "Noch keine Scribe-Aufnahme verknüpft.",
 
-  // Anthropic model picker
-  "modelPicker.required": "· erforderlich",
-  "modelPicker.placeholder": "Modell auswählen…",
-  "modelPicker.default": "{model} (Standard)",
-
   // Voice tagging panel
   "voicePanel.unknownOne": "{count} unbekannte Stimme",
   "voicePanel.unknownMany": "{count} unbekannte Stimmen",
@@ -1041,6 +958,8 @@ export const de: Dictionary = {
   "header.flow.process.confirm": "Verarbeiten",
   "header.dialog.template": "Notizvorlage",
   "header.dialog.templateDefault": "Standard",
+  "templates.defaultBadge": "Standard",
+  "templates.manage": "Vorlagen verwalten…",
   "header.dialog.speakerCount": "Anzahl der Sprecher",
   "header.dialog.detected": "· aktuell erkannt: {count}",
   "header.dialog.speakerCountPlaceholder": "z. B. 9",

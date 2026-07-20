@@ -10,8 +10,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Search01Icon } from "@hugeicons/core-free-icons";
+import { Icon, MagniferIcon } from "@/components/ui/icon";
 
 function Command({
   className,
@@ -78,8 +77,8 @@ function CommandInput({
       className="flex h-11 items-center gap-2 border-b px-3"
       cmdk-input-wrapper=""
     >
-      <HugeiconsIcon
-        icon={Search01Icon}
+      <Icon
+        icon={MagniferIcon}
         className="size-4 shrink-0 text-muted-foreground"
       />
       <CommandPrimitive.Input

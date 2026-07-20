@@ -310,6 +310,8 @@ export const en = {
   "meet.lookingDocs": "Looking for attachments…",
   "meet.transcriptBadge": "Transcript",
   "claudeCode.menuItem": "Generate via Claude Code…",
+  "settings.ai.claudeCode.usage.title": "Usage",
+  "settings.ai.claudeCodeHandoff.title": "Generate notes via Claude Code",
   "claudeCode.title": "Generate via Claude Code",
   "claudeCode.desc":
     "Run note generation in YOUR Claude Code (scribe MCP + skills + KB) for best quality. Paste the command below; the notes are written back into Scribe.",
@@ -544,15 +546,7 @@ export const en = {
   // Settings — AI provider
   "settings.ai.title": "Notes engine",
   "settings.ai.desc":
-    "Choose how Scribe writes meeting notes and summaries. Bundled runs entirely on-device; Ollama and OpenAI-compatible let you use any local or remote model that follows their API.",
-  "settings.ai.provider": "Provider",
-  "settings.ai.provider.desc": "Active engine used to generate notes.",
-  "settings.ai.provider.bundled": "Bundled (on-device)",
-  "settings.ai.provider.ollama": "Ollama",
-  "settings.ai.provider.openai": "OpenAI-compatible",
-  "settings.ai.provider.anthropic": "Claude API (Anthropic key)",
-  "settings.ai.provider.claudeCode": "Claude Code (claude -p)",
-  "settings.ai.provider.claudeCodeHandoff": "Claude copy (terminal / desktop)",
+    "Scribe doesn't generate notes in-app. Processing a meeting transcribes it, then hands off a ready-to-run command — run it in Claude Code (terminal or desktop app) or via the scribe MCP, and the notes are written back into Scribe.",
   "settings.ai.claudeCodeHandoff.desc":
     "Doesn't generate in-app — it builds a ready-to-run command you paste into your own Claude Code (terminal or desktop app), where the scribe MCP and KB skills run at full quality. When it finishes, the notes sync back automatically.",
   "settings.ai.claudeCodeHandoff.variant": "Command style",
@@ -563,50 +557,6 @@ export const en = {
     "Preview the copy-command for the selected meeting.",
   "settings.ai.claudeCodeHandoff.previewBtn": "Show command…",
   "settings.ai.claudeCodeHandoff.previewNoMeeting": "Select a meeting first",
-  "settings.ai.bundled.model": "Model",
-  "settings.ai.bundled.model.desc":
-    "Stored under ~/Library/Application Support/Scribe/models. Models larger than the default Gemma 3 (4B) need to be downloaded explicitly before they can be used.",
-  "settings.ai.bundled.downloaded": "Downloaded",
-  "settings.ai.bundled.download": "Download",
-  "settings.ai.bundled.downloading": "Downloading…",
-  "settings.ai.bundled.selected": "Selected",
-  "settings.ai.bundled.select": "Select",
-  "settings.ai.bundled.notDownloadedHint":
-    "Download this model before generating notes with it.",
-  "settings.ai.bundled.downloadFailed": "Download failed",
-  "settings.ai.bundled.delete": "Unload",
-  "settings.ai.bundled.deleteConfirm": "Confirm",
-  "settings.ai.ollama.endpoint": "Endpoint",
-  "settings.ai.ollama.endpoint.desc":
-    "URL of your Ollama server. Default works for the local app on port 11434.",
-  "settings.ai.ollama.model": "Model",
-  "settings.ai.ollama.model.placeholder": "Select a model",
-  "settings.ai.ollama.noModels":
-    "No models found. Run `ollama pull <model>` and refresh.",
-  "settings.ai.openai.endpoint": "Endpoint",
-  "settings.ai.openai.endpoint.desc":
-    "OpenAI-compatible base URL. Works with OpenAI, LM Studio, vLLM, OpenRouter, Together, Groq, etc.",
-  "settings.ai.openai.apiKey": "API key",
-  "settings.ai.openai.apiKey.desc":
-    "Stored locally and encrypted via your OS keychain.",
-  "settings.ai.openai.apiKey.placeholder": "sk-…",
-  "settings.ai.openai.apiKey.saved": "Key saved",
-  "settings.ai.openai.model": "Model",
-  "settings.ai.openai.model.placeholder": "Select a model",
-  "settings.ai.openai.noModels":
-    "No models returned. Check the endpoint and key, then refresh.",
-  "settings.ai.anthropic.endpoint": "Endpoint",
-  "settings.ai.anthropic.endpoint.desc":
-    "Anthropic API base URL. The default points at api.anthropic.com.",
-  "settings.ai.anthropic.apiKey": "API key",
-  "settings.ai.anthropic.apiKey.desc":
-    "Stored locally and encrypted via your OS keychain. Get one at console.anthropic.com.",
-  "settings.ai.anthropic.apiKey.placeholder": "sk-ant-…",
-  "settings.ai.anthropic.apiKey.saved": "Key saved",
-  "settings.ai.anthropic.model": "Model",
-  "settings.ai.anthropic.model.placeholder": "Select a model",
-  "settings.ai.anthropic.noModels":
-    "No models returned. Check the key and refresh.",
   "settings.ai.companyKb.label": "Company knowledge base",
   "kbGate.title": "Choose a knowledge-base folder",
   "kbGate.desc":
@@ -626,25 +576,6 @@ export const en = {
   "settings.ai.companyKb.lastSync": "Last sync:",
   "settings.ai.companyKb.never": "never",
   "settings.ai.companyKb.errorPrefix": "Error:",
-  "settings.ai.claudeCode.status": "CLI status",
-  "settings.ai.claudeCode.statusDesc":
-    "Runs `claude -p` against the local Claude Code CLI under your Pro/Max subscription. No API key, no per-token billing — usage counts against the subscription quota (until 15 June 2026, then against a separate $100/mo programmatic credit pool at API rates).",
-  "settings.ai.claudeCode.notInstalled":
-    "claude CLI not found on PATH. Install Claude Code first.",
-  "settings.ai.claudeCode.notAuthed":
-    "claude CLI found but not logged in. Run `claude login` in a terminal.",
-  "settings.ai.claudeCode.ready": "Ready",
-  "settings.ai.claudeCode.model": "Model",
-  "settings.ai.claudeCode.askOption": "Ask each time",
-  "settings.ai.claudeCode.askDesc":
-    "Pick a model before every generation. Useful when you want to use Haiku for standups and Opus for strategy meetings without changing settings each time.",
-  "settings.ai.claudeCode.kbDesc":
-    "Absolute path to a folder the CLI agent can read. Passed as `--add-dir`. Leave empty to run without extra filesystem access.",
-  "settings.ai.claudeCode.usage.title": "Usage",
-  "settings.ai.claudeCode.usage.desc":
-    "Lifetime totals across all meetings processed via Claude Code. Cost is the API-equivalent value reported by the CLI — under your active Max subscription it's absorbed; after 15 June 2026 it draws from the programmatic credit pool.",
-  "settings.ai.claudeCode.usage.emptyDesc":
-    "No meetings processed yet with this provider.",
   "settings.ai.test": "Test connection",
   "settings.ai.test.ok": "Connected",
   "settings.ai.test.fail": "Connection failed",
@@ -829,15 +760,6 @@ export const en = {
   "usage.tip.duration": "Duration: {value}s",
   "usage.tip.session": "Session: {value}",
 
-  // Claude Code usage stats (settings)
-  "settings.ai.claudeCode.usage.meetings": "Meetings",
-  "settings.ai.claudeCode.usage.tokens": "Tokens in / out",
-  "settings.ai.claudeCode.usage.cacheRead": "Cache read",
-  "settings.ai.claudeCode.usage.cost": "Cost (API-equiv)",
-  "settings.ai.claudeCode.usage.avg": "Avg / meeting",
-  "settings.ai.claudeCode.usage.totalTime": "Total time",
-  "settings.ai.claudeCode.usage.lastRun": "Last run",
-
   // Relative time
   "time.justNow": "just now",
   "time.minAgo": "{value} min ago",
@@ -990,11 +912,6 @@ export const en = {
   "eventPopover.openNotes": "Open notes",
   "eventPopover.noRecording": "No Scribe recording linked yet.",
 
-  // Anthropic model picker
-  "modelPicker.required": "· required",
-  "modelPicker.placeholder": "Pick a model…",
-  "modelPicker.default": "{model} (default)",
-
   // Voice tagging panel
   "voicePanel.unknownOne": "{count} unknown voice",
   "voicePanel.unknownMany": "{count} unknown voices",
@@ -1027,6 +944,8 @@ export const en = {
   "header.flow.process.confirm": "Process",
   "header.dialog.template": "Notes template",
   "header.dialog.templateDefault": "Default",
+  "templates.defaultBadge": "default",
+  "templates.manage": "Manage templates…",
   "header.dialog.speakerCount": "Number of speakers",
   "header.dialog.detected": "· currently detected: {count}",
   "header.dialog.speakerCountPlaceholder": "e.g. 9",

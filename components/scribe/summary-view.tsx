@@ -4,32 +4,29 @@ import { useMemo, useState } from "react";
 import type { MeetingDetail, MeetingSummary } from "@/lib/scribe-global";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Copy01Icon,
-  Edit02Icon,
-  FloppyDiskIcon,
-  SourceCodeIcon,
-} from "@hugeicons/core-free-icons";
+  Icon,
+  CodeIcon,
+  CopyIcon,
+  DisketteIcon,
+  PenIcon,
+} from "@/components/ui/icon";
 import { Textarea } from "@/components/ui/textarea";
 import { useScribe } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
 import { TemplatePickerButton } from "./template-picker-button";
 import { Markdown } from "./markdown";
-import { AnthropicModelPicker, useAskMode } from "./anthropic-model-picker";
 
 export function SummaryView({ detail }: { detail: MeetingDetail }) {
-  const generate = useScribe((s) => s.generate);
+  const openHandoff = useScribe((s) => s.openHandoff);
   const openSpeakerPrompt = useScribe((s) => s.openSpeakerPrompt);
   const reportError = useScribe((s) => s.reportError);
   const processing = useScribe((s) => s.processing);
   const [copied, setCopied] = useState(false);
-  const [chosenModel, setChosenModel] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
-  const askMode = useAskMode();
   const t = useT();
 
   const summary = useMemo<MeetingSummary | null>(() => {
@@ -78,7 +75,7 @@ export function SummaryView({ detail }: { detail: MeetingDetail }) {
       <div className="mx-auto flex max-w-3xl flex-col gap-4 px-8 py-6 pb-16">
         <div className="-ml-2 flex items-center gap-1">
           <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-            <HugeiconsIcon icon={SourceCodeIcon} className="size-3" />
+            <Icon icon={CodeIcon} className="size-3" />
             .md
           </span>
           {!editing && (
@@ -89,7 +86,7 @@ export function SummaryView({ detail }: { detail: MeetingDetail }) {
                 onClick={() => void copyText(noteBody)}
                 className="gap-1.5 text-muted-foreground hover:text-foreground"
               >
-                <HugeiconsIcon icon={Copy01Icon} className="size-3.5" />
+                <Icon icon={CopyIcon} className="size-3.5" />
                 {copied ? t("summary.copied") : t("summary.copy")}
               </Button>
               <Button
@@ -101,7 +98,7 @@ export function SummaryView({ detail }: { detail: MeetingDetail }) {
                 }}
                 className="gap-1.5 text-muted-foreground hover:text-foreground"
               >
-                <HugeiconsIcon icon={Edit02Icon} className="size-3.5" />
+                <Icon icon={PenIcon} className="size-3.5" />
                 {t("common.edit")}
               </Button>
             </>
@@ -114,7 +111,7 @@ export function SummaryView({ detail }: { detail: MeetingDetail }) {
                 disabled={saving}
                 className="gap-1.5"
               >
-                <HugeiconsIcon icon={FloppyDiskIcon} className="size-3.5" />
+                <Icon icon={DisketteIcon} className="size-3.5" />
                 {t("common.save")}
               </Button>
               <Button
@@ -145,10 +142,10 @@ export function SummaryView({ detail }: { detail: MeetingDetail }) {
   }
 
   if (!summary) {
+    // The only in-app background phase is transcription (processMeeting's
+    // "full" flow); notes are generated externally via the handoff.
     const isGenerating =
-      isBusy &&
-      processing.kind === "processing" &&
-      (processing.phase === "generate" || processing.flow === "full");
+      isBusy && processing.kind === "processing" && processing.flow === "full";
     if (isGenerating) {
       return (
         <div className="mx-auto flex max-w-3xl flex-col gap-10 px-8 py-6">
@@ -182,28 +179,22 @@ export function SummaryView({ detail }: { detail: MeetingDetail }) {
             ? t("summary.empty.generate")
             : t("summary.empty.process")}
         </div>
-        {hasTranscript && (
-          <AnthropicModelPicker
-            value={chosenModel}
-            onChange={setChosenModel}
-            className="w-56 items-start text-left"
-          />
-        )}
         <TemplatePickerButton
           currentTemplateId={detail.meeting.notes_template_id}
           hasTranscript={hasTranscript}
-          isBusy={isBusy || (hasTranscript && askMode && chosenModel === null)}
+          isBusy={isBusy}
           onPick={(templateId) => {
-            // Mirror notes-view: only the no-transcript path triggers diarize
-            // and therefore the speaker prompt; regenerating notes is purely
-            // a re-run of the LLM step.
+            // Mirror notes-view: notes are generated externally. With a
+            // transcript on hand, pin the template and open the handoff.
+            // Without one, processMeeting hits diarize, so funnel through the
+            // speaker prompt (which ends by opening the handoff itself).
             if (hasTranscript) {
               void (async () => {
                 await window.scribe.templates.setMeetingTemplate(
                   detail.meeting.id,
                   templateId,
                 );
-                await generate(detail.meeting.id, chosenModel ?? undefined);
+                openHandoff(detail.meeting.id);
               })();
             } else {
               openSpeakerPrompt(detail.meeting.id, {
@@ -253,7 +244,7 @@ export function SummaryView({ detail }: { detail: MeetingDetail }) {
           onClick={onCopy}
           className="-ml-2 w-fit gap-1.5 text-muted-foreground hover:text-foreground"
         >
-          <HugeiconsIcon icon={Copy01Icon} className="size-3.5" />
+          <Icon icon={CopyIcon} className="size-3.5" />
           {copied ? t("summary.copied") : t("summary.copy")}
         </Button>
 

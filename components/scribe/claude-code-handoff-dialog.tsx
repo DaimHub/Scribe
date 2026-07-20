@@ -10,15 +10,23 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useT } from "@/lib/i18n";
 import { useScribe } from "@/lib/store";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { useTemplatesList } from "@/lib/use-templates-list";
 import {
-  Copy01Icon,
-  SourceCodeIcon,
-  TerminalIcon,
+  Icon,
+  CodeIcon,
+  CodeSquareIcon,
+  CopyIcon,
   Tick02Icon,
-} from "@hugeicons/core-free-icons";
+} from "@/components/ui/icon";
 
 /**
  * Store-owned dialog that builds a copy-paste command to generate a meeting's
@@ -36,6 +44,18 @@ export function ClaudeCodeHandoffDialog() {
   const closeHandoff = useScribe((s) => s.closeHandoff);
   const open = meetingId !== null;
   const [variant, setVariant] = useState<ClaudeHandoffVariant>("cli");
+  // null = no explicit pick yet — the backend resolves the meeting's stored
+  // template (or the global default) and reports which one it used; the
+  // select then displays that resolution without a redundant rebuild.
+  const [templateId, setTemplateId] = useState<string | null>(null);
+  // Drop any template pick left over from a previous meeting so each handoff
+  // starts from THAT meeting's stored template (render-time sync pattern).
+  const [lastMeetingId, setLastMeetingId] = useState<string | null>(null);
+  if (meetingId !== lastMeetingId) {
+    setLastMeetingId(meetingId);
+    setTemplateId(null);
+  }
+  const { templates } = useTemplatesList();
   const [result, setResult] = useState<ClaudeHandoffResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,7 +87,7 @@ export function ClaudeCodeHandoffDialog() {
     setError(null);
     setCopied(false);
     window.scribe.llm
-      .buildClaudeCommand({ meetingId, variant })
+      .buildClaudeCommand({ meetingId, variant, templateId })
       .then((r) => {
         if (!cancelled) setResult(r);
       })
@@ -80,12 +100,38 @@ export function ClaudeCodeHandoffDialog() {
     return () => {
       cancelled = true;
     };
-  }, [open, variant, meetingId]);
+  }, [open, variant, meetingId, templateId]);
 
   function pickVariant(v: ClaudeHandoffVariant) {
     setVariant(v);
     // Remember the preference so the provider + next handoff default to it.
     void window.scribe.llm.setClaudeCodeHandoffConfig({ variant: v }).catch(() => undefined);
+  }
+
+  // The template the preview was built with — an explicit pick, or whatever
+  // the backend resolved (meeting's stored template / global default).
+  const effectiveTemplateId = templateId ?? result?.templateId ?? null;
+
+  // base-ui's SelectValue resolves the trigger label through the Root `items`
+  // prop — without it the trigger shows the raw id ("builtin:standup").
+  const templateItems = (templates ?? []).map((tpl) => ({
+    value: tpl.id,
+    label: tpl.name,
+  }));
+
+  // Persist the shown template on the meeting when the user ACTS (copy / run /
+  // launch) — same choice-bound-to-action contract as persistAndRun in the
+  // in-app pickers. Browsing templates in the select alone persists nothing.
+  async function persistTemplate() {
+    if (!meetingId || !effectiveTemplateId) return;
+    try {
+      await window.scribe.templates.setMeetingTemplate(
+        meetingId,
+        effectiveTemplateId,
+      );
+    } catch {
+      // non-fatal: the handoff still carries the template inside the prompt
+    }
   }
 
   async function copy() {
@@ -94,6 +140,7 @@ export function ClaudeCodeHandoffDialog() {
       await navigator.clipboard.writeText(result.command);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+      void persistTemplate();
     } catch {
       // clipboard unavailable — the user can still select the text manually
     }
@@ -108,7 +155,9 @@ export function ClaudeCodeHandoffDialog() {
       const { command } = await window.scribe.llm.buildClaudeCommand({
         meetingId,
         variant: "cli",
+        templateId: effectiveTemplateId,
       });
+      await persistTemplate();
       runInTerminal(command);
       closeHandoff();
     } catch (e: unknown) {
@@ -120,7 +169,11 @@ export function ClaudeCodeHandoffDialog() {
     if (!meetingId) return;
     setLaunching(true);
     setTimeout(() => setLaunching(false), 4000);
-    const r = await window.scribe.llm.openClaudeDeepLink({ meetingId });
+    void persistTemplate();
+    const r = await window.scribe.llm.openClaudeDeepLink({
+      meetingId,
+      templateId: effectiveTemplateId,
+    });
     if (!r.ok) reportError(r.error ?? "Claude launch failed");
   }
 
@@ -132,7 +185,7 @@ export function ClaudeCodeHandoffDialog() {
       <DialogContent className="w-[640px] max-w-[92vw]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <HugeiconsIcon icon={SourceCodeIcon} className="size-4" />
+            <Icon icon={CodeIcon} className="size-4" />
             {t("claudeCode.title")}
           </DialogTitle>
           <DialogDescription>{t("claudeCode.desc")}</DialogDescription>
@@ -153,6 +206,36 @@ export function ClaudeCodeHandoffDialog() {
           ))}
         </div>
 
+        {/* Template picker — the handoff prompt embeds the template's full
+            instructions, so the choice matters as much as it does in-app.
+            Seeded from the backend's resolution; changing it rebuilds the
+            preview live. */}
+        <div className="flex items-center gap-2">
+          <label
+            htmlFor="handoff-template"
+            className="shrink-0 text-xs font-medium text-muted-foreground"
+          >
+            {t("header.dialog.template")}
+          </label>
+          <Select
+            value={effectiveTemplateId ?? ""}
+            onValueChange={(v) => v && setTemplateId(v)}
+            disabled={!templates || !result}
+            items={templateItems}
+          >
+            <SelectTrigger id="handoff-template" size="sm" className="flex-1">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {templateItems.map((it) => (
+                <SelectItem key={it.value} value={it.value}>
+                  {it.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
         <div className="relative rounded-md border bg-muted/40">
           <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words p-3 pr-12 font-mono text-[11px] leading-relaxed">
             {loading
@@ -170,8 +253,8 @@ export function ClaudeCodeHandoffDialog() {
             aria-label={t("claudeCode.copy")}
             title={copied ? t("claudeCode.copied") : t("claudeCode.copy")}
           >
-            <HugeiconsIcon
-              icon={copied ? Tick02Icon : Copy01Icon}
+            <Icon
+              icon={copied ? Tick02Icon : CopyIcon}
               className="size-3.5"
             />
           </Button>
@@ -185,7 +268,7 @@ export function ClaudeCodeHandoffDialog() {
               disabled={!result || loading}
               onClick={() => void runInScribeTerminal()}
             >
-              <HugeiconsIcon icon={TerminalIcon} className="size-3.5" />
+              <Icon icon={CodeSquareIcon} className="size-3.5" />
               {t("claudeCode.runInTerminal")}
             </Button>
             <Button
@@ -195,7 +278,7 @@ export function ClaudeCodeHandoffDialog() {
               disabled={!result || loading}
               onClick={() => void openClaudeDesktop()}
             >
-              <HugeiconsIcon icon={SourceCodeIcon} className="size-3.5" />
+              <Icon icon={CodeIcon} className="size-3.5" />
               {t("claudeCode.openClaudeApp")}
             </Button>
             <Button
@@ -205,8 +288,8 @@ export function ClaudeCodeHandoffDialog() {
               disabled={!result || loading}
               onClick={() => void copy()}
             >
-              <HugeiconsIcon
-                icon={copied ? Tick02Icon : Copy01Icon}
+              <Icon
+                icon={copied ? Tick02Icon : CopyIcon}
                 className="size-3.5"
               />
               {copied ? t("claudeCode.copied") : t("claudeCode.copy")}

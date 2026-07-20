@@ -3,8 +3,7 @@
 import { useScribe } from "@/lib/store";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Search01Icon } from "@hugeicons/core-free-icons";
+import { Icon, MagniferIcon } from "@/components/ui/icon";
 
 /**
  * Top-bar pill that opens the command palette. The palette itself
@@ -27,8 +26,8 @@ export function SearchBar() {
       )}
       aria-label={t("palette.openHint")}
     >
-      <HugeiconsIcon
-        icon={Search01Icon}
+      <Icon
+        icon={MagniferIcon}
         className="size-3.5 shrink-0 text-muted-foreground"
       />
       <span className="flex-1 truncate text-[13px] text-muted-foreground/80">

@@ -4,15 +4,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useT } from "@/lib/i18n";
 import { useScribe } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Doc01Icon,
-  Folder01Icon,
-  FolderLibraryIcon,
-  GitBranchIcon,
-  GitCommitIcon,
-  Mic01Icon,
-} from "@hugeicons/core-free-icons";
+  Icon,
+  BranchingPathsUpIcon,
+  DocumentTextIcon,
+  FolderIcon,
+  FolderWithFilesIcon,
+  HistoryIcon,
+  MicrophoneIcon,
+} from "@/components/ui/icon";
 import type {
   CompanyKbStatus,
   KbChange,
@@ -136,7 +136,7 @@ export function GitDashboard() {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <ViewHeader
-        icon={GitBranchIcon}
+        icon={BranchingPathsUpIcon}
         title={t("git.title")}
         subtitle={t("git.subtitle")}
       />
@@ -212,8 +212,8 @@ export function GitDashboard() {
 
       <section className="flex flex-col gap-2">
         <h3 className="flex items-center gap-2 text-sm font-semibold tracking-tight">
-          <HugeiconsIcon
-            icon={GitBranchIcon}
+          <Icon
+            icon={BranchingPathsUpIcon}
             className="size-4 text-muted-foreground"
           />
           {t("git.activity")}
@@ -231,8 +231,8 @@ export function GitDashboard() {
                 key={c.hash}
                 className="flex items-start gap-2.5 border-b py-2.5 text-sm last:border-b-0"
               >
-                <HugeiconsIcon
-                  icon={GitCommitIcon}
+                <Icon
+                  icon={HistoryIcon}
                   className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
                 />
                 <div className="flex min-w-0 flex-col">
@@ -269,8 +269,8 @@ function GitTreeRow({ meta }: { meta: KbItemMeta }) {
     const changeN = meta.root ? git.folderChangeCount(meta.root) : 0;
     return (
       <>
-        <HugeiconsIcon
-          icon={FolderLibraryIcon}
+        <Icon
+          icon={FolderWithFilesIcon}
           className="size-4 shrink-0 text-muted-foreground"
         />
         <span className="font-medium">{meta.label}</span>
@@ -294,8 +294,8 @@ function GitTreeRow({ meta }: { meta: KbItemMeta }) {
     const changed = git.folderHasChange(meta.node.path);
     return (
       <>
-        <HugeiconsIcon
-          icon={Folder01Icon}
+        <Icon
+          icon={FolderIcon}
           className="size-3.5 shrink-0 text-muted-foreground"
         />
         <span className="flex-1 truncate font-medium">{meta.node.name}</span>
@@ -316,8 +316,8 @@ function GitTreeRow({ meta }: { meta: KbItemMeta }) {
     const fileSt = git.pathStatus(meta.node.path);
     return (
       <>
-        <HugeiconsIcon
-          icon={Doc01Icon}
+        <Icon
+          icon={DocumentTextIcon}
           className="size-3.5 shrink-0 opacity-70"
         />
         <span
@@ -337,7 +337,7 @@ function GitTreeRow({ meta }: { meta: KbItemMeta }) {
   const st = git.meetingStatus(meta.meeting.id);
   return (
     <>
-      <HugeiconsIcon icon={Mic01Icon} className="size-3.5 shrink-0 opacity-70" />
+      <Icon icon={MicrophoneIcon} className="size-3.5 shrink-0 opacity-70" />
       <span
         className={cn(
           "flex-1 truncate text-muted-foreground",
@@ -490,8 +490,8 @@ function KbSourceControl({
     <section className="flex flex-col gap-3 rounded-xl border bg-card p-5">
       <div className="flex items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-semibold tracking-tight">
-          <HugeiconsIcon
-            icon={GitCommitIcon}
+          <Icon
+            icon={HistoryIcon}
             className="size-4 text-muted-foreground"
           />
           {t("git.changes")}
@@ -583,7 +583,7 @@ function KbSourceControl({
                   : t("git.selectToCommit")}
               </span>
               <Button size="sm" disabled={!canCommit} onClick={() => void doCommit()}>
-                <HugeiconsIcon icon={GitCommitIcon} className="size-3.5" />
+                <Icon icon={HistoryIcon} className="size-3.5" />
                 {t("git.commit")}
               </Button>
             </div>

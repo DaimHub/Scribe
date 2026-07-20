@@ -9,15 +9,6 @@ export type ScreenAccessStatus =
 
 export type DisplayLanguage = "en" | "fr" | "es" | "de";
 export type AiLanguage = "auto" | "en" | "fr" | "es" | "de";
-/** Active LLM provider. "claude-code-handoff" ("Claude copy") doesn't generate
- *  in-app — the renderer opens the copy-command dialog instead. */
-export type LlmProvider =
-  | "bundled"
-  | "ollama"
-  | "openai"
-  | "anthropic"
-  | "claude-code"
-  | "claude-code-handoff";
 /** Default transcription source the top-bar selector drives. */
 export type TranscriptionMode = "local" | "online";
 
@@ -373,6 +364,10 @@ export interface ClaudeHandoffResult {
   prompt: string;
   meetingTitle: string;
   kbPath: string | null;
+  /** Template injected into the prompt (override > meeting's stored template
+   *  > global default). The handoff dialog seeds its picker from these. */
+  templateId: string;
+  templateName: string;
 }
 
 export interface MeetImportResult {
@@ -797,69 +792,22 @@ export interface ScribeAPI {
   };
 
   llm: {
-    generate(
-      meetingId: string,
-      opts?: { modelOverride?: string },
-    ): Promise<{
-      ok: true;
-      fullSummary: string;
-      bullets: number;
-      decisions: number;
-      actionItems: number;
-    }>;
     /** Build a copy-paste command that runs this meeting's note generation in
      *  the user's own interactive Claude Code (CLI or desktop). */
     buildClaudeCommand(args: {
       meetingId: string;
       variant: ClaudeHandoffVariant;
+      templateId?: string | null;
     }): Promise<ClaudeHandoffResult>;
     /** Open the Claude desktop app via deep link (claude://code/new) with the
      *  handoff prompt prefilled but not auto-sent. */
     openClaudeDeepLink(args: {
       meetingId: string;
+      templateId?: string | null;
     }): Promise<{ ok: boolean; error?: string }>;
-    onProgress(
-      cb: (payload: {
-        meetingId: string;
-        stage: string;
-        pct: number;
-        note?: string;
-        model?: string;
-      }) => void,
-    ): () => void;
     getProviderConfig(): Promise<{
-      provider: LlmProvider;
-      bundled_model: string;
-      bundled_models: readonly string[];
-      ollama_endpoint: string;
-      ollama_model: string | null;
-      openai_endpoint: string;
-      openai_model: string | null;
-      has_openai_key: boolean;
-      anthropic_endpoint: string;
-      anthropic_model: string | null;
-      has_anthropic_key: boolean;
-      claude_code_model: string;
       claude_code_handoff_variant: ClaudeHandoffVariant;
     }>;
-    setProvider(provider: LlmProvider): Promise<{ ok: boolean }>;
-    setBundledModel(model: string): Promise<{ ok: boolean }>;
-    setOllamaConfig(opts: {
-      endpoint?: string;
-      model?: string | null;
-    }): Promise<{ ok: boolean }>;
-    setOpenAiConfig(opts: {
-      endpoint?: string;
-      model?: string | null;
-    }): Promise<{ ok: boolean }>;
-    setOpenAiKey(key: string): Promise<{ ok: boolean }>;
-    clearOpenAiKey(): Promise<{ ok: boolean }>;
-    setAnthropicConfig(opts: {
-      endpoint?: string;
-      model?: string | null;
-    }): Promise<{ ok: boolean }>;
-    setAnthropicKey(key: string): Promise<{ ok: boolean }>;
-    clearAnthropicKey(): Promise<{ ok: boolean }>;
     /** Company KB = a user-managed folder. The app reads its git status/history
      *  read-only and writes .md files there; it never commits/pushes/pulls —
      *  the user's own git tooling owns versioning. */
@@ -919,80 +867,9 @@ export interface ScribeAPI {
     pushKb(): Promise<KbWriteResult>;
     /** Pull + merge (never rebase); surfaces conflicts, never auto-resolves. */
     pullKb(): Promise<KbWriteResult>;
-    detectClaudeCode(): Promise<{
-      installed: boolean;
-      authed: boolean;
-      version?: string;
-      error?: string;
-    }>;
-    setClaudeCodeConfig(opts: {
-      model?: string;
-    }): Promise<{ ok: boolean }>;
     setClaudeCodeHandoffConfig(opts: {
       variant?: ClaudeHandoffVariant;
     }): Promise<{ ok: boolean }>;
-    listClaudeCodeModels(): Promise<string[]>;
-    getUsageStats(filter?: {
-      billingKind?: "subscription" | "metered";
-    }): Promise<{
-      meetings: number;
-      cost_usd: number;
-      input_tokens: number;
-      output_tokens: number;
-      cache_creation_input_tokens: number;
-      cache_read_input_tokens: number;
-      duration_ms: number;
-      num_turns: number;
-      max_single_cost_usd: number;
-      last_used_at_ms: number | null;
-    }>;
-    detectOllama(endpoint?: string): Promise<{
-      running: boolean;
-      endpoint: string;
-      error?: string;
-      models?: Array<{ name: string; size: number; modified_at: string }>;
-    }>;
-    detectOpenAi(override?: {
-      endpoint?: string;
-      apiKey?: string | null;
-    }): Promise<{
-      ok: boolean;
-      endpoint: string;
-      error?: string;
-      models?: Array<{ id: string; owned_by?: string }>;
-    }>;
-    detectAnthropic(override?: {
-      endpoint?: string;
-      apiKey?: string | null;
-    }): Promise<{
-      ok: boolean;
-      endpoint: string;
-      error?: string;
-      models?: Array<{ id: string; display_name?: string }>;
-    }>;
-    listBundledModels(): Promise<
-      Array<{
-        id: string;
-        displayName: string;
-        approxSizeMb: number;
-        downloaded: boolean;
-        downloading?: { downloadedBytes: number; totalBytes: number | null };
-      }>
-    >;
-    downloadBundledModel(
-      model: string,
-    ): Promise<{ ok: boolean; alreadyRunning: boolean }>;
-    deleteBundledModel(model: string): Promise<{ ok: boolean }>;
-    onBundledDownloadProgress(
-      cb: (payload: {
-        model: string;
-        downloadedBytes: number;
-        totalBytes: number | null;
-      }) => void,
-    ): () => void;
-    onBundledDownloadDone(
-      cb: (payload: { model: string; ok: boolean; error?: string }) => void,
-    ): () => void;
   };
   templates: {
     list(): Promise<{

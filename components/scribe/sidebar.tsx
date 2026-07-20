@@ -15,14 +15,14 @@ import {
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Calendar03Icon,
-  GitBranchIcon,
-  Settings01Icon,
-  TaskDone01Icon,
-  UserMultipleIcon,
-} from "@hugeicons/core-free-icons";
+  Icon,
+  BranchingPathsUpIcon,
+  CalendarIcon,
+  ChecklistMinimalisticIcon,
+  SettingsIcon,
+  UsersGroupTwoRoundedIcon,
+} from "@/components/ui/icon";
 import { MeetingSections } from "./meeting-sections";
 import { PinnedSection } from "./tree/pinned-section";
 import { SearchBar } from "./search-bar";
@@ -46,7 +46,7 @@ export function ScribeSidebar() {
 
       <SidebarContent className="gap-0">
         {/* Search moved here from the top bar; the freed top-bar space now holds
-            the Transcription / AI mode selectors. */}
+            the Transcription mode selector. */}
         <div className="px-2 pt-1 pb-1.5">
           <SearchBar />
         </div>
@@ -84,7 +84,7 @@ export function ScribeSidebar() {
                 : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
             )}
           >
-            <HugeiconsIcon icon={Settings01Icon} className="size-4" />
+            <Icon icon={SettingsIcon} className="size-4" />
           </button>
         </div>
       </SidebarFooter>
@@ -105,12 +105,12 @@ function SectionNav({
   const items: Array<{
     id: Exclude<SidebarSection, "meetings">;
     label: string;
-    icon: typeof TaskDone01Icon;
+    icon: typeof ChecklistMinimalisticIcon;
   }> = [
-    { id: "tasks", label: t("nav.tasks"), icon: TaskDone01Icon },
-    { id: "calendar", label: t("nav.calendar"), icon: Calendar03Icon },
-    { id: "people", label: t("nav.people"), icon: UserMultipleIcon },
-    { id: "git", label: t("nav.git"), icon: GitBranchIcon },
+    { id: "tasks", label: t("nav.tasks"), icon: ChecklistMinimalisticIcon },
+    { id: "calendar", label: t("nav.calendar"), icon: CalendarIcon },
+    { id: "people", label: t("nav.people"), icon: UsersGroupTwoRoundedIcon },
+    { id: "git", label: t("nav.git"), icon: BranchingPathsUpIcon },
   ];
   return (
     <nav className="flex flex-col gap-px px-2 pb-2 pt-1">
@@ -129,7 +129,7 @@ function SectionNav({
             )}
             aria-current={isActive ? "page" : undefined}
           >
-            <HugeiconsIcon
+            <Icon
               icon={it.icon}
               className={cn(
                 "size-4 shrink-0",

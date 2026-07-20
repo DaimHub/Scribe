@@ -28,8 +28,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { SparklesIcon } from "@hugeicons/core-free-icons";
+import { Icon, StarsIcon } from "@/components/ui/icon";
 import { useT } from "@/lib/i18n";
 
 export function TranscriptView({ detail }: { detail: MeetingDetail }) {
@@ -348,7 +347,7 @@ function TranscriptEmptyOrLoading({ meetingId }: { meetingId: string }) {
           }
           disabled={isBusy}
         >
-          <HugeiconsIcon icon={SparklesIcon} className="size-3.5" />
+          <Icon icon={StarsIcon} className="size-3.5" />
           {isBusy ? t("summary.processing") : t("header.process")}
         </Button>
         <Button

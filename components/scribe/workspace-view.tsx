@@ -6,12 +6,7 @@ import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { MeetingView, KbGateBanner } from "./meeting-view";
 import { Wordmark } from "./wordmark";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  Cancel01Icon,
-  Note01Icon,
-  SourceCodeIcon,
-} from "@hugeicons/core-free-icons";
+import { Icon, Cancel01Icon, CodeIcon, NotesIcon } from "@/components/ui/icon";
 
 // DocBody pulls in CodeMirror (markdown editor). Keep it out of the initial
 // renderer chunk — it only loads once the user opens a doc tab.
@@ -77,7 +72,7 @@ function TabButton({ tab, active }: { tab: WorkspaceTab; active: boolean }) {
   const closeTab = useScribe((s) => s.closeTab);
   const t = useT();
 
-  const icon = tab.kind === "doc" ? SourceCodeIcon : Note01Icon;
+  const icon = tab.kind === "doc" ? CodeIcon : NotesIcon;
 
   return (
     <div
@@ -93,7 +88,7 @@ function TabButton({ tab, active }: { tab: WorkspaceTab; active: boolean }) {
           : "border-transparent text-muted-foreground hover:text-foreground",
       )}
     >
-      <HugeiconsIcon icon={icon} className="size-3.5 shrink-0 opacity-70" />
+      <Icon icon={icon} className="size-3.5 shrink-0 opacity-70" />
       <span className="truncate">
         {tab.kind === "doc" ? docLabel(tab.path) : <MeetingTabLabel id={tab.id} />}
       </span>
@@ -109,7 +104,7 @@ function TabButton({ tab, active }: { tab: WorkspaceTab; active: boolean }) {
           active ? "opacity-70" : "opacity-0 group-hover/tab:opacity-100",
         )}
       >
-        <HugeiconsIcon icon={Cancel01Icon} className="size-3" />
+        <Icon icon={Cancel01Icon} className="size-3" />
       </button>
     </div>
   );

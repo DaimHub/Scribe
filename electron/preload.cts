@@ -759,103 +759,29 @@ const scribe = {
   },
 
   llm: {
-    generate: (
-      meetingId: string,
-      opts?: { modelOverride?: string },
-    ): Promise<{
-      ok: true;
-      fullSummary: string;
-      bullets: number;
-      decisions: number;
-      actionItems: number;
-    }> => ipcRenderer.invoke("llm:generate", meetingId, opts),
     buildClaudeCommand: (args: {
       meetingId: string;
       variant: "cli" | "desktop";
+      templateId?: string | null;
     }): Promise<{
       variant: "cli" | "desktop";
       command: string;
       prompt: string;
       meetingTitle: string;
       kbPath: string | null;
+      templateId: string;
+      templateName: string;
     }> => ipcRenderer.invoke("llm:buildClaudeCommand", args),
     openClaudeDeepLink: (args: {
       meetingId: string;
+      templateId?: string | null;
     }): Promise<{ ok: boolean; error?: string }> =>
       ipcRenderer.invoke("llm:openClaudeDeepLink", args),
-    onProgress: (
-      cb: (payload: {
-        meetingId: string;
-        stage: string;
-        pct: number;
-        note?: string;
-        model?: string;
-      }) => void,
-    ): (() => void) => {
-      const handler = (
-        _: unknown,
-        payload: {
-          meetingId: string;
-          stage: string;
-          pct: number;
-          note?: string;
-          model?: string;
-        },
-      ) => cb(payload);
-      ipcRenderer.on("llm:progress", handler);
-      return () => ipcRenderer.removeListener("llm:progress", handler);
-    },
 
     // --- Provider configuration ------------------------------------------
     getProviderConfig: (): Promise<{
-      provider: "bundled" | "ollama" | "openai" | "anthropic" | "claude-code";
-      bundled_model: string;
-      bundled_models: readonly string[];
-      ollama_endpoint: string;
-      ollama_model: string | null;
-      openai_endpoint: string;
-      openai_model: string | null;
-      has_openai_key: boolean;
-      anthropic_endpoint: string;
-      anthropic_model: string | null;
-      has_anthropic_key: boolean;
-      claude_code_model: string;
+      claude_code_handoff_variant: "cli" | "desktop";
     }> => ipcRenderer.invoke("llm:getProviderConfig"),
-    setProvider: (
-      provider:
-        | "bundled"
-        | "ollama"
-        | "openai"
-        | "anthropic"
-        | "claude-code"
-        | "claude-code-handoff",
-    ): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("llm:setProvider", provider),
-    setBundledModel: (model: string): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("llm:setBundledModel", model),
-    setOllamaConfig: (opts: {
-      endpoint?: string;
-      model?: string | null;
-    }): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("llm:setOllamaConfig", opts),
-    setOpenAiConfig: (opts: {
-      endpoint?: string;
-      model?: string | null;
-    }): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("llm:setOpenAiConfig", opts),
-    setOpenAiKey: (key: string): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("llm:setOpenAiKey", key),
-    clearOpenAiKey: (): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("llm:clearOpenAiKey"),
-    setAnthropicConfig: (opts: {
-      endpoint?: string;
-      model?: string | null;
-    }): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("llm:setAnthropicConfig", opts),
-    setAnthropicKey: (key: string): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("llm:setAnthropicKey", key),
-    clearAnthropicKey: (): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("llm:clearAnthropicKey"),
     getCompanyKbStatus: (): Promise<CompanyKbStatus> =>
       ipcRenderer.invoke("llm:getCompanyKbStatus"),
     setCompanyKbPath: (folderPath: string): Promise<CompanyKbStatus> =>
@@ -935,108 +861,10 @@ const scribe = {
       message?: string;
       conflicted?: string[];
     }> => ipcRenderer.invoke("llm:pullKb"),
-    detectClaudeCode: (): Promise<{
-      installed: boolean;
-      authed: boolean;
-      version?: string;
-      error?: string;
-    }> => ipcRenderer.invoke("llm:detectClaudeCode"),
-    setClaudeCodeConfig: (opts: {
-      model?: string;
-    }): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("llm:setClaudeCodeConfig", opts),
     setClaudeCodeHandoffConfig: (opts: {
       variant?: "cli" | "desktop";
     }): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("llm:setClaudeCodeHandoffConfig", opts),
-    listClaudeCodeModels: (): Promise<string[]> =>
-      ipcRenderer.invoke("llm:listClaudeCodeModels"),
-    getUsageStats: (filter?: {
-      billingKind?: "subscription" | "metered";
-    }): Promise<{
-      meetings: number;
-      cost_usd: number;
-      input_tokens: number;
-      output_tokens: number;
-      cache_creation_input_tokens: number;
-      cache_read_input_tokens: number;
-      duration_ms: number;
-      num_turns: number;
-      max_single_cost_usd: number;
-      last_used_at_ms: number | null;
-    }> => ipcRenderer.invoke("llm:getUsageStats", filter),
-    detectOllama: (
-      endpoint?: string,
-    ): Promise<{
-      running: boolean;
-      endpoint: string;
-      error?: string;
-      models?: Array<{ name: string; size: number; modified_at: string }>;
-    }> => ipcRenderer.invoke("llm:detectOllama", endpoint),
-    detectOpenAi: (override?: {
-      endpoint?: string;
-      apiKey?: string | null;
-    }): Promise<{
-      ok: boolean;
-      endpoint: string;
-      error?: string;
-      models?: Array<{ id: string; owned_by?: string }>;
-    }> => ipcRenderer.invoke("llm:detectOpenAi", override),
-    detectAnthropic: (override?: {
-      endpoint?: string;
-      apiKey?: string | null;
-    }): Promise<{
-      ok: boolean;
-      endpoint: string;
-      error?: string;
-      models?: Array<{ id: string; display_name?: string }>;
-    }> => ipcRenderer.invoke("llm:detectAnthropic", override),
-
-    listBundledModels: (): Promise<
-      Array<{
-        id: string;
-        displayName: string;
-        approxSizeMb: number;
-        downloaded: boolean;
-        downloading?: { downloadedBytes: number; totalBytes: number | null };
-      }>
-    > => ipcRenderer.invoke("llm:listBundledModels"),
-    downloadBundledModel: (
-      model: string,
-    ): Promise<{ ok: boolean; alreadyRunning: boolean }> =>
-      ipcRenderer.invoke("llm:downloadBundledModel", model),
-    deleteBundledModel: (model: string): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("llm:deleteBundledModel", model),
-    onBundledDownloadProgress: (
-      cb: (payload: {
-        model: string;
-        downloadedBytes: number;
-        totalBytes: number | null;
-      }) => void,
-    ): (() => void) => {
-      const handler = (
-        _: unknown,
-        payload: {
-          model: string;
-          downloadedBytes: number;
-          totalBytes: number | null;
-        },
-      ) => cb(payload);
-      ipcRenderer.on("llm:bundled-download-progress", handler);
-      return () =>
-        ipcRenderer.removeListener("llm:bundled-download-progress", handler);
-    },
-    onBundledDownloadDone: (
-      cb: (payload: { model: string; ok: boolean; error?: string }) => void,
-    ): (() => void) => {
-      const handler = (
-        _: unknown,
-        payload: { model: string; ok: boolean; error?: string },
-      ) => cb(payload);
-      ipcRenderer.on("llm:bundled-download-done", handler);
-      return () =>
-        ipcRenderer.removeListener("llm:bundled-download-done", handler);
-    },
   },
 
   templates: {

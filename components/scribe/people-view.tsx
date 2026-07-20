@@ -27,13 +27,13 @@ import { SpeakerAvatar } from "./speaker-avatar";
 import { SampleAudioButton } from "./sample-audio-button";
 import { ViewHeader } from "./view-header";
 import { useT, type TranslateFn } from "@/lib/i18n";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Delete02Icon,
-  PencilEdit01Icon,
-  UserCheck01Icon,
-  UserMultipleIcon,
-} from "@hugeicons/core-free-icons";
+  Icon,
+  PenIcon,
+  TrashBinTrashIcon,
+  UserCheckIcon,
+  UsersGroupTwoRoundedIcon,
+} from "@/components/ui/icon";
 
 export function PeopleView() {
   const t = useT();
@@ -75,7 +75,7 @@ export function PeopleView() {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <ViewHeader
-        icon={UserMultipleIcon}
+        icon={UsersGroupTwoRoundedIcon}
         title={t("people.title")}
         subtitle={t("settings.voice.desc")}
         actions={
@@ -110,7 +110,7 @@ function EmptyState() {
   return (
     <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed bg-card/40 px-6 py-12 text-center">
       <div className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <HugeiconsIcon icon={UserMultipleIcon} className="size-5" />
+        <Icon icon={UsersGroupTwoRoundedIcon} className="size-5" />
       </div>
       <div className="text-sm font-medium">{t("people.empty.title")}</div>
       <div className="max-w-sm text-xs text-muted-foreground">
@@ -307,7 +307,7 @@ function PersonRow({
             "inline-flex bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
         )}
       >
-        <HugeiconsIcon icon={UserCheck01Icon} />
+        <Icon icon={UserCheckIcon} />
       </Button>
       <Button
         size="icon-xs"
@@ -317,7 +317,7 @@ function PersonRow({
         title={t("common.rename")}
         aria-label={t("common.rename")}
       >
-        <HugeiconsIcon icon={PencilEdit01Icon} />
+        <Icon icon={PenIcon} />
       </Button>
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogTrigger
@@ -331,7 +331,7 @@ function PersonRow({
               aria-label={t("common.delete")}
               className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
             >
-              <HugeiconsIcon icon={Delete02Icon} />
+              <Icon icon={TrashBinTrashIcon} />
             </Button>
           )}
         />

@@ -318,6 +318,8 @@ export const es: Dictionary = {
   "meet.lookingDocs": "Buscando archivos adjuntos…",
   "meet.transcriptBadge": "Transcripción",
   "claudeCode.menuItem": "Generar con Claude Code…",
+  "settings.ai.claudeCode.usage.title": "Uso",
+  "settings.ai.claudeCodeHandoff.title": "Generar notas con Claude Code",
   "claudeCode.title": "Generar con Claude Code",
   "claudeCode.desc":
     "Ejecuta la generación de notas en TU Claude Code (MCP scribe + skills + KB) para la mejor calidad. Pega el comando de abajo; las notas se escriben de vuelta en Scribe.",
@@ -557,15 +559,7 @@ export const es: Dictionary = {
   // Settings — proveedor de IA
   "settings.ai.title": "Motor de notas",
   "settings.ai.desc":
-    "Elige cómo Scribe redacta las notas de la reunión. «Integrado» se ejecuta totalmente en tu equipo; Ollama y OpenAI-compatible te permiten usar cualquier modelo local o remoto que siga su API.",
-  "settings.ai.provider": "Proveedor",
-  "settings.ai.provider.desc": "Motor activo para generar notas.",
-  "settings.ai.provider.bundled": "Integrado (local)",
-  "settings.ai.provider.ollama": "Ollama",
-  "settings.ai.provider.openai": "OpenAI-compatible",
-  "settings.ai.provider.anthropic": "API de Claude (clave Anthropic)",
-  "settings.ai.provider.claudeCode": "Claude Code (claude -p)",
-  "settings.ai.provider.claudeCodeHandoff": "Claude copiar (terminal / app)",
+    "Scribe no genera las notas dentro de la app. Al procesar una reunión se transcribe y luego se prepara un comando listo para ejecutar — ejecútalo en Claude Code (terminal o app de escritorio) o mediante el MCP scribe, y las notas se vuelven a escribir en Scribe.",
   "settings.ai.claudeCodeHandoff.desc":
     "No genera en la app: crea un comando listo para pegar en tu propio Claude Code (terminal o aplicación), donde el MCP de scribe y las skills del KB funcionan a máxima calidad. Al terminar, las notas se sincronizan automáticamente.",
   "settings.ai.claudeCodeHandoff.variant": "Tipo de comando",
@@ -577,50 +571,6 @@ export const es: Dictionary = {
   "settings.ai.claudeCodeHandoff.previewBtn": "Mostrar comando…",
   "settings.ai.claudeCodeHandoff.previewNoMeeting":
     "Selecciona una reunión primero",
-  "settings.ai.bundled.model": "Modelo",
-  "settings.ai.bundled.model.desc":
-    "Se guarda en ~/Library/Application Support/Scribe/models. Los modelos más grandes que el Gemma 3 (4B) por defecto deben descargarse explícitamente antes de usarse.",
-  "settings.ai.bundled.downloaded": "Descargado",
-  "settings.ai.bundled.download": "Descargar",
-  "settings.ai.bundled.downloading": "Descargando…",
-  "settings.ai.bundled.selected": "Seleccionado",
-  "settings.ai.bundled.select": "Seleccionar",
-  "settings.ai.bundled.notDownloadedHint":
-    "Descarga este modelo antes de generar notas con él.",
-  "settings.ai.bundled.downloadFailed": "Descarga fallida",
-  "settings.ai.bundled.delete": "Descargar del disco",
-  "settings.ai.bundled.deleteConfirm": "Confirmar",
-  "settings.ai.ollama.endpoint": "Endpoint",
-  "settings.ai.ollama.endpoint.desc":
-    "URL de tu servidor Ollama. Por defecto, la app local en el puerto 11434.",
-  "settings.ai.ollama.model": "Modelo",
-  "settings.ai.ollama.model.placeholder": "Seleccionar modelo",
-  "settings.ai.ollama.noModels":
-    "Sin modelos. Ejecuta `ollama pull <modelo>` y refresca.",
-  "settings.ai.openai.endpoint": "Endpoint",
-  "settings.ai.openai.endpoint.desc":
-    "URL base compatible con OpenAI. Funciona con OpenAI, LM Studio, vLLM, OpenRouter, Together, Groq, etc.",
-  "settings.ai.openai.apiKey": "Clave API",
-  "settings.ai.openai.apiKey.desc":
-    "Guardada localmente y cifrada con el llavero del sistema.",
-  "settings.ai.openai.apiKey.placeholder": "sk-…",
-  "settings.ai.openai.apiKey.saved": "Clave guardada",
-  "settings.ai.openai.model": "Modelo",
-  "settings.ai.openai.model.placeholder": "Seleccionar modelo",
-  "settings.ai.openai.noModels":
-    "Sin modelos. Verifica el endpoint y la clave, luego refresca.",
-  "settings.ai.anthropic.endpoint": "Endpoint",
-  "settings.ai.anthropic.endpoint.desc":
-    "URL base de la API de Anthropic. Por defecto: api.anthropic.com.",
-  "settings.ai.anthropic.apiKey": "Clave API",
-  "settings.ai.anthropic.apiKey.desc":
-    "Guardada localmente y cifrada con el llavero del sistema. Obtén una en console.anthropic.com.",
-  "settings.ai.anthropic.apiKey.placeholder": "sk-ant-…",
-  "settings.ai.anthropic.apiKey.saved": "Clave guardada",
-  "settings.ai.anthropic.model": "Modelo",
-  "settings.ai.anthropic.model.placeholder": "Seleccionar modelo",
-  "settings.ai.anthropic.noModels":
-    "Sin modelos. Verifica la clave y refresca.",
   "settings.ai.companyKb.label": "Base de conocimiento del equipo (Git)",
   "kbGate.title": "Elige una carpeta de base de conocimiento",
   "kbGate.desc":
@@ -640,25 +590,6 @@ export const es: Dictionary = {
   "settings.ai.companyKb.lastSync": "Última sincronización:",
   "settings.ai.companyKb.never": "nunca",
   "settings.ai.companyKb.errorPrefix": "Error:",
-  "settings.ai.claudeCode.status": "Estado del CLI",
-  "settings.ai.claudeCode.statusDesc":
-    "Ejecuta `claude -p` usando el CLI local de Claude Code bajo tu suscripción Pro/Max. Sin clave API y sin facturación por token — el uso descuenta de la cuota de suscripción (hasta el 15 de junio de 2026; después, de un fondo separado de 100 $/mes a tarifa API).",
-  "settings.ai.claudeCode.notInstalled":
-    "CLI claude no encontrado en PATH. Instala Claude Code primero.",
-  "settings.ai.claudeCode.notAuthed":
-    "CLI claude encontrado pero sin sesión iniciada. Ejecuta `claude login` en una terminal.",
-  "settings.ai.claudeCode.ready": "Listo",
-  "settings.ai.claudeCode.model": "Modelo",
-  "settings.ai.claudeCode.askOption": "Preguntar cada vez",
-  "settings.ai.claudeCode.askDesc":
-    "Elige un modelo antes de cada generación. Útil si quieres usar Haiku para standups y Opus para reuniones estratégicas sin cambiar los ajustes cada vez.",
-  "settings.ai.claudeCode.kbDesc":
-    "Ruta absoluta a una carpeta que el CLI puede leer. Se pasa como `--add-dir`. Déjalo vacío para no dar acceso adicional al sistema de archivos.",
-  "settings.ai.claudeCode.usage.title": "Uso",
-  "settings.ai.claudeCode.usage.desc":
-    "Totales acumulados de todas las reuniones procesadas con Claude Code. El coste es el valor equivalente a la API que reporta el CLI — bajo tu suscripción Max activa se absorbe; tras el 15 de junio de 2026 sale del fondo de créditos programáticos.",
-  "settings.ai.claudeCode.usage.emptyDesc":
-    "Aún no se ha procesado ninguna reunión con este proveedor.",
   "settings.ai.test": "Probar conexión",
   "settings.ai.test.ok": "Conectado",
   "settings.ai.test.fail": "Fallo de conexión",
@@ -844,15 +775,6 @@ export const es: Dictionary = {
   "usage.tip.duration": "Duración: {value}s",
   "usage.tip.session": "Sesión: {value}",
 
-  // Claude Code usage stats (settings)
-  "settings.ai.claudeCode.usage.meetings": "Reuniones",
-  "settings.ai.claudeCode.usage.tokens": "Tokens entrada / salida",
-  "settings.ai.claudeCode.usage.cacheRead": "Lectura de caché",
-  "settings.ai.claudeCode.usage.cost": "Coste (equiv. API)",
-  "settings.ai.claudeCode.usage.avg": "Media / reunión",
-  "settings.ai.claudeCode.usage.totalTime": "Tiempo total",
-  "settings.ai.claudeCode.usage.lastRun": "Última ejecución",
-
   // Relative time
   "time.justNow": "ahora mismo",
   "time.minAgo": "hace {value} min",
@@ -1005,11 +927,6 @@ export const es: Dictionary = {
   "eventPopover.openNotes": "Abrir notas",
   "eventPopover.noRecording": "Aún no hay grabación de Scribe vinculada.",
 
-  // Anthropic model picker
-  "modelPicker.required": "· obligatorio",
-  "modelPicker.placeholder": "Elegir un modelo…",
-  "modelPicker.default": "{model} (predeterminado)",
-
   // Voice tagging panel
   "voicePanel.unknownOne": "{count} voz desconocida",
   "voicePanel.unknownMany": "{count} voces desconocidas",
@@ -1042,6 +959,8 @@ export const es: Dictionary = {
   "header.flow.process.confirm": "Procesar",
   "header.dialog.template": "Plantilla de notas",
   "header.dialog.templateDefault": "Predeterminada",
+  "templates.defaultBadge": "predeterminada",
+  "templates.manage": "Gestionar plantillas…",
   "header.dialog.speakerCount": "Número de hablantes",
   "header.dialog.detected": "· detectados actualmente: {count}",
   "header.dialog.speakerCountPlaceholder": "p. ej. 9",

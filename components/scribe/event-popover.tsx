@@ -12,17 +12,17 @@ import type { CalendarEventRow, MeetDocAttachment } from "@/lib/scribe-global";
 import { useScribe } from "@/lib/store";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Calendar03Icon,
-  Edit02Icon,
-  Link04Icon,
-  LinkSquare01Icon,
-  Loading03Icon,
-  Location01Icon,
-  UserGroupIcon,
-  Video01Icon,
-} from "@hugeicons/core-free-icons";
+  Icon,
+  CalendarIcon,
+  LinkIcon,
+  MapPointIcon,
+  PenIcon,
+  RestartIcon,
+  SquareArrowRightUpIcon,
+  UsersGroupRoundedIcon,
+  VideocameraIcon,
+} from "@/components/ui/icon";
 
 interface EventPopoverProps {
   event: CalendarEventRow;
@@ -161,25 +161,25 @@ function EventDetail({
                 "dark:text-emerald-400",
               )}
             >
-              <HugeiconsIcon icon={Edit02Icon} className="size-2.5" />
+              <Icon icon={PenIcon} className="size-2.5" />
               {t("status.recorded")}
             </Badge>
           )}
         </div>
         <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
-          <HugeiconsIcon icon={Calendar03Icon} className="size-3" />
+          <Icon icon={CalendarIcon} className="size-3" />
           {formatEventWhen(event)}
         </div>
       </header>
 
       <div className="flex flex-col gap-3 px-4 py-3 text-[12.5px]">
         {event.location && (
-          <Row icon={Location01Icon}>
+          <Row icon={MapPointIcon}>
             <span className="leading-snug">{event.location}</span>
           </Row>
         )}
         {event.hangout_link && (
-          <Row icon={Link04Icon}>
+          <Row icon={LinkIcon}>
             <a
               href={event.hangout_link}
               target="_blank"
@@ -191,7 +191,7 @@ function EventDetail({
           </Row>
         )}
         {attendees.length > 0 && (
-          <Row icon={UserGroupIcon}>
+          <Row icon={UsersGroupRoundedIcon}>
             <div className="flex flex-wrap gap-1">
               {attendees.slice(0, 6).map((a, i) => (
                 <Badge
@@ -239,8 +239,8 @@ function EventDetail({
                   "hover:bg-accent disabled:opacity-50",
                 )}
               >
-                <HugeiconsIcon
-                  icon={meetImporting ? Loading03Icon : Video01Icon}
+                <Icon
+                  icon={meetImporting ? RestartIcon : VideocameraIcon}
                   className={cn(
                     "size-3.5 shrink-0",
                     meetImporting && "animate-spin",
@@ -274,7 +274,7 @@ function EventDetail({
               onClose();
             }}
           >
-            <HugeiconsIcon icon={Edit02Icon} className="size-3.5" />
+            <Icon icon={PenIcon} className="size-3.5" />
             {t("eventPopover.openNotes")}
           </Button>
         ) : event.hangout_link ? (
@@ -285,8 +285,8 @@ function EventDetail({
             disabled={meetImporting}
             onClick={() => void fetchMeetTranscript()}
           >
-            <HugeiconsIcon
-              icon={meetImporting ? Loading03Icon : Video01Icon}
+            <Icon
+              icon={meetImporting ? RestartIcon : VideocameraIcon}
               className={cn("size-3.5", meetImporting && "animate-spin")}
             />
             {meetImporting ? t("meet.fetching") : t("meet.fetchTranscript")}
@@ -310,7 +310,7 @@ function EventDetail({
               />
             }
           >
-            <HugeiconsIcon icon={LinkSquare01Icon} className="size-3" />
+            <Icon icon={SquareArrowRightUpIcon} className="size-3" />
             {t("event.join")}
           </Button>
         )}
@@ -323,14 +323,14 @@ function Row({
   icon,
   children,
 }: {
-  icon?: typeof Calendar03Icon;
+  icon?: typeof CalendarIcon;
   children: React.ReactNode;
 }) {
   return (
     <div className="flex gap-2">
       <div className="mt-0.5 w-3.5 shrink-0">
         {icon && (
-          <HugeiconsIcon
+          <Icon
             icon={icon}
             className="size-3.5 text-muted-foreground"
           />

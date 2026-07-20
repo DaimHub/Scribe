@@ -4,13 +4,13 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useScribe } from "@/lib/store";
 import { useT } from "@/lib/i18n";
 import { Input } from "@/components/ui/input";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  ArrowDown01Icon,
-  ArrowUp01Icon,
+  Icon,
+  AltArrowDownIcon,
+  AltArrowUpIcon,
   Cancel01Icon,
-  Search01Icon,
-} from "@hugeicons/core-free-icons";
+  MagniferIcon,
+} from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import {
   clearFind,
@@ -126,8 +126,8 @@ export function FindBar() {
       // button and the traffic lights. Same right margin as the toasts.
       className="pointer-events-auto absolute right-4 top-16 z-50 flex w-[min(24rem,calc(100vw-2rem))] items-center gap-1 rounded-2xl border bg-card/95 p-1.5 pl-3 shadow-2xl ring-1 ring-black/5 backdrop-blur-md animate-in fade-in-0 slide-in-from-top-2 duration-150"
     >
-      <HugeiconsIcon
-        icon={Search01Icon}
+      <Icon
+        icon={MagniferIcon}
         className="size-3.5 shrink-0 text-muted-foreground"
         aria-hidden
       />
@@ -178,7 +178,7 @@ export function FindBar() {
           onClick={() => findPrev()}
           className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
         >
-          <HugeiconsIcon icon={ArrowUp01Icon} className="size-3.5" />
+          <Icon icon={AltArrowUpIcon} className="size-3.5" />
         </button>
         <button
           type="button"
@@ -188,7 +188,7 @@ export function FindBar() {
           onClick={() => findNext()}
           className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
         >
-          <HugeiconsIcon icon={ArrowDown01Icon} className="size-3.5" />
+          <Icon icon={AltArrowDownIcon} className="size-3.5" />
         </button>
         <button
           type="button"
@@ -197,7 +197,7 @@ export function FindBar() {
           onClick={close}
           className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
-          <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+          <Icon icon={Cancel01Icon} className="size-3.5" />
         </button>
       </div>
     </div>

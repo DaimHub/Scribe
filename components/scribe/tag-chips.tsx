@@ -11,12 +11,12 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  Icon,
   Cancel01Icon,
   PlusSignIcon,
-  SparklesIcon,
-} from "@hugeicons/core-free-icons";
+  StarsIcon,
+} from "@/components/ui/icon";
 
 export function TagChips({ meetingId }: { meetingId: string }) {
   const tagsById = useScribe((s) => s.meetingTagsById);
@@ -73,7 +73,7 @@ export function TagChips({ meetingId }: { meetingId: string }) {
               {...props}
               className="inline-flex h-6 items-center gap-1 rounded-full border border-dashed px-2 text-[11px] text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
             >
-              <HugeiconsIcon icon={PlusSignIcon} className="size-2.5" />
+              <Icon icon={PlusSignIcon} className="size-2.5" />
               {t("header.addTag")}
             </button>
           )}
@@ -150,7 +150,7 @@ export function TagPill({
       title={tag.auto ? t("tagChips.autoFromNotes") : undefined}
     >
       {tag.auto ? (
-        <HugeiconsIcon icon={SparklesIcon} className="size-2.5 opacity-80" />
+        <Icon icon={StarsIcon} className="size-2.5 opacity-80" />
       ) : (
         <span
           className="size-1.5 rounded-full"
@@ -165,7 +165,7 @@ export function TagPill({
           aria-label={t("tagChips.remove", { name: tag.name })}
           className="inline-flex size-3.5 items-center justify-center rounded-full text-current opacity-0 transition-opacity hover:bg-current/15 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/40"
         >
-          <HugeiconsIcon icon={Cancel01Icon} className="size-2.5" />
+          <Icon icon={Cancel01Icon} className="size-2.5" />
         </button>
       )}
     </Badge>

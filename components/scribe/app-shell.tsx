@@ -1,5 +1,11 @@
 "use client";
 
+// Side-effect import: installs `window.scribe` when running in a plain browser —
+// the real main process if `npm run dev` is up, else fixtures (dev only, no-op
+// under Electron). Must stay above the imports below so the bridge exists before
+// any of them reach for it. See lib/scribe-dev-bridge.ts.
+import "@/lib/scribe-dev-bridge";
+
 import { lazy, Suspense, useCallback, useEffect, useRef } from "react";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ScribeSidebar } from "./sidebar";
@@ -15,12 +21,12 @@ import { DiffPanel } from "./diff-panel";
 import { ViewErrorBoundary } from "./error-boundary";
 import { useScribe, workspaceTabKey } from "@/lib/store";
 import { findNext, findPrev } from "@/lib/find";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  AlertCircleIcon,
+  Icon,
   Cancel01Icon,
-  UserCheck01Icon,
-} from "@hugeicons/core-free-icons";
+  DangerCircleIcon,
+  UserCheckIcon,
+} from "@/components/ui/icon";
 import type { AutoLinkToastState } from "@/lib/store";
 import { I18nProvider, useT } from "@/lib/i18n";
 import { KbGitStatusProvider } from "@/lib/kb-git-status";
@@ -182,7 +188,7 @@ function NoticeCard({
         className="flex size-8 shrink-0 items-center justify-center rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400"
         aria-hidden
       >
-        <HugeiconsIcon icon={AlertCircleIcon} className="size-4" />
+        <Icon icon={DangerCircleIcon} className="size-4" />
       </div>
 
       <div className="min-w-0 flex-1 pt-0.5">
@@ -207,7 +213,7 @@ function NoticeCard({
         aria-label={dismissLabel}
         className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >
-        <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+        <Icon icon={Cancel01Icon} className="size-3.5" />
       </button>
     </div>
   );
@@ -331,7 +337,7 @@ function AutoLinkToastView({
           className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
           aria-hidden
         >
-          <HugeiconsIcon icon={UserCheck01Icon} className="size-4" />
+          <Icon icon={UserCheckIcon} className="size-4" />
         </div>
 
         <div className="min-w-0 flex-1 pt-0.5">
@@ -357,7 +363,7 @@ function AutoLinkToastView({
           aria-label={t("common.dismiss")}
           className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
-          <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+          <Icon icon={Cancel01Icon} className="size-3.5" />
         </button>
       </div>
     </div>
@@ -553,7 +559,7 @@ function ErrorToast({
           className="flex size-8 shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive"
           aria-hidden
         >
-          <HugeiconsIcon icon={AlertCircleIcon} className="size-4" />
+          <Icon icon={DangerCircleIcon} className="size-4" />
         </div>
 
         <div className="min-w-0 flex-1 pt-0.5">
@@ -571,7 +577,7 @@ function ErrorToast({
           aria-label={t("toast.dismissError")}
           className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
-          <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+          <Icon icon={Cancel01Icon} className="size-3.5" />
         </button>
       </div>
     </div>

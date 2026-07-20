@@ -4,13 +4,13 @@ import { useEffect, useMemo, useState } from "react";
 import { useScribe } from "@/lib/store";
 import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  Icon,
   Cancel01Icon,
-  GitCommitIcon,
-  Note01Icon,
-  SourceCodeIcon,
-} from "@hugeicons/core-free-icons";
+  CodeIcon,
+  HistoryIcon,
+  NotesIcon,
+} from "@/components/ui/icon";
 import type { KbDiff } from "@/lib/scribe-global";
 import {
   GitStatusBadge,
@@ -120,8 +120,8 @@ export function DiffPanel() {
       <div className="flex flex-col gap-1 border-b px-3 py-2">
         <div className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-1.5 text-xs font-semibold tracking-tight">
-            <HugeiconsIcon
-              icon={GitCommitIcon}
+            <Icon
+              icon={HistoryIcon}
               className="size-3.5 text-muted-foreground"
             />
             {t("git.changes")}
@@ -133,13 +133,13 @@ export function DiffPanel() {
             aria-label={t("diff.close")}
             title={t("diff.close")}
           >
-            <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+            <Icon icon={Cancel01Icon} className="size-3.5" />
           </Button>
         </div>
         {target && (
           <div className="flex min-w-0 items-center gap-1.5">
-            <HugeiconsIcon
-              icon={target.kind === "doc" ? SourceCodeIcon : Note01Icon}
+            <Icon
+              icon={target.kind === "doc" ? CodeIcon : NotesIcon}
               className="size-3 shrink-0 opacity-70"
             />
             <span

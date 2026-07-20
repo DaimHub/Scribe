@@ -8,12 +8,12 @@ import {
   type FocusEvent,
   type KeyboardEvent,
 } from "react";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  Icon,
   Cancel01Icon,
-  UserAdd01Icon,
-  UserEdit01Icon,
-} from "@hugeicons/core-free-icons";
+  PenNewSquareIcon,
+  UserPlusIcon,
+} from "@/components/ui/icon";
 import type {
   MeetingAttendee,
   PendingReviewSpeaker,
@@ -139,7 +139,7 @@ export function VoiceTaggingPanelContent({
           className="rounded-md p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           aria-label={t("voicePanel.close")}
         >
-          <HugeiconsIcon icon={Cancel01Icon} className="size-3" />
+          <Icon icon={Cancel01Icon} className="size-3" />
         </button>
       </div>
       {loading ? (
@@ -615,7 +615,7 @@ function PendingRow({
                     }
                     className={cn(editing && "bg-accent")}
                   >
-                    <HugeiconsIcon icon={UserEdit01Icon} />
+                    <Icon icon={PenNewSquareIcon} />
                   </Button>
                   <SampleAudioButton
                     filePath={speaker.sample_clip_path}
@@ -636,7 +636,7 @@ function PendingRow({
                   disabled={acting}
                   className="gap-1.5"
                 >
-                  <HugeiconsIcon icon={UserAdd01Icon} className="size-3.5" />
+                  <Icon icon={UserPlusIcon} className="size-3.5" />
                   {t("voicePanel.createContact", { query: query.trim() })}
                 </Button>
               ) : (
@@ -649,7 +649,7 @@ function PendingRow({
                 disabled={acting}
                 className="text-xs text-muted-foreground"
               >
-                <HugeiconsIcon icon={Cancel01Icon} className="size-3" />
+                <Icon icon={Cancel01Icon} className="size-3" />
                 {t("voicePanel.notSpeaker")}
               </Button>
             </div>

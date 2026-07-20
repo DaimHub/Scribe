@@ -13,13 +13,13 @@ import { useScribe } from "@/lib/store";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { LINKED_BADGE, REVIEW_BADGE } from "@/lib/status-color";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  AlertCircleIcon,
-  ArrowDown01Icon,
-  CheckmarkCircle02Icon,
-  UserAdd01Icon,
-} from "@hugeicons/core-free-icons";
+  Icon,
+  AltArrowDownIcon,
+  CheckCircleIcon,
+  DangerCircleIcon,
+  UserPlusIcon,
+} from "@/components/ui/icon";
 
 interface Props {
   meetingId: string;
@@ -58,7 +58,7 @@ export function SpeakersChip({ meetingId, speakers, max = 3 }: Props) {
           onClick={openPopover}
           className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-sm text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
         >
-          <HugeiconsIcon icon={UserAdd01Icon} className="size-3.5" />
+          <Icon icon={UserPlusIcon} className="size-3.5" />
           {t("header.tagVoices")}
         </PopoverTrigger>
         <PopoverContent
@@ -107,7 +107,7 @@ export function SpeakersChip({ meetingId, speakers, max = 3 }: Props) {
                 : t("speakersChip.needReviewMany", { count: reviewCount })
             }
           >
-            <HugeiconsIcon icon={AlertCircleIcon} className="size-3" />
+            <Icon icon={DangerCircleIcon} className="size-3" />
             {reviewCount}
           </span>
         ) : linkedCount > 0 ? (
@@ -121,12 +121,12 @@ export function SpeakersChip({ meetingId, speakers, max = 3 }: Props) {
               total: speakers.length,
             })}
           >
-            <HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" />
+            <Icon icon={CheckCircleIcon} className="size-3" />
             {linkedCount}
           </span>
         ) : null}
-        <HugeiconsIcon
-          icon={ArrowDown01Icon}
+        <Icon
+          icon={AltArrowDownIcon}
           className="size-3.5 text-muted-foreground transition-transform group-data-[popup-open]:rotate-180"
         />
       </PopoverTrigger>

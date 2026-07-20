@@ -15,16 +15,16 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { useT, type TranslateFn } from "@/lib/i18n";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  Icon,
+  CalendarIcon,
   Cancel01Icon,
-  Calendar03Icon,
+  ChartSquareIcon,
+  ChecklistMinimalisticIcon,
+  MagniferIcon,
   PlusSignIcon,
-  TaskDone01Icon,
-  Search01Icon,
   UserCircleIcon,
-  Analytics01Icon,
-} from "@hugeicons/core-free-icons";
+} from "@/components/ui/icon";
 import {
   FilterPill,
   PriorityBars,
@@ -231,7 +231,7 @@ export function TasksView() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <ViewHeader icon={TaskDone01Icon} title={t("tasks.title")}>
+      <ViewHeader icon={ChecklistMinimalisticIcon} title={t("tasks.title")}>
         <div className="mt-5">
           <ToggleGroup
             value={filter}
@@ -293,7 +293,7 @@ export function TasksView() {
           </FilterPill>
 
           <FilterPill
-            icon={Analytics01Icon}
+            icon={ChartSquareIcon}
             active={priority !== "all"}
             label={
               priority === "all"
@@ -316,7 +316,7 @@ export function TasksView() {
           </FilterPill>
 
           <FilterPill
-            icon={Calendar03Icon}
+            icon={CalendarIcon}
             active={due !== "all"}
             label={due === "all" ? t("tasks.filter.due") : dueFilterLabel(due, t)}
             onClear={() => setDue("all")}
@@ -355,8 +355,8 @@ export function TasksView() {
           )}
 
           <div className="relative ml-auto">
-            <HugeiconsIcon
-              icon={Search01Icon}
+            <Icon
+              icon={MagniferIcon}
               className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
             />
             <Input
@@ -379,7 +379,7 @@ export function TasksView() {
             className="h-9 text-sm"
           />
           <Button onClick={() => void onAdd()} disabled={!newText.trim()}>
-            <HugeiconsIcon icon={PlusSignIcon} className="size-3.5" />
+            <Icon icon={PlusSignIcon} className="size-3.5" />
             {t("common.add")}
           </Button>
         </div>
@@ -507,7 +507,7 @@ function NoResults({ onReset }: { onReset: () => void }) {
   return (
     <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed bg-muted/20 px-6 py-16 text-center">
       <div className="flex size-11 items-center justify-center rounded-2xl border text-muted-foreground">
-        <HugeiconsIcon icon={Search01Icon} className="size-5" />
+        <Icon icon={MagniferIcon} className="size-5" />
       </div>
       <div className="text-sm font-semibold">{t("tasks.empty.title")}</div>
       <div className="max-w-xs text-[12px] text-muted-foreground">
@@ -634,7 +634,7 @@ function PersonalTaskItem({
               isOverdue(task.due_at_ms, !!task.done) && "text-destructive",
             )}
           >
-            <HugeiconsIcon icon={Calendar03Icon} className="size-3" />
+            <Icon icon={CalendarIcon} className="size-3" />
             {formatDueShort(task.due_at_ms)}
           </span>
         )}
@@ -646,7 +646,7 @@ function PersonalTaskItem({
         aria-label={t("tasks.delete")}
         className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
       >
-        <HugeiconsIcon icon={Cancel01Icon} className="size-3" />
+        <Icon icon={Cancel01Icon} className="size-3" />
       </Button>
     </li>
   );
@@ -718,7 +718,7 @@ function MeetingTaskItem({
             className="inline-flex items-center gap-1 hover:text-foreground hover:underline"
             title={t("tasks.openMeeting")}
           >
-            <HugeiconsIcon icon={Calendar03Icon} className="size-3" />
+            <Icon icon={CalendarIcon} className="size-3" />
             {task.meeting_title}
           </button>
           <span>·</span>
@@ -738,7 +738,7 @@ function MeetingTaskItem({
               )}
             >
               <span>·</span>
-              <HugeiconsIcon icon={Calendar03Icon} className="size-3" />
+              <Icon icon={CalendarIcon} className="size-3" />
               {formatDueShort(task.due_at_ms)}
             </span>
           )}

@@ -4,10 +4,64 @@ import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
 
 import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { UnfoldMoreIcon, Tick02Icon, ArrowUp01Icon, ArrowDown01Icon } from "@hugeicons/core-free-icons"
+import {
+  Icon,
+  AltArrowDownIcon,
+  AltArrowUpIcon,
+  Tick02Icon,
+} from "@/components/ui/icon";
 
-const Select = SelectPrimitive.Root
+/**
+ * base-ui's SelectValue resolves the closed-trigger label ONLY through the
+ * Root `items` prop — without it the trigger renders the serialized raw value
+ * ("builtin:general" instead of "General meeting"). Radix mirrored the
+ * selected ItemText automatically, so call sites written against the Radix
+ * version of this wrapper never pass `items`. Derive them from the JSX
+ * children (the `<SelectItem value>label</SelectItem>` declarations) so every
+ * call site gets correct labels centrally; an explicit `items` prop wins.
+ */
+function collectItemsFromChildren(
+  children: React.ReactNode,
+  acc: Array<{ value: unknown; label: React.ReactNode }>,
+): void {
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child)) return
+    if (child.type === SelectItem) {
+      const {
+        value,
+        label,
+        children: itemChildren,
+      } = child.props as SelectPrimitive.Item.Props
+      // value defaults to null in base-ui; a null-valued item is its
+      // legitimate "empty selection" entry, so keep that mapping here.
+      acc.push({ value: value ?? null, label: label ?? itemChildren })
+      return
+    }
+    const childProps = child.props as { children?: React.ReactNode }
+    // Descend through Trigger/Content/Group/fragments/arrays. Render-prop
+    // children (e.g. SelectValue's function form) can't be walked without
+    // invoking them — skip those subtrees.
+    if (
+      childProps?.children != null &&
+      typeof childProps.children !== "function"
+    ) {
+      collectItemsFromChildren(childProps.children, acc)
+    }
+  })
+}
+
+function Select<Value, Multiple extends boolean | undefined = false>(
+  props: SelectPrimitive.Root.Props<Value, Multiple>,
+) {
+  const { items, children } = props
+  const resolvedItems = React.useMemo(() => {
+    if (items) return items
+    const acc: Array<{ value: unknown; label: React.ReactNode }> = []
+    collectItemsFromChildren(children, acc)
+    return acc.length > 0 ? acc : undefined
+  }, [items, children])
+  return <SelectPrimitive.Root {...props} items={resolvedItems} />
+}
 
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   return (
@@ -50,7 +104,7 @@ function SelectTrigger({
       {children}
       <SelectPrimitive.Icon
         render={
-          <HugeiconsIcon icon={UnfoldMoreIcon} strokeWidth={2} className="pointer-events-none size-4 text-muted-foreground" />
+          <Icon icon={AltArrowDownIcon} strokeWidth={2} className="pointer-events-none size-4 text-muted-foreground" />
         }
       />
     </SelectPrimitive.Trigger>
@@ -134,7 +188,7 @@ function SelectItem({
           <span className="pointer-events-none absolute right-2 flex size-4 items-center justify-center" />
         }
       >
-        <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="pointer-events-none" />
+        <Icon icon={Tick02Icon} strokeWidth={2} className="pointer-events-none" />
       </SelectPrimitive.ItemIndicator>
     </SelectPrimitive.Item>
   )
@@ -169,7 +223,7 @@ function SelectScrollUpButton({
       )}
       {...props}
     >
-      <HugeiconsIcon icon={ArrowUp01Icon} strokeWidth={2} />
+      <Icon icon={AltArrowUpIcon} strokeWidth={2} />
     </SelectPrimitive.ScrollUpArrow>
   )
 }
@@ -187,7 +241,7 @@ function SelectScrollDownButton({
       )}
       {...props}
     >
-      <HugeiconsIcon icon={ArrowDown01Icon} strokeWidth={2} />
+      <Icon icon={AltArrowDownIcon} strokeWidth={2} />
     </SelectPrimitive.ScrollDownArrow>
   )
 }

@@ -10,13 +10,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  FlashIcon,
-  Folder01Icon,
+  Icon,
+  BoltIcon,
+  FolderIcon,
   RecordIcon,
-  Video01Icon,
-} from "@hugeicons/core-free-icons";
+  VideocameraIcon,
+} from "@/components/ui/icon";
 import { useT } from "@/lib/i18n";
 
 /**
@@ -65,8 +65,8 @@ export function StartScribeButton() {
         }}
         disabled={isBusy}
       >
-        <HugeiconsIcon
-          icon={isRecording ? RecordIcon : FlashIcon}
+        <Icon
+          icon={isRecording ? RecordIcon : BoltIcon}
           className={cn("size-3.5", isRecording && "animate-pulse")}
         />
         {label}
@@ -84,7 +84,7 @@ export function StartScribeButton() {
         className="h-8 gap-1.5 [-webkit-app-region:no-drag]"
         onClick={() => void chooseKbFolder()}
       >
-        <HugeiconsIcon icon={Folder01Icon} className="size-3.5" />
+        <Icon icon={FolderIcon} className="size-3.5" />
         {t("kbGate.chooseFolder")}
       </Button>
     );
@@ -100,7 +100,7 @@ export function StartScribeButton() {
         className="h-8 gap-1.5 [-webkit-app-region:no-drag]"
         onClick={() => setActiveSection("calendar")}
       >
-        <HugeiconsIcon icon={Video01Icon} className="size-3.5" />
+        <Icon icon={VideocameraIcon} className="size-3.5" />
         {t("recording.importMeet")}
       </Button>
     );
@@ -116,7 +116,7 @@ export function StartScribeButton() {
           "h-8 gap-1.5 [-webkit-app-region:no-drag]",
         )}
       >
-        <HugeiconsIcon icon={FlashIcon} className="size-3.5" />
+        <Icon icon={BoltIcon} className="size-3.5" />
         {label}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">

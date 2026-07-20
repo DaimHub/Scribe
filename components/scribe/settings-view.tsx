@@ -66,7 +66,6 @@ import {
 } from "@/components/ui/select";
 import { ConfirmDialog } from "./confirm-dialog";
 import { useSampleClipUrl } from "@/lib/voice-clip";
-import { BundledModelsList } from "./bundled-models-list";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -76,28 +75,28 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  AiBrain03Icon,
-  Bug01Icon,
-  Calendar03Icon,
+  Icon,
+  BugIcon,
+  CalendarIcon,
   Cancel01Icon,
-  CheckmarkCircle02Icon,
-  Delete02Icon,
-  FolderLibraryIcon,
-  HelpCircleIcon,
-  InformationCircleIcon,
-  MagicWandIcon,
-  Mic01Icon,
-  PaintBoardIcon,
+  CheckCircleIcon,
+  CpuBoltIcon,
+  FolderWithFilesIcon,
+  InfoCircleIcon,
+  MagicStickIcon,
+  MicrophoneIcon,
+  PaletteIcon,
   PauseIcon,
   PlayIcon,
-  PuzzleIcon,
-  Refresh01Icon,
-  Settings01Icon,
-  UserMultipleIcon,
-  VoiceIdIcon,
-} from "@hugeicons/core-free-icons";
+  PlugCircleIcon,
+  QuestionCircleIcon,
+  RefreshIcon,
+  SettingsIcon,
+  TrashBinTrashIcon,
+  UserSpeakIcon,
+  UsersGroupTwoRoundedIcon,
+} from "@/components/ui/icon";
 
 type SectionKey =
   | "general"
@@ -116,7 +115,7 @@ interface SectionDef {
   key: SectionKey;
   labelKey: TranslationKey;
   descriptionKey: TranslationKey;
-  icon: typeof Settings01Icon;
+  icon: typeof SettingsIcon;
 }
 
 const SECTIONS: SectionDef[] = [
@@ -124,67 +123,67 @@ const SECTIONS: SectionDef[] = [
     key: "general",
     labelKey: "settings.section.general",
     descriptionKey: "settings.section.general.desc",
-    icon: Settings01Icon,
+    icon: SettingsIcon,
   },
   {
     key: "appearance",
     labelKey: "settings.section.appearance",
     descriptionKey: "settings.section.appearance.desc",
-    icon: PaintBoardIcon,
+    icon: PaletteIcon,
   },
   {
     key: "transcription",
     labelKey: "settings.section.transcription",
     descriptionKey: "settings.section.transcription.desc",
-    icon: Mic01Icon,
+    icon: MicrophoneIcon,
   },
   {
     key: "ai",
     labelKey: "settings.section.ai",
     descriptionKey: "settings.section.ai.desc",
-    icon: AiBrain03Icon,
+    icon: CpuBoltIcon,
   },
   {
     key: "company-kb",
     labelKey: "settings.section.companyKb",
     descriptionKey: "settings.section.companyKb.desc",
-    icon: FolderLibraryIcon,
+    icon: FolderWithFilesIcon,
   },
   {
     key: "templates",
     labelKey: "settings.section.templates",
     descriptionKey: "settings.section.templates.desc",
-    icon: MagicWandIcon,
+    icon: MagicStickIcon,
   },
   {
     key: "speakers",
     labelKey: "settings.section.speakers",
     descriptionKey: "settings.section.speakers.desc",
-    icon: VoiceIdIcon,
+    icon: UserSpeakIcon,
   },
   {
     key: "voice-library",
     labelKey: "settings.section.voiceLibrary",
     descriptionKey: "settings.section.voiceLibrary.desc",
-    icon: UserMultipleIcon,
+    icon: UsersGroupTwoRoundedIcon,
   },
   {
     key: "calendar",
     labelKey: "settings.section.calendar",
     descriptionKey: "settings.section.calendar.desc",
-    icon: Calendar03Icon,
+    icon: CalendarIcon,
   },
   {
     key: "claude-mcp",
     labelKey: "settings.section.claudeMcp",
     descriptionKey: "settings.section.claudeMcp.desc",
-    icon: PuzzleIcon,
+    icon: PlugCircleIcon,
   },
   {
     key: "about",
     labelKey: "settings.section.about",
     descriptionKey: "settings.section.about.desc",
-    icon: InformationCircleIcon,
+    icon: InfoCircleIcon,
   },
 ];
 
@@ -280,7 +279,7 @@ export function SettingsView() {
                     : "text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
                 )}
               >
-                <HugeiconsIcon
+                <Icon
                   icon={s.icon}
                   className={cn(
                     "size-4 shrink-0",
@@ -319,7 +318,7 @@ export function SettingsView() {
               title={`${t("common.close")} (Esc)`}
               className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <HugeiconsIcon icon={Cancel01Icon} className="size-4" />
+              <Icon icon={Cancel01Icon} className="size-4" />
             </button>
           </header>
 
@@ -394,63 +393,6 @@ function FieldRow({
       </div>
       <div className="flex shrink-0 items-center gap-2">{children}</div>
     </div>
-  );
-}
-
-/** API-key field shared by the OpenAI and Anthropic provider cards: shows a
- *  masked "saved" state with a Clear button, or a password input + Save. */
-function ApiKeyField({
-  label,
-  description,
-  placeholder,
-  savedLabel,
-  hasKey,
-  justSaved,
-  draft,
-  setDraft,
-  onSave,
-  onClear,
-}: {
-  label: string;
-  description: string;
-  placeholder: string;
-  savedLabel: string;
-  hasKey: boolean;
-  justSaved: boolean;
-  draft: string;
-  setDraft: (v: string) => void;
-  onSave: () => void;
-  onClear: () => void;
-}) {
-  const t = useT();
-  return (
-    <FieldRow label={label} description={description}>
-      {hasKey && !draft ? (
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-muted-foreground">
-            {justSaved ? savedLabel : "••••••••"}
-          </span>
-          <Button size="sm" variant="outline" onClick={onClear}>
-            {t("settings.ai.clear")}
-          </Button>
-        </div>
-      ) : (
-        <div className="flex items-center gap-2">
-          <Input
-            type="password"
-            className="w-56"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder={placeholder}
-            spellCheck={false}
-            autoCapitalize="off"
-          />
-          <Button size="sm" onClick={onSave} disabled={!draft}>
-            {t("settings.ai.save")}
-          </Button>
-        </div>
-      )}
-    </FieldRow>
   );
 }
 
@@ -1387,93 +1329,23 @@ function StatusLabel({ state }: { state: InstallState }) {
 }
 
 // ---------------------------------------------------------------------------
-// AI provider — pick where notes/summaries are generated
+// AI notes — generation happens outside the app via the Claude Code handoff
 // ---------------------------------------------------------------------------
 
-type LlmProviderKind =
-  | "bundled"
-  | "ollama"
-  | "openai"
-  | "anthropic"
-  | "claude-code"
-  | "claude-code-handoff";
-
 interface ProviderConfig {
-  provider: LlmProviderKind;
-  bundled_model: string;
-  bundled_models: readonly string[];
-  ollama_endpoint: string;
-  ollama_model: string | null;
-  openai_endpoint: string;
-  openai_model: string | null;
-  has_openai_key: boolean;
-  anthropic_endpoint: string;
-  anthropic_model: string | null;
-  has_anthropic_key: boolean;
-  claude_code_model: string;
   claude_code_handoff_variant: ClaudeHandoffVariant;
 }
 
-interface ClaudeCodeStatus {
-  installed: boolean;
-  authed: boolean;
-  version?: string;
-  error?: string;
-}
-
-type TestState =
-  | { kind: "idle" }
-  | { kind: "running" }
-  | { kind: "ok"; models: string[] }
-  | { kind: "fail"; message: string };
-
 function AiProviderSection() {
   const t = useT();
-  // Keep the top-bar "AI mode" selector in sync when the provider is changed
-  // here; raise the copy-command dialog for "Preview" in the handoff section.
-  const syncAiProvider = useScribe((s) => s.syncAiProvider);
+  // Raise the copy-command dialog for "Preview" in the handoff section.
   const openHandoff = useScribe((s) => s.openHandoff);
   const selectedMeetingId = useScribe((s) => s.selectedId);
   const [cfg, setCfg] = useState<ProviderConfig | null>(null);
 
-  // Drafts for fields where we don't want to fire IPC on every keystroke.
-  const [ollamaEndpoint, setOllamaEndpoint] = useState("");
-  const [openaiEndpoint, setOpenaiEndpoint] = useState("");
-  const [openaiKeyDraft, setOpenaiKeyDraft] = useState("");
-  const [keyJustSaved, setKeyJustSaved] = useState(false);
-  const [anthropicEndpoint, setAnthropicEndpoint] = useState("");
-  const [anthropicKeyDraft, setAnthropicKeyDraft] = useState("");
-  const [anthropicKeyJustSaved, setAnthropicKeyJustSaved] = useState(false);
-  const [claudeCodeStatus, setClaudeCodeStatus] =
-    useState<ClaudeCodeStatus | null>(null);
-  const [claudeCodeModels, setClaudeCodeModels] = useState<string[]>([]);
-
-  const [ollamaTest, setOllamaTest] = useState<TestState>({ kind: "idle" });
-  const [openaiTest, setOpenaiTest] = useState<TestState>({ kind: "idle" });
-  const [anthropicTest, setAnthropicTest] = useState<TestState>({
-    kind: "idle",
-  });
-
   async function refresh() {
     const next = await window.scribe.llm.getProviderConfig();
     setCfg(next);
-    setOllamaEndpoint(next.ollama_endpoint);
-    setOpenaiEndpoint(next.openai_endpoint);
-    setAnthropicEndpoint(next.anthropic_endpoint);
-  }
-
-  async function detectClaudeCode() {
-    const [status, models] = await Promise.all([
-      window.scribe.llm.detectClaudeCode(),
-      window.scribe.llm.listClaudeCodeModels(),
-    ]);
-    setClaudeCodeStatus(status);
-    setClaudeCodeModels(models);
-  }
-
-  async function changeClaudeCodeModel(model: string) {
-    await window.scribe.llm.setClaudeCodeConfig({ model });
-    await refresh();
   }
 
   useEffect(() => {
@@ -1481,159 +1353,9 @@ function AiProviderSection() {
     void refresh();
   }, []);
 
-  // Auto-probe whichever provider is active so the model dropdown is
-  // immediately populated when the user opens the panel. Cheap (single
-  // GET /tags or /models call) and runs whenever the active provider
-  // changes.
-  useEffect(() => {
-    if (!cfg) return;
-    if (cfg.provider === "ollama" && ollamaTest.kind === "idle") {
-      void testOllama();
-    } else if (cfg.provider === "openai" && openaiTest.kind === "idle") {
-      void testOpenAi();
-    } else if (
-      cfg.provider === "anthropic" &&
-      anthropicTest.kind === "idle" &&
-      cfg.has_anthropic_key
-    ) {
-      void testAnthropic();
-    } else if (cfg.provider === "claude-code" && claudeCodeStatus === null) {
-      void detectClaudeCode();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cfg?.provider]);
-
-  async function changeProvider(provider: LlmProviderKind) {
-    await window.scribe.llm.setProvider(provider);
-    syncAiProvider(provider);
-    await refresh();
-  }
-
   async function changeHandoffVariant(variant: ClaudeHandoffVariant) {
     await window.scribe.llm.setClaudeCodeHandoffConfig({ variant });
     await refresh();
-  }
-
-  async function changeBundledModel(model: string) {
-    await window.scribe.llm.setBundledModel(model);
-    await refresh();
-  }
-
-  async function saveOllamaEndpoint() {
-    if (!cfg || ollamaEndpoint === cfg.ollama_endpoint) return;
-    await window.scribe.llm.setOllamaConfig({ endpoint: ollamaEndpoint });
-    setOllamaTest({ kind: "idle" });
-    await refresh();
-  }
-
-  async function changeOllamaModel(model: string) {
-    await window.scribe.llm.setOllamaConfig({ model });
-    await refresh();
-  }
-
-  async function testOllama() {
-    setOllamaTest({ kind: "running" });
-    const res = await window.scribe.llm.detectOllama(ollamaEndpoint);
-    if (res.running) {
-      setOllamaTest({
-        kind: "ok",
-        models: (res.models ?? []).map((m) => m.name),
-      });
-    } else {
-      setOllamaTest({ kind: "fail", message: res.error ?? "unreachable" });
-    }
-  }
-
-  async function saveOpenAiEndpoint() {
-    if (!cfg || openaiEndpoint === cfg.openai_endpoint) return;
-    await window.scribe.llm.setOpenAiConfig({ endpoint: openaiEndpoint });
-    setOpenaiTest({ kind: "idle" });
-    await refresh();
-  }
-
-  async function changeOpenAiModel(model: string) {
-    await window.scribe.llm.setOpenAiConfig({ model });
-    await refresh();
-  }
-
-  async function saveOpenAiKey() {
-    if (!openaiKeyDraft) return;
-    await window.scribe.llm.setOpenAiKey(openaiKeyDraft);
-    setOpenaiKeyDraft("");
-    setKeyJustSaved(true);
-    setTimeout(() => setKeyJustSaved(false), 1800);
-    setOpenaiTest({ kind: "idle" });
-    await refresh();
-  }
-
-  async function clearOpenAiKey() {
-    await window.scribe.llm.clearOpenAiKey();
-    setOpenaiKeyDraft("");
-    setOpenaiTest({ kind: "idle" });
-    await refresh();
-  }
-
-  async function testOpenAi() {
-    setOpenaiTest({ kind: "running" });
-    const res = await window.scribe.llm.detectOpenAi({
-      endpoint: openaiEndpoint,
-      // Use the draft if the user is mid-typing a key, otherwise let the
-      // backend fall back to the stored one.
-      apiKey: openaiKeyDraft ? openaiKeyDraft : undefined,
-    });
-    if (res.ok) {
-      setOpenaiTest({
-        kind: "ok",
-        models: (res.models ?? []).map((m) => m.id),
-      });
-    } else {
-      setOpenaiTest({ kind: "fail", message: res.error ?? "unreachable" });
-    }
-  }
-
-  async function saveAnthropicEndpoint() {
-    if (!cfg || anthropicEndpoint === cfg.anthropic_endpoint) return;
-    await window.scribe.llm.setAnthropicConfig({ endpoint: anthropicEndpoint });
-    setAnthropicTest({ kind: "idle" });
-    await refresh();
-  }
-
-  async function changeAnthropicModel(model: string) {
-    await window.scribe.llm.setAnthropicConfig({ model });
-    await refresh();
-  }
-
-  async function saveAnthropicKey() {
-    if (!anthropicKeyDraft) return;
-    await window.scribe.llm.setAnthropicKey(anthropicKeyDraft);
-    setAnthropicKeyDraft("");
-    setAnthropicKeyJustSaved(true);
-    setTimeout(() => setAnthropicKeyJustSaved(false), 1800);
-    setAnthropicTest({ kind: "idle" });
-    await refresh();
-  }
-
-  async function clearAnthropicKey() {
-    await window.scribe.llm.clearAnthropicKey();
-    setAnthropicKeyDraft("");
-    setAnthropicTest({ kind: "idle" });
-    await refresh();
-  }
-
-  async function testAnthropic() {
-    setAnthropicTest({ kind: "running" });
-    const res = await window.scribe.llm.detectAnthropic({
-      endpoint: anthropicEndpoint,
-      apiKey: anthropicKeyDraft ? anthropicKeyDraft : undefined,
-    });
-    if (res.ok) {
-      setAnthropicTest({
-        kind: "ok",
-        models: (res.models ?? []).map((m) => m.id),
-      });
-    } else {
-      setAnthropicTest({ kind: "fail", message: res.error ?? "unreachable" });
-    }
   }
 
   if (!cfg) {
@@ -1649,321 +1371,14 @@ function AiProviderSection() {
       title={t("settings.ai.title")}
       description={t("settings.ai.desc")}
     >
-      <FieldRow
-        label={t("settings.ai.provider")}
-        description={t("settings.ai.provider.desc")}
-      >
-        <Select
-          value={cfg.provider}
-          onValueChange={(v) => v && void changeProvider(v as LlmProviderKind)}
-        >
-          <SelectTrigger size="sm" className="min-w-56">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="bundled">
-              {t("settings.ai.provider.bundled")}
-            </SelectItem>
-            <SelectItem value="ollama">
-              {t("settings.ai.provider.ollama")}
-            </SelectItem>
-            <SelectItem value="openai">
-              {t("settings.ai.provider.openai")}
-            </SelectItem>
-            <SelectItem value="anthropic">
-              {t("settings.ai.provider.anthropic")}
-            </SelectItem>
-            <SelectItem value="claude-code">
-              {t("settings.ai.provider.claudeCode")}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-      </FieldRow>
-
-      <Separator />
-
-      {cfg.provider === "bundled" && (
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-col gap-0.5">
-            <Label className="text-sm font-medium text-foreground">
-              {t("settings.ai.bundled.model")}
-            </Label>
-            <p className="text-[12px] leading-snug text-muted-foreground">
-              {t("settings.ai.bundled.model.desc")}
-            </p>
-          </div>
-          <BundledModelsList
-            selectedId={cfg.bundled_model}
-            onSelect={changeBundledModel}
-          />
-        </div>
-      )}
-
-      {cfg.provider === "ollama" && (
-        <>
-          <FieldRow
-            label={t("settings.ai.ollama.endpoint")}
-            description={t("settings.ai.ollama.endpoint.desc")}
-          >
-            <Input
-              className="w-72"
-              value={ollamaEndpoint}
-              onChange={(e) => setOllamaEndpoint(e.target.value)}
-              onBlur={() => void saveOllamaEndpoint()}
-              spellCheck={false}
-              autoCapitalize="off"
-            />
-          </FieldRow>
-
-          <FieldRow label={t("settings.ai.test")}>
-            <TestStatusBadge state={ollamaTest} />
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void testOllama()}
-              disabled={ollamaTest.kind === "running"}
-            >
-              <HugeiconsIcon icon={Refresh01Icon} className="size-3.5" />
-              {t("settings.ai.test")}
-            </Button>
-          </FieldRow>
-
-          <FieldRow label={t("settings.ai.ollama.model")}>
-            <Select
-              value={cfg.ollama_model ?? ""}
-              onValueChange={(v) => v && void changeOllamaModel(v)}
-              disabled={ollamaTest.kind !== "ok" || ollamaTest.models.length === 0}
-            >
-              <SelectTrigger size="sm" className="min-w-56">
-                <SelectValue
-                  placeholder={t("settings.ai.ollama.model.placeholder")}
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {ollamaTest.kind === "ok" &&
-                  ollamaTest.models.map((m) => (
-                    <SelectItem key={m} value={m}>
-                      {m}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
-          </FieldRow>
-
-          {ollamaTest.kind === "ok" && ollamaTest.models.length === 0 && (
-            <p className="text-xs text-muted-foreground">
-              {t("settings.ai.ollama.noModels")}
-            </p>
-          )}
-        </>
-      )}
-
-      {cfg.provider === "openai" && (
-        <>
-          <FieldRow
-            label={t("settings.ai.openai.endpoint")}
-            description={t("settings.ai.openai.endpoint.desc")}
-          >
-            <Input
-              className="w-72"
-              value={openaiEndpoint}
-              onChange={(e) => setOpenaiEndpoint(e.target.value)}
-              onBlur={() => void saveOpenAiEndpoint()}
-              spellCheck={false}
-              autoCapitalize="off"
-            />
-          </FieldRow>
-
-          <ApiKeyField
-            label={t("settings.ai.openai.apiKey")}
-            description={t("settings.ai.openai.apiKey.desc")}
-            placeholder={t("settings.ai.openai.apiKey.placeholder")}
-            savedLabel={t("settings.ai.openai.apiKey.saved")}
-            hasKey={cfg.has_openai_key}
-            justSaved={keyJustSaved}
-            draft={openaiKeyDraft}
-            setDraft={setOpenaiKeyDraft}
-            onSave={() => void saveOpenAiKey()}
-            onClear={() => void clearOpenAiKey()}
-          />
-
-          <FieldRow label={t("settings.ai.test")}>
-            <TestStatusBadge state={openaiTest} />
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void testOpenAi()}
-              disabled={openaiTest.kind === "running"}
-            >
-              <HugeiconsIcon icon={Refresh01Icon} className="size-3.5" />
-              {t("settings.ai.test")}
-            </Button>
-          </FieldRow>
-
-          <FieldRow label={t("settings.ai.openai.model")}>
-            <Select
-              value={cfg.openai_model ?? ""}
-              onValueChange={(v) => v && void changeOpenAiModel(v)}
-              disabled={openaiTest.kind !== "ok" || openaiTest.models.length === 0}
-            >
-              <SelectTrigger size="sm" className="min-w-56">
-                <SelectValue
-                  placeholder={t("settings.ai.openai.model.placeholder")}
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {openaiTest.kind === "ok" &&
-                  openaiTest.models.map((m) => (
-                    <SelectItem key={m} value={m}>
-                      {m}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
-          </FieldRow>
-
-          {openaiTest.kind === "ok" && openaiTest.models.length === 0 && (
-            <p className="text-xs text-muted-foreground">
-              {t("settings.ai.openai.noModels")}
-            </p>
-          )}
-        </>
-      )}
-
-      {cfg.provider === "anthropic" && (
-        <>
-          <FieldRow
-            label={t("settings.ai.anthropic.endpoint")}
-            description={t("settings.ai.anthropic.endpoint.desc")}
-          >
-            <Input
-              className="w-72"
-              value={anthropicEndpoint}
-              onChange={(e) => setAnthropicEndpoint(e.target.value)}
-              onBlur={() => void saveAnthropicEndpoint()}
-              spellCheck={false}
-              autoCapitalize="off"
-            />
-          </FieldRow>
-
-          <ApiKeyField
-            label={t("settings.ai.anthropic.apiKey")}
-            description={t("settings.ai.anthropic.apiKey.desc")}
-            placeholder={t("settings.ai.anthropic.apiKey.placeholder")}
-            savedLabel={t("settings.ai.anthropic.apiKey.saved")}
-            hasKey={cfg.has_anthropic_key}
-            justSaved={anthropicKeyJustSaved}
-            draft={anthropicKeyDraft}
-            setDraft={setAnthropicKeyDraft}
-            onSave={() => void saveAnthropicKey()}
-            onClear={() => void clearAnthropicKey()}
-          />
-
-          <FieldRow label={t("settings.ai.test")}>
-            <TestStatusBadge state={anthropicTest} />
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void testAnthropic()}
-              disabled={anthropicTest.kind === "running"}
-            >
-              <HugeiconsIcon icon={Refresh01Icon} className="size-3.5" />
-              {t("settings.ai.test")}
-            </Button>
-          </FieldRow>
-
-          <FieldRow label={t("settings.ai.anthropic.model")}>
-            <Select
-              value={cfg.anthropic_model ?? ""}
-              onValueChange={(v) => v && void changeAnthropicModel(v)}
-              disabled={
-                anthropicTest.kind !== "ok" || anthropicTest.models.length === 0
-              }
-            >
-              <SelectTrigger size="sm" className="min-w-56">
-                <SelectValue
-                  placeholder={t("settings.ai.anthropic.model.placeholder")}
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {anthropicTest.kind === "ok" &&
-                  anthropicTest.models.map((m) => (
-                    <SelectItem key={m} value={m}>
-                      {m}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
-          </FieldRow>
-
-          {anthropicTest.kind === "ok" && anthropicTest.models.length === 0 && (
-            <p className="text-xs text-muted-foreground">
-              {t("settings.ai.anthropic.noModels")}
-            </p>
-          )}
-        </>
-      )}
-
-      {cfg.provider === "claude-code" && (
-        <>
-          <FieldRow
-            label={t("settings.ai.claudeCode.status")}
-            description={t("settings.ai.claudeCode.statusDesc")}
-          >
-            <div className="flex items-center gap-2">
-              <ClaudeCodeStatusBadge status={claudeCodeStatus} />
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void detectClaudeCode()}
-              >
-                <HugeiconsIcon icon={Refresh01Icon} className="size-3.5" />
-                {t("settings.ai.test")}
-              </Button>
-            </div>
-          </FieldRow>
-
-          <FieldRow
-            label={t("settings.ai.claudeCode.model")}
-            description={
-              cfg.claude_code_model === "ask"
-                ? t("settings.ai.claudeCode.askDesc")
-                : undefined
-            }
-          >
-            <Select
-              value={cfg.claude_code_model}
-              onValueChange={(v) => v && void changeClaudeCodeModel(v)}
-            >
-              <SelectTrigger size="sm" className="min-w-56">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ask">
-                  {t("settings.ai.claudeCode.askOption")}
-                </SelectItem>
-                {claudeCodeModels.map((m) => (
-                  <SelectItem key={m} value={m}>
-                    {m}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </FieldRow>
-
-          <ClaudeCodeUsageSection />
-        </>
-      )}
-
-      {/* Manual "Export to Claude Code" — always available, independent of the
-          active generation provider. claude-code-handoff is no longer a
-          selectable provider; this is the canonical place to configure the
-          command style and preview the command. */}
-      <Separator />
+      {/* Notes are generated outside the app: the user runs the copied command
+          in Claude Code / the desktop app (or the scribe MCP writes the note).
+          The app never spawns an LLM — this only configures the handoff command
+          style and previews it. */}
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-0.5">
           <Label className="text-sm font-medium text-foreground">
-            {t("settings.ai.provider.claudeCodeHandoff")}
+            {t("settings.ai.claudeCodeHandoff.title")}
           </Label>
           <p className="text-[12px] leading-snug text-muted-foreground">
             {t("settings.ai.claudeCodeHandoff.desc")}
@@ -2007,132 +1422,6 @@ function AiProviderSection() {
         </FieldRow>
       </div>
     </SettingCard>
-  );
-}
-
-interface UsageTotals {
-  meetings: number;
-  cost_usd: number;
-  input_tokens: number;
-  output_tokens: number;
-  cache_creation_input_tokens: number;
-  cache_read_input_tokens: number;
-  duration_ms: number;
-  num_turns: number;
-  max_single_cost_usd: number;
-  last_used_at_ms: number | null;
-}
-
-function formatTokens(n: number): string {
-  if (n < 1000) return `${n}`;
-  if (n < 1_000_000) return `${(n / 1000).toFixed(1)}k`;
-  return `${(n / 1_000_000).toFixed(2)}M`;
-}
-
-function formatDurationSeconds(ms: number): string {
-  const totalSec = Math.floor(ms / 1000);
-  if (totalSec < 60) return `${totalSec}s`;
-  if (totalSec < 3600) {
-    const m = Math.floor(totalSec / 60);
-    const s = totalSec % 60;
-    return `${m}m ${s}s`;
-  }
-  const h = Math.floor(totalSec / 3600);
-  const m = Math.floor((totalSec % 3600) / 60);
-  return `${h}h ${m}m`;
-}
-
-function formatRelative(ms: number, now: number, t: TranslateFn): string {
-  const diff = now - ms;
-  if (diff < 60_000) return t("time.justNow");
-  if (diff < 3_600_000)
-    return t("time.minAgo", { value: Math.floor(diff / 60_000) });
-  if (diff < 86_400_000)
-    return t("time.hoursAgo", { value: Math.floor(diff / 3_600_000) });
-  return t("time.daysAgoShort", { value: Math.floor(diff / 86_400_000) });
-}
-
-function ClaudeCodeUsageSection() {
-  const t = useT();
-  const [stats, setStats] = useState<UsageTotals | null>(null);
-
-  async function refresh() {
-    const next = await window.scribe.llm.getUsageStats({
-      billingKind: "subscription",
-    });
-    setStats(next);
-  }
-
-  useEffect(() => {
-    void refresh();
-  }, []);
-
-  if (!stats) {
-    return (
-      <FieldRow label={t("settings.ai.claudeCode.usage.title")}>
-        <span className="text-xs text-muted-foreground">…</span>
-      </FieldRow>
-    );
-  }
-
-  if (stats.meetings === 0) {
-    return (
-      <FieldRow
-        label={t("settings.ai.claudeCode.usage.title")}
-        description={t("settings.ai.claudeCode.usage.emptyDesc")}
-      >
-        <Button size="sm" variant="outline" onClick={() => void refresh()}>
-          <HugeiconsIcon icon={Refresh01Icon} className="size-3.5" />
-          {t("settings.ai.test")}
-        </Button>
-      </FieldRow>
-    );
-  }
-
-  const avg = stats.cost_usd / stats.meetings;
-  const now = Date.now();
-
-  return (
-    <FieldRow
-      label={t("settings.ai.claudeCode.usage.title")}
-      description={t("settings.ai.claudeCode.usage.desc")}
-    >
-      <div className="flex flex-col items-end gap-1.5">
-        <div className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-right font-mono text-[11px]">
-          <span className="text-muted-foreground">{t("settings.ai.claudeCode.usage.meetings")}</span>
-          <span>{stats.meetings}</span>
-          <span className="text-muted-foreground">{t("settings.ai.claudeCode.usage.tokens")}</span>
-          <span>
-            {formatTokens(stats.input_tokens)} /{" "}
-            {formatTokens(stats.output_tokens)}
-          </span>
-          {stats.cache_read_input_tokens > 0 && (
-            <>
-              <span className="text-muted-foreground">{t("settings.ai.claudeCode.usage.cacheRead")}</span>
-              <span>{formatTokens(stats.cache_read_input_tokens)}</span>
-            </>
-          )}
-          <span className="text-muted-foreground">{t("settings.ai.claudeCode.usage.cost")}</span>
-          <span>
-            ${stats.cost_usd.toFixed(stats.cost_usd < 1 ? 3 : 2)}
-          </span>
-          <span className="text-muted-foreground">{t("settings.ai.claudeCode.usage.avg")}</span>
-          <span>${avg.toFixed(avg < 1 ? 3 : 2)}</span>
-          <span className="text-muted-foreground">{t("settings.ai.claudeCode.usage.totalTime")}</span>
-          <span>{formatDurationSeconds(stats.duration_ms)}</span>
-          {stats.last_used_at_ms !== null && (
-            <>
-              <span className="text-muted-foreground">{t("settings.ai.claudeCode.usage.lastRun")}</span>
-              <span>{formatRelative(stats.last_used_at_ms, now, t)}</span>
-            </>
-          )}
-        </div>
-        <Button size="sm" variant="outline" onClick={() => void refresh()}>
-          <HugeiconsIcon icon={Refresh01Icon} className="size-3.5" />
-          {t("settings.ai.test")}
-        </Button>
-      </div>
-    </FieldRow>
   );
 }
 
@@ -2194,7 +1483,7 @@ function CompanyKbStatusLine({
 }
 
 /** Configure + sync the git-backed company knowledge base. Rendered under the
- *  KB folder field for the agent-capable providers (Anthropic, Claude Code).
+ *  KB folder field for the Claude Code provider.
  *  See electron/services/kb-git.ts. */
 function CompanyKbSection() {
   const t = useT();
@@ -2294,72 +1583,6 @@ function CompanyKbSection() {
         </div>
       </div>
     </SettingCard>
-  );
-}
-
-function ClaudeCodeStatusBadge({
-  status,
-}: {
-  status: ClaudeCodeStatus | null;
-}) {
-  const t = useT();
-  if (!status) {
-    return <span className="text-xs text-muted-foreground">…</span>;
-  }
-  if (!status.installed) {
-    return (
-      <span
-        className="max-w-[14rem] truncate text-xs text-destructive"
-        title={status.error}
-      >
-        {t("settings.ai.claudeCode.notInstalled")}
-      </span>
-    );
-  }
-  if (!status.authed) {
-    return (
-      <span className="text-xs text-amber-600 dark:text-amber-400">
-        {t("settings.ai.claudeCode.notAuthed")}
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
-      <HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3.5" />
-      {t("settings.ai.claudeCode.ready")}
-      {status.version && (
-        <span className="text-muted-foreground">· {status.version}</span>
-      )}
-    </span>
-  );
-}
-
-function TestStatusBadge({ state }: { state: TestState }) {
-  const t = useT();
-  if (state.kind === "idle") return null;
-  if (state.kind === "running") {
-    return (
-      <span className="text-xs text-muted-foreground">…</span>
-    );
-  }
-  if (state.kind === "ok") {
-    return (
-      <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
-        <HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3.5" />
-        {t("settings.ai.test.ok")}
-        {state.models.length > 0 && (
-          <span className="text-muted-foreground">· {state.models.length}</span>
-        )}
-      </span>
-    );
-  }
-  return (
-    <span
-      className="max-w-[14rem] truncate text-xs text-destructive"
-      title={state.message}
-    >
-      {t("settings.ai.test.fail")}: {state.message}
-    </span>
   );
 }
 
@@ -2685,7 +1908,7 @@ function TemplateRow({
                 className="mr-auto text-destructive hover:text-destructive"
                 onClick={onDelete}
               >
-                <HugeiconsIcon icon={Delete02Icon} className="size-3.5" />
+                <Icon icon={TrashBinTrashIcon} className="size-3.5" />
                 {t("settings.templates.delete")}
               </Button>
             )}
@@ -2774,8 +1997,8 @@ function SpeakersSection() {
       {tokenMasked ? (
         <div className="flex items-center justify-between rounded-md border bg-muted/30 px-3 py-2 text-sm">
           <div className="flex items-center gap-2">
-            <HugeiconsIcon
-              icon={CheckmarkCircle02Icon}
+            <Icon
+              icon={CheckCircleIcon}
               className="size-3.5 text-emerald-500"
             />
             <span className="font-mono">{tokenMasked}</span>
@@ -2966,7 +2189,7 @@ function VoiceLibraryRowItem({
         title={t("settings.voice.deleteEntry")}
         aria-label={t("settings.voice.deleteEntry")}
       >
-        <HugeiconsIcon icon={Delete02Icon} />
+        <Icon icon={TrashBinTrashIcon} />
       </Button>
       <ConfirmDialog
         open={confirmDelete}
@@ -3015,7 +2238,7 @@ function SampleClipPlayer({ filePath }: { filePath: string | null }) {
         className="text-[10px] text-muted-foreground"
         title={error ?? undefined}
       >
-        <HugeiconsIcon icon={Cancel01Icon} className="size-3" />
+        <Icon icon={Cancel01Icon} className="size-3" />
       </span>
     );
   }
@@ -3028,7 +2251,7 @@ function SampleClipPlayer({ filePath }: { filePath: string | null }) {
         onClick={toggle}
         disabled={loading || !url}
       >
-        <HugeiconsIcon icon={playing ? PauseIcon : PlayIcon} />
+        <Icon icon={playing ? PauseIcon : PlayIcon} />
       </Button>
       {url && <audio ref={audioRef} src={url} preload="auto" />}
     </>
@@ -3141,8 +2364,8 @@ function CalendarSection() {
         {hasCreds === false && !showSetup && (
           <div className="flex items-center justify-between gap-3 rounded-md border bg-muted/30 px-3 py-3">
             <div className="flex items-center gap-2 text-sm">
-              <HugeiconsIcon
-                icon={HelpCircleIcon}
+              <Icon
+                icon={QuestionCircleIcon}
                 className="size-4 text-muted-foreground"
               />
               <span>{t("settings.cal.creds.notConfigured")}</span>
@@ -3167,8 +2390,8 @@ function CalendarSection() {
 
         {hasCreds && masked && (
           <div className="flex items-center gap-2 rounded-md border bg-muted/20 px-3 py-2 text-[12px]">
-            <HugeiconsIcon
-              icon={CheckmarkCircle02Icon}
+            <Icon
+              icon={CheckCircleIcon}
               className="size-3.5 text-emerald-500"
             />
             <span className="flex-1 truncate font-mono text-muted-foreground">
@@ -3180,7 +2403,7 @@ function CalendarSection() {
               className="text-muted-foreground hover:text-destructive"
               title={t("settings.cal.creds.clear")}
             >
-              <HugeiconsIcon icon={Cancel01Icon} className="size-3" />
+              <Icon icon={Cancel01Icon} className="size-3" />
             </button>
           </div>
         )}
@@ -3202,7 +2425,7 @@ function CalendarSection() {
             disabled={connecting}
             className="self-start gap-1.5"
           >
-            <HugeiconsIcon icon={Calendar03Icon} className="size-3.5" />
+            <Icon icon={CalendarIcon} className="size-3.5" />
             {connecting
               ? t("settings.cal.accounts.waiting")
               : t("settings.cal.accounts.connect")}
@@ -3227,7 +2450,7 @@ function CalendarSection() {
               disabled={connecting}
               className="mt-2 self-start gap-1.5"
             >
-              <HugeiconsIcon icon={Calendar03Icon} className="size-3.5" />
+              <Icon icon={CalendarIcon} className="size-3.5" />
               {connecting
                 ? t("settings.cal.accounts.waiting")
                 : t("settings.cal.accounts.addAnother")}
@@ -3331,7 +2554,7 @@ function DebugNotificationCard() {
           disabled={busy}
           className="gap-1.5"
         >
-          <HugeiconsIcon icon={Bug01Icon} className="size-3.5" />
+          <Icon icon={BugIcon} className="size-3.5" />
           Show now
         </Button>
         <Button
@@ -3341,7 +2564,7 @@ function DebugNotificationCard() {
           disabled={busy}
           className="gap-1.5"
         >
-          <HugeiconsIcon icon={Bug01Icon} className="size-3.5" />
+          <Icon icon={BugIcon} className="size-3.5" />
           Show in 5 min
         </Button>
         {firesAtMs != null && (
@@ -3390,8 +2613,8 @@ function CalendarAccountRow({
 
   return (
     <div className="flex items-center gap-2 rounded-md border bg-muted/20 px-3 py-2 text-[13px]">
-      <HugeiconsIcon
-        icon={CheckmarkCircle02Icon}
+      <Icon
+        icon={CheckCircleIcon}
         className="size-3.5 shrink-0 text-emerald-500"
       />
       <div className="flex min-w-0 flex-1 flex-col">
@@ -3408,8 +2631,8 @@ function CalendarAccountRow({
         aria-label={t("settings.cal.accounts.syncNow")}
         className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
       >
-        <HugeiconsIcon
-          icon={Refresh01Icon}
+        <Icon
+          icon={RefreshIcon}
           className={cn("size-3.5", syncing && "animate-spin")}
         />
       </button>
@@ -3420,7 +2643,7 @@ function CalendarAccountRow({
         aria-label={t("settings.cal.accounts.disconnect")}
         className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
       >
-        <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+        <Icon icon={Cancel01Icon} className="size-3.5" />
       </button>
       <ConfirmDialog
         open={confirmDisconnect}
@@ -3744,8 +2967,8 @@ function ClaudeMcpSection() {
           <div className="flex items-center gap-2">
             {isBuilt ? (
               <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
-                <HugeiconsIcon
-                  icon={CheckmarkCircle02Icon}
+                <Icon
+                  icon={CheckCircleIcon}
                   className="size-3.5"
                 />
                 {t("settings.mcp.status.ready")}
@@ -3761,7 +2984,7 @@ function ClaudeMcpSection() {
               onClick={() => void refresh()}
               title={t("settings.mcp.recheck")}
             >
-              <HugeiconsIcon icon={Refresh01Icon} className="size-3.5" />
+              <Icon icon={RefreshIcon} className="size-3.5" />
               {t("settings.mcp.recheck")}
             </Button>
           </div>
@@ -3873,7 +3096,7 @@ function ClaudeMcpSection() {
                     title={t("settings.mcp.recheck")}
                     disabled={skillBusy}
                   >
-                    <HugeiconsIcon icon={Refresh01Icon} className="size-3.5" />
+                    <Icon icon={RefreshIcon} className="size-3.5" />
                     {t("settings.mcp.recheck")}
                   </Button>
                 </div>
@@ -3965,7 +3188,7 @@ function SkillStatusBadge({ status }: { status: SkillStatus }) {
   if (status === "installed") {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
-        <HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3.5" />
+        <Icon icon={CheckCircleIcon} className="size-3.5" />
         {t("settings.mcp.skill.status.installed")}
       </span>
     );
@@ -4233,8 +3456,8 @@ function DevDebugCard() {
     <SettingCard
       title={
         <span className="flex items-center gap-2">
-          <HugeiconsIcon
-            icon={Bug01Icon}
+          <Icon
+            icon={BugIcon}
             className="size-4 text-amber-500"
           />
           Developer tools

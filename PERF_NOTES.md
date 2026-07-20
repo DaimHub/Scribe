@@ -43,7 +43,7 @@ Status: `[ ]` open · `[x]` done.
 ## Bundle / build / Electron
 
 - [x] 🔴 **Source maps shipped to production** — Next + electron tsconfig both flipped off.
-- [ ] 🟠 **Hugeicons barrel = 5,000+ icons reach the bundle** — switch to `lucide-react` or per-path imports.
+- [x] 🟠 **Hugeicons barrel = 5,000+ icons reach the bundle** — replaced by Solar icons vendored into `lib/solar-icons.ts` (79 icons, no barrel). Regenerate with `node scripts/gen-solar-icons.mjs`.
 - [x] 🟠 **No code-splitting for non-default views** — `SettingsView` and `CalendarView` now lazy via `React.lazy` + `Suspense`. (TasksView left eager — small enough.)
 - [ ] 🟠 **`sandbox: false` in BrowserWindow without documented reason** — flip to `true` or comment why.
 - [ ] 🟡 **`tw-animate-css` imported but possibly underused** — audit and inline keyframes if <5 uses.
@@ -91,9 +91,8 @@ Status: `[ ]` open · `[x]` done.
 
 1. Persistent Python sidecar daemon — single biggest perf win for users with multiple recordings (eliminates 10–40s model load per meeting).
 2. Optimistic UI for rename + folder mutations + tag attach/detach (waterfall).
-3. Hugeicons → per-path imports or `lucide-react`.
-4. Keyboard shortcuts (Cmd+R record, Cmd+1/2/3 tabs, Esc toast).
-5. Loading skeletons for transcript/notes/summary.
+3. Keyboard shortcuts (Cmd+R record, Cmd+1/2/3 tabs, Esc toast).
+4. Loading skeletons for transcript/notes/summary.
 6. Soft delete + Trash view.
 7. `meetings:get` split into meta + paginated transcript.
 8. `listAllMeetingTagPairs` → tags inlined in tree snapshot.

@@ -4,8 +4,7 @@ import { useMemo, useState } from "react";
 import type { MeetingDetail } from "@/lib/scribe-global";
 import { useScribe } from "@/lib/store";
 import { Button } from "@/components/ui/button";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Copy01Icon } from "@hugeicons/core-free-icons";
+import { Icon, CopyIcon } from "@/components/ui/icon";
 import { useT } from "@/lib/i18n";
 import { Markdown } from "./markdown";
 
@@ -75,7 +74,7 @@ export function BulletsView({ detail }: { detail: MeetingDetail }) {
         onClick={onCopy}
         className="-ml-2 w-fit gap-1.5 text-muted-foreground hover:text-foreground"
       >
-        <HugeiconsIcon icon={Copy01Icon} className="size-3.5" />
+        <Icon icon={CopyIcon} className="size-3.5" />
         {copied ? t("bullets.copied") : t("bullets.copy")}
       </Button>
       <ul className="flex flex-col gap-2.5">

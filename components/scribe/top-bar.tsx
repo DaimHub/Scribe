@@ -2,8 +2,7 @@
 
 import { StartScribeButton } from "./start-scribe-button";
 import { Button } from "@/components/ui/button";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { GitCommitIcon, TerminalIcon } from "@hugeicons/core-free-icons";
+import { Icon, CodeSquareIcon, HistoryIcon } from "@/components/ui/icon";
 import { useScribe } from "@/lib/store";
 import { useT } from "@/lib/i18n";
 
@@ -37,7 +36,7 @@ export function TopBar() {
             aria-label={t("topbar.diff")}
             title={t("topbar.diff")}
           >
-            <HugeiconsIcon icon={GitCommitIcon} className="size-4" />
+            <Icon icon={HistoryIcon} className="size-4" />
           </Button>
         )}
         <Button
@@ -48,7 +47,7 @@ export function TopBar() {
           aria-label={t("topbar.terminal")}
           title={t("topbar.terminal")}
         >
-          <HugeiconsIcon icon={TerminalIcon} className="size-4" />
+          <Icon icon={CodeSquareIcon} className="size-4" />
         </Button>
         <StartScribeButton />
       </div>

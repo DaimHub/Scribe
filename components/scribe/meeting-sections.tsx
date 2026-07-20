@@ -4,16 +4,16 @@ import { useEffect, useMemo, useState } from "react";
 import { useScribe, formatDuration } from "@/lib/store";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Delete02Icon,
-  Doc01Icon,
-  Edit02Icon,
-  FolderAddIcon,
-  Folder01Icon,
-  Mic01Icon,
-  MoreHorizontalIcon,
-} from "@hugeicons/core-free-icons";
+  Icon,
+  AddFolderIcon,
+  DocumentTextIcon,
+  FolderIcon,
+  MenuDotsIcon,
+  MicrophoneIcon,
+  PenIcon,
+  TrashBinTrashIcon,
+} from "@/components/ui/icon";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -78,7 +78,7 @@ function RowIcon({
   label,
   onClick,
 }: {
-  icon: typeof FolderAddIcon;
+  icon: typeof AddFolderIcon;
   label: string;
   onClick: () => void;
 }) {
@@ -93,7 +93,7 @@ function RowIcon({
         }}
         className="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >
-        <HugeiconsIcon icon={icon} className="size-3.5" />
+        <Icon icon={icon} className="size-3.5" />
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
@@ -174,12 +174,12 @@ function SidebarRow({
         {meta.root && (
           <HoverActions>
             <RowIcon
-              icon={Mic01Icon}
+              icon={MicrophoneIcon}
               label={t("kb.startMeetingNote")}
               onClick={() => actions.startMeetingNote(null, meta.section)}
             />
             <RowIcon
-              icon={FolderAddIcon}
+              icon={AddFolderIcon}
               label={t("kb.newFolder")}
               onClick={() => actions.newFolder(meta.root)}
             />
@@ -193,8 +193,8 @@ function SidebarRow({
     const changed = git.folderHasChange(meta.node.path);
     return (
       <>
-        <HugeiconsIcon
-          icon={Folder01Icon}
+        <Icon
+          icon={FolderIcon}
           className="size-3.5 shrink-0 opacity-70"
         />
         <span className="flex-1 truncate">{meta.node.name}</span>
@@ -206,22 +206,22 @@ function SidebarRow({
         )}
         <HoverActions>
           <RowIcon
-            icon={Mic01Icon}
+            icon={MicrophoneIcon}
             label={t("kb.startMeetingNote")}
             onClick={() => actions.startMeetingNote(meta.node.path, meta.section)}
           />
           <RowIcon
-            icon={FolderAddIcon}
+            icon={AddFolderIcon}
             label={t("kb.newFolder")}
             onClick={() => actions.newFolder(meta.node.path)}
           />
           <RowIcon
-            icon={Edit02Icon}
+            icon={PenIcon}
             label={t("common.rename")}
             onClick={() => actions.rename(meta.node.path, meta.node.name)}
           />
           <RowIcon
-            icon={Delete02Icon}
+            icon={TrashBinTrashIcon}
             label={t("common.delete")}
             onClick={() => actions.remove(meta.node.path, meta.node.name)}
           />
@@ -234,8 +234,8 @@ function SidebarRow({
     const fileSt = git.pathStatus(meta.node.path);
     return (
       <>
-        <HugeiconsIcon
-          icon={Doc01Icon}
+        <Icon
+          icon={DocumentTextIcon}
           className="size-3.5 shrink-0 opacity-60"
         />
         <span className={cn("flex-1 truncate", fileSt && gitStatusClass(fileSt))}>
@@ -246,12 +246,12 @@ function SidebarRow({
         )}
         <HoverActions>
           <RowIcon
-            icon={Edit02Icon}
+            icon={PenIcon}
             label={t("common.rename")}
             onClick={() => actions.rename(meta.node.path, meta.node.name)}
           />
           <RowIcon
-            icon={Delete02Icon}
+            icon={TrashBinTrashIcon}
             label={t("common.delete")}
             onClick={() => actions.remove(meta.node.path, meta.node.name)}
           />
@@ -300,7 +300,7 @@ function SidebarRow({
           onClick={(e) => e.stopPropagation()}
           className="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-accent group-hover/row:opacity-100 data-[state=open]:opacity-100"
         >
-          <HugeiconsIcon icon={MoreHorizontalIcon} className="size-3.5" />
+          <Icon icon={MenuDotsIcon} className="size-3.5" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
           <DropdownMenuItem onClick={() => void setPinned(m.id, !m.pinned)}>

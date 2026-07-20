@@ -6,16 +6,16 @@ import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Markdown } from "./markdown";
 import { MarkdownEditor } from "./markdown-editor";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Copy01Icon,
-  Delete02Icon,
-  Edit02Icon,
-  FloppyDiskIcon,
-  FolderLibraryIcon,
-  GitCommitIcon,
-  LinkSquare02Icon,
-} from "@hugeicons/core-free-icons";
+  Icon,
+  CopyIcon,
+  DisketteIcon,
+  FolderWithFilesIcon,
+  HistoryIcon,
+  PenIcon,
+  SquareArrowRightUpIcon,
+  TrashBinTrashIcon,
+} from "@/components/ui/icon";
 import type { KbFile } from "@/lib/scribe-global";
 import { GitStateBadge, useKbGitStatusCtx } from "@/lib/kb-git-status";
 
@@ -139,8 +139,8 @@ export function DocBody({ path }: { path: string }) {
               <div className="flex items-center justify-between gap-3">
                 {file.breadcrumb.length > 0 ? (
                   <nav className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden text-xs text-muted-foreground">
-                    <HugeiconsIcon
-                      icon={FolderLibraryIcon}
+                    <Icon
+                      icon={FolderWithFilesIcon}
                       className="size-3 shrink-0"
                     />
                     {file.breadcrumb.map((seg, i) => (
@@ -164,8 +164,8 @@ export function DocBody({ path }: { path: string }) {
                           aria-pressed={diffPanelOpen}
                           className="gap-1.5 text-muted-foreground hover:text-foreground"
                         >
-                          <HugeiconsIcon
-                            icon={GitCommitIcon}
+                          <Icon
+                            icon={HistoryIcon}
                             className="size-3.5"
                           />
                           {t("git.changes")}
@@ -177,7 +177,7 @@ export function DocBody({ path }: { path: string }) {
                         onClick={() => void copyText()}
                         className="gap-1.5 text-muted-foreground hover:text-foreground"
                       >
-                        <HugeiconsIcon icon={Copy01Icon} className="size-3.5" />
+                        <Icon icon={CopyIcon} className="size-3.5" />
                         {copied ? t("kb.copied") : t("kb.copy")}
                       </Button>
                       <Button
@@ -189,7 +189,7 @@ export function DocBody({ path }: { path: string }) {
                         }}
                         className="gap-1.5 text-muted-foreground hover:text-foreground"
                       >
-                        <HugeiconsIcon icon={Edit02Icon} className="size-3.5" />
+                        <Icon icon={PenIcon} className="size-3.5" />
                         {t("common.edit")}
                       </Button>
                       <Button
@@ -198,8 +198,8 @@ export function DocBody({ path }: { path: string }) {
                         onClick={() => void window.scribe.llm.openKbFile(file.path)}
                         className="gap-1.5 text-muted-foreground hover:text-foreground"
                       >
-                        <HugeiconsIcon
-                          icon={LinkSquare02Icon}
+                        <Icon
+                          icon={SquareArrowRightUpIcon}
                           className="size-3.5"
                         />
                         {t("kb.openExternal")}
@@ -211,7 +211,7 @@ export function DocBody({ path }: { path: string }) {
                         aria-label={t("common.delete")}
                         className="text-muted-foreground hover:text-destructive"
                       >
-                        <HugeiconsIcon icon={Delete02Icon} className="size-3.5" />
+                        <Icon icon={TrashBinTrashIcon} className="size-3.5" />
                       </Button>
                     </>
                   ) : (
@@ -222,7 +222,7 @@ export function DocBody({ path }: { path: string }) {
                         disabled={saving}
                         className="gap-1.5"
                       >
-                        <HugeiconsIcon icon={FloppyDiskIcon} className="size-3.5" />
+                        <Icon icon={DisketteIcon} className="size-3.5" />
                         {t("common.save")}
                       </Button>
                       <Button

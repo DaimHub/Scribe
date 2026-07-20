@@ -5,17 +5,17 @@ import { useScribe, type ProcessingState } from "@/lib/store";
 import { useT, type TranslateFn } from "@/lib/i18n";
 import type { TranslationKey } from "@/lib/i18n/dictionaries";
 import { cn } from "@/lib/utils";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  AudioWave02Icon,
-  CheckmarkCircle02Icon,
-  Loading03Icon,
-  MagicWand01Icon,
-  Mic01Icon,
-  SparklesIcon,
-  UserMultiple02Icon,
-  VoiceIdIcon,
-} from "@hugeicons/core-free-icons";
+  Icon,
+  CheckCircleIcon,
+  MagicStick3Icon,
+  MicrophoneIcon,
+  RestartIcon,
+  SoundwaveIcon,
+  StarsIcon,
+  UserSpeakIcon,
+  UsersGroupTwoRoundedIcon,
+} from "@/components/ui/icon";
 
 type StepKey = "mix" | "transcribe" | "align" | "diarize" | "notes";
 type StepStatus = "pending" | "active" | "complete" | "skipped";
@@ -23,7 +23,7 @@ type StepStatus = "pending" | "active" | "complete" | "skipped";
 interface StepDef {
   key: StepKey;
   labelKey: TranslationKey;
-  icon: typeof Mic01Icon;
+  icon: typeof MicrophoneIcon;
   /** Approx share of overall pipeline progress. */
   weight: number;
 }
@@ -55,24 +55,24 @@ const STAGE_DRIFT: Record<string, { driftTo: number; durationMs: number }> = {
 };
 
 const TRANSCRIBE_STEPS: StepDef[] = [
-  { key: "mix", labelKey: "processing.step.mixAudio", icon: AudioWave02Icon, weight: 5 },
-  { key: "transcribe", labelKey: "pipeline.transcribe", icon: Mic01Icon, weight: 40 },
-  { key: "align", labelKey: "processing.step.alignWords", icon: VoiceIdIcon, weight: 10 },
-  { key: "diarize", labelKey: "processing.step.identifySpeakers", icon: UserMultiple02Icon, weight: 15 },
+  { key: "mix", labelKey: "processing.step.mixAudio", icon: SoundwaveIcon, weight: 5 },
+  { key: "transcribe", labelKey: "pipeline.transcribe", icon: MicrophoneIcon, weight: 40 },
+  { key: "align", labelKey: "processing.step.alignWords", icon: UserSpeakIcon, weight: 10 },
+  { key: "diarize", labelKey: "processing.step.identifySpeakers", icon: UsersGroupTwoRoundedIcon, weight: 15 },
 ];
 
 // Re-diarize re-uses the same mix step (always rebuilt) plus the diarize
 // step — no transcription or alignment. Weights chosen so mix doesn't
 // visually dominate; diarize is the slow part.
 const DIARIZE_ONLY_STEPS: StepDef[] = [
-  { key: "mix", labelKey: "processing.step.mixAudio", icon: AudioWave02Icon, weight: 10 },
-  { key: "diarize", labelKey: "processing.step.identifySpeakers", icon: UserMultiple02Icon, weight: 90 },
+  { key: "mix", labelKey: "processing.step.mixAudio", icon: SoundwaveIcon, weight: 10 },
+  { key: "diarize", labelKey: "processing.step.identifySpeakers", icon: UsersGroupTwoRoundedIcon, weight: 90 },
 ];
 
 const NOTES_STEP: StepDef = {
   key: "notes",
   labelKey: "summary.generateNotes",
-  icon: MagicWand01Icon,
+  icon: MagicStick3Icon,
   weight: 30,
 };
 
@@ -400,19 +400,19 @@ function Step({
         >
           {isActive && (
             <>
-              <HugeiconsIcon
-                icon={Loading03Icon}
+              <Icon
+                icon={RestartIcon}
                 className="absolute size-7 animate-spin text-primary/40"
               />
-              <HugeiconsIcon icon={step.icon} className="size-3.5" />
+              <Icon icon={step.icon} className="size-3.5" />
             </>
           )}
           {isComplete && (
-            <HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-4" />
+            <Icon icon={CheckCircleIcon} className="size-4" />
           )}
           {isSkipped && <span className="text-[10px]">—</span>}
           {!isActive && !isComplete && !isSkipped && (
-            <HugeiconsIcon icon={step.icon} className="size-3.5" />
+            <Icon icon={step.icon} className="size-3.5" />
           )}
         </div>
         <span
@@ -442,8 +442,8 @@ function ShimmerDot() {
   return (
     <span className="relative inline-flex size-2 shrink-0 items-center justify-center">
       <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary/40 opacity-75" />
-      <HugeiconsIcon
-        icon={SparklesIcon}
+      <Icon
+        icon={StarsIcon}
         className="relative size-3.5 -m-0.5 text-primary"
       />
     </span>

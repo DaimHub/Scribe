@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, nativeTheme, shell } from "electron";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { captureIpcHandlers, startDevBridge } from "./services/dev-bridge.js";
 import { installDisplayMediaHandler, registerAudioIpc } from "./ipc/audio.js";
 import { registerMeetingsIpc } from "./ipc/meetings.js";
 import { registerTranscribeIpc } from "./ipc/transcribe.js";
@@ -27,7 +28,6 @@ import {
   stopEventNotifier,
 } from "./services/event-notifier.js";
 import { initDb } from "./services/db.js";
-import { disposeCachedLlmModel } from "./services/llm.js";
 import { recoverInterruptedMeetings } from "./services/recovery.js";
 import {
   startMcpWriteWatcher,
@@ -55,6 +55,10 @@ registerMediaProtocolScheme();
 
 const isDev = !app.isPackaged;
 const DEV_URL = process.env.SCRIBE_DEV_URL ?? "http://localhost:3000";
+
+// Record ipcMain.handle registrations for the dev bridge. Must run before the
+// first one — including the module-scope `scribe:ping` below.
+if (isDev) captureIpcHandlers();
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const preloadPath = path.join(here, "preload.cjs");
@@ -165,6 +169,9 @@ async function createMainWindow() {
   });
 
   if (isDev) {
+    // Serve the same IPC handlers over loopback HTTP so the renderer can also
+    // run in a plain browser against this process. Dev-only — see dev-bridge.ts.
+    startDevBridge(mainWindow);
     await mainWindow.loadURL(DEV_URL);
     mainWindow.webContents.openDevTools({ mode: "detach" });
   } else {
@@ -257,7 +264,6 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", () => {
-  void disposeCachedLlmModel();
   void shutdownSidecar();
   stopEventNotifier();
   stopMcpWriteWatcher();

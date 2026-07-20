@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  Icon,
   PauseIcon,
   PlayIcon,
-  VolumeHighIcon,
-  VolumeLowIcon,
-  VolumeMute02Icon,
-} from "@hugeicons/core-free-icons";
+  VolumeCrossIcon,
+  VolumeLoudIcon,
+  VolumeSmallIcon,
+} from "@/components/ui/icon";
 import type { TranscriptRow } from "@/lib/scribe-global";
 import {
   bindAudioElement,
@@ -185,10 +185,10 @@ export function AudioPlayer({
   const effectiveVolume = muted ? 0 : volume;
   const volumeIcon =
     muted || volume === 0
-      ? VolumeMute02Icon
+      ? VolumeCrossIcon
       : volume < 0.5
-        ? VolumeLowIcon
-        : VolumeHighIcon;
+        ? VolumeSmallIcon
+        : VolumeLoudIcon;
 
   return (
     <div className="sticky top-0 z-20 -mx-8 bg-background/95 px-8 py-4 backdrop-blur">
@@ -216,7 +216,7 @@ export function AudioPlayer({
           aria-label={isPlaying ? t("player.pause") : t("player.play")}
           className="rounded-full"
         >
-          <HugeiconsIcon icon={isPlaying ? PauseIcon : PlayIcon} />
+          <Icon icon={isPlaying ? PauseIcon : PlayIcon} />
         </Button>
 
         <div className="font-mono text-xs tabular-nums text-muted-foreground">
@@ -247,7 +247,7 @@ export function AudioPlayer({
                 aria-label={t("player.volume")}
                 className="rounded-full"
               >
-                <HugeiconsIcon icon={volumeIcon} />
+                <Icon icon={volumeIcon} />
               </Button>
             )}
           />
@@ -277,7 +277,7 @@ export function AudioPlayer({
                 muted && "text-muted-foreground",
               )}
             >
-              <HugeiconsIcon icon={volumeIcon} />
+              <Icon icon={volumeIcon} />
             </Button>
           </PopoverContent>
         </Popover>

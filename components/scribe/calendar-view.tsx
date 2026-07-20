@@ -12,18 +12,18 @@ import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  ArrowLeft01Icon,
-  ArrowRight01Icon,
-  ArrowDown01Icon,
-  Calendar03Icon,
-  Edit02Icon,
-  GridViewIcon,
-  Menu01Icon,
-  Refresh01Icon,
-  Settings01Icon,
-} from "@hugeicons/core-free-icons";
+  Icon,
+  AltArrowDownIcon,
+  AltArrowLeftIcon,
+  AltArrowRightIcon,
+  CalendarIcon,
+  HamburgerMenuIcon,
+  PenIcon,
+  RefreshIcon,
+  SettingsIcon,
+  WidgetIcon,
+} from "@/components/ui/icon";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // How often to silently re-hit Google for new events while the calendar
@@ -94,7 +94,7 @@ export function CalendarView() {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <ViewHeader
-        icon={Calendar03Icon}
+        icon={CalendarIcon}
         title={t("calendar.title")}
         className="max-w-5xl"
         actions={
@@ -109,8 +109,8 @@ export function CalendarView() {
               aria-label={t("calendar.resync")}
               title={t("calendar.resync")}
             >
-              <HugeiconsIcon
-                icon={Refresh01Icon}
+              <Icon
+                icon={RefreshIcon}
                 className={cn("size-3.5", calendarSyncing && "animate-spin")}
               />
               {calendarSyncing
@@ -127,8 +127,8 @@ export function CalendarView() {
           {accounts.length === 0 && (
             <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/30 p-4">
               <div className="flex items-center gap-2 text-sm">
-                <HugeiconsIcon
-                  icon={Calendar03Icon}
+                <Icon
+                  icon={CalendarIcon}
                   className="size-4 text-muted-foreground"
                 />
                 <span>{t("calendar.notConnected")}</span>
@@ -139,7 +139,7 @@ export function CalendarView() {
                 onClick={() => setActiveSection("settings")}
                 className="gap-1.5"
               >
-                <HugeiconsIcon icon={Settings01Icon} className="size-3.5" />
+                <Icon icon={SettingsIcon} className="size-3.5" />
                 {t("nav.openSettings")}
               </Button>
             </div>
@@ -179,11 +179,11 @@ function ViewToggle({
       aria-label={t("calendar.view")}
     >
       <ToggleGroupItem value="list" aria-label={t("calendar.listView")}>
-        <HugeiconsIcon icon={Menu01Icon} className="size-3.5" />
+        <Icon icon={HamburgerMenuIcon} className="size-3.5" />
         {t("calendar.listView")}
       </ToggleGroupItem>
       <ToggleGroupItem value="month" aria-label={t("calendar.monthView")}>
-        <HugeiconsIcon icon={GridViewIcon} className="size-3.5" />
+        <Icon icon={WidgetIcon} className="size-3.5" />
         {t("calendar.monthView")}
       </ToggleGroupItem>
     </ToggleGroup>
@@ -247,8 +247,8 @@ function CalendarList({
             aria-expanded={showPast}
             className="-mx-1 h-auto self-start gap-2 px-1 py-1 text-xs font-normal text-muted-foreground hover:bg-transparent hover:text-foreground"
           >
-            <HugeiconsIcon
-              icon={ArrowDown01Icon}
+            <Icon
+              icon={AltArrowDownIcon}
               className={cn(
                 "size-3.5 transition-transform",
                 !showPast && "-rotate-90",
@@ -378,7 +378,7 @@ function CalendarMonth({
           onClick={() => setCursor(addMonths(cursor, -1))}
           aria-label={t("calendar.prevMonth")}
         >
-          <HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" />
+          <Icon icon={AltArrowLeftIcon} className="size-4" />
         </Button>
         <Button
           variant="ghost"
@@ -386,7 +386,7 @@ function CalendarMonth({
           onClick={() => setCursor(addMonths(cursor, 1))}
           aria-label={t("calendar.nextMonth")}
         >
-          <HugeiconsIcon icon={ArrowRight01Icon} className="size-4" />
+          <Icon icon={AltArrowRightIcon} className="size-4" />
         </Button>
         <h2 className="text-base font-semibold tracking-tight capitalize">
           {monthLabel}
@@ -463,8 +463,8 @@ function CalendarMonth({
                             {ev.title}
                           </span>
                           {ev.meeting_id && (
-                            <HugeiconsIcon
-                              icon={Edit02Icon}
+                            <Icon
+                              icon={PenIcon}
                               className="size-2.5 shrink-0"
                             />
                           )}
@@ -495,7 +495,7 @@ function RecordedBadge() {
       className="gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
       title={t("calendar.recordedTooltip")}
     >
-      <HugeiconsIcon icon={Edit02Icon} className="size-2.5" />
+      <Icon icon={PenIcon} className="size-2.5" />
       {t("status.recorded")}
     </Badge>
   );

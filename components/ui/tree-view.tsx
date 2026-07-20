@@ -3,7 +3,7 @@
 // Adapted from shadcn-tree-view (https://github.com/mrlightful/shadcn-tree-view).
 // Reworked to fit Scribe's stack: no `@radix-ui/react-accordion` (plain
 // `useState` collapsible like the rest of the app) and no `lucide-react` (the
-// chevron is a HugeIcons glyph). Drag-and-drop is pointer-based via `@dnd-kit`
+// chevron is a Solar glyph). Drag-and-drop is pointer-based via `@dnd-kit`
 // (a smooth in-app drag with a floating overlay) rather than native HTML5 drag.
 // The public API is preserved — `TreeDataItem`, `renderItem`,
 // `onDocumentDrag(source, target)`, per-item `draggable`/`droppable` — so
@@ -12,8 +12,7 @@
 
 import * as React from "react";
 import { cva } from "class-variance-authority";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
+import { Icon, AltArrowRightIcon } from "@/components/ui/icon";
 import {
   DndContext,
   DragOverlay,
@@ -363,8 +362,8 @@ function TreeRow({
       {isLeaf ? (
         <span className="w-[15px] shrink-0" />
       ) : (
-        <HugeiconsIcon
-          icon={ArrowRight01Icon}
+        <Icon
+          icon={AltArrowRightIcon}
           className={cn(
             "size-3.5 shrink-0 text-muted-foreground transition-transform",
             isOpen && "rotate-90",

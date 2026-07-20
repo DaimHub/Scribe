@@ -13,8 +13,7 @@ import {
 import { useScribe, formatDuration } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Mic01Icon } from "@hugeicons/core-free-icons";
+import { Icon, MicrophoneIcon } from "@/components/ui/icon";
 
 const DEFAULT_MIC = "__default__";
 
@@ -94,8 +93,8 @@ function MicSourcePicker() {
         className="h-7 max-w-52 gap-1.5 rounded-full"
         aria-label={t("recording.micSource")}
       >
-        <HugeiconsIcon
-          icon={Mic01Icon}
+        <Icon
+          icon={MicrophoneIcon}
           className="size-3.5 shrink-0 text-muted-foreground"
         />
         <SelectValue>

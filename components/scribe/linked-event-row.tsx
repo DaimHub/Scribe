@@ -15,14 +15,14 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Calendar03Icon,
+  Icon,
+  CalendarIcon,
   Cancel01Icon,
-  LinkSquare01Icon,
-  Search01Icon,
-  SparklesIcon,
-} from "@hugeicons/core-free-icons";
+  MagniferIcon,
+  SquareArrowRightUpIcon,
+  StarsIcon,
+} from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 
 export function LinkedEventRow({ detail }: { detail: MeetingDetail }) {
@@ -40,8 +40,8 @@ export function LinkedEventRow({ detail }: { detail: MeetingDetail }) {
             time and action buttons stay full-width via shrink-0 so they
             never wrap to a second line on their own. */}
         <div className="flex min-w-0 items-center gap-2.5">
-          <HugeiconsIcon
-            icon={Calendar03Icon}
+          <Icon
+            icon={CalendarIcon}
             className="size-3.5 shrink-0 text-muted-foreground"
           />
           <span className="min-w-0 truncate font-medium">{linked.title}</span>
@@ -55,7 +55,7 @@ export function LinkedEventRow({ detail }: { detail: MeetingDetail }) {
               rel="noreferrer"
               className="inline-flex shrink-0 items-center gap-1 rounded-md border border-primary/30 bg-primary/5 px-1.5 py-0.5 text-[11px] text-primary hover:bg-primary/10"
             >
-              <HugeiconsIcon icon={LinkSquare01Icon} className="size-2.5" />
+              <Icon icon={SquareArrowRightUpIcon} className="size-2.5" />
               {t("event.join")}
             </a>
           )}
@@ -67,7 +67,7 @@ export function LinkedEventRow({ detail }: { detail: MeetingDetail }) {
               onClick={() => void unlink(meetingId)}
               className="text-muted-foreground hover:text-destructive"
             >
-              <HugeiconsIcon icon={Cancel01Icon} className="size-3" />
+              <Icon icon={Cancel01Icon} className="size-3" />
               {t("linkedEvent.unlink")}
             </Button>
           </div>
@@ -84,7 +84,7 @@ export function LinkedEventRow({ detail }: { detail: MeetingDetail }) {
 
   return (
     <div className="flex items-center gap-2 text-muted-foreground">
-      <HugeiconsIcon icon={Calendar03Icon} className="size-3.5 shrink-0" />
+      <Icon icon={CalendarIcon} className="size-3.5 shrink-0" />
       <span>{t("linkedEvent.notLinked")}</span>
       <div className="ml-auto flex items-center gap-1">
         <Button
@@ -100,7 +100,7 @@ export function LinkedEventRow({ detail }: { detail: MeetingDetail }) {
             }
           }}
         >
-          <HugeiconsIcon icon={SparklesIcon} className="size-3" />
+          <Icon icon={StarsIcon} className="size-3" />
           {autoBusy ? t("palette.searching") : t("linkedEvent.autoLink")}
         </Button>
         <LinkPicker meetingId={meetingId} />
@@ -153,8 +153,8 @@ function LinkPicker({ meetingId }: { meetingId: string }) {
         </DialogHeader>
 
         <div className="relative">
-          <HugeiconsIcon
-            icon={Search01Icon}
+          <Icon
+            icon={MagniferIcon}
             className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
           />
           <Input
