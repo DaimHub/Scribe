@@ -20,7 +20,7 @@ export function SearchBar() {
       type="button"
       onClick={openPalette}
       className={cn(
-        "flex h-8 w-full items-center gap-2 rounded-full border bg-background pl-3 pr-2 text-left text-sm",
+        "flex h-8 w-full items-center gap-2 rounded-4xl border bg-background pl-3 pr-2 text-left text-sm",
         "text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground",
         "[-webkit-app-region:no-drag]",
       )}
