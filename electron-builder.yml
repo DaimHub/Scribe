@@ -47,7 +47,9 @@ extraResources:
 
 mac:
   category: public.app-category.productivity
-  icon: build/icon.icns
+  # Icon Composer document — electron-builder compiles it with actool (Xcode 26+)
+  # into Assets.car (Liquid Glass, macOS 26) + auto-generates the legacy .icns.
+  icon: build/icon.icon
   identity: null
   target:
     - target: dmg
