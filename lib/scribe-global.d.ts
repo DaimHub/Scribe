@@ -384,6 +384,9 @@ export interface MeetDocAttachment {
   mimeType: string;
   /** The attachment title looks like a transcript (vs. a notes/summary doc). */
   looksLikeTranscript: boolean;
+  /** Transcript lines the Doc holds (null = probe failed). Gemini titles every
+   *  session's Doc identically — this is what tells them apart. */
+  entryCount?: number | null;
 }
 
 export interface CalendarEventRow {
@@ -412,6 +415,10 @@ export interface MeetingAttendee {
   libraryId: string | null;
 }
 
+/** Kanban column of a task. Legacy items carry no `status` key — read via
+ *  deriveStatus() in lib/tasks.ts. */
+export type TaskStatus = "todo" | "doing" | "done";
+
 /** A file-native action item (frontmatter `action_items`). The canonical store
  *  for tasks — no DB id; identified positionally by (meetingId, index). */
 export interface NoteActionItem {
@@ -423,6 +430,32 @@ export interface NoteActionItem {
   priority?: number;
   /** ISO date (YYYY-MM-DD) or null/absent. */
   due?: string | null;
+  /** Kanban column; absent on legacy items. */
+  status?: TaskStatus;
+  /** Free-form labels; absent/empty = none. */
+  tags?: string[];
+  /** Optional longer description. */
+  notes?: string;
+  /** Local date (YYYY-MM-DD) the item was completed. Owned by the main
+   *  process (applyDoneTransition) — present iff done; never set directly. */
+  completed_at?: string | null;
+}
+
+/** Partial edit of a task (tasks.update / personalTasks.update).
+ *  `completed_at` is deliberately absent — the main process owns it. */
+export interface TaskPatch {
+  text?: string;
+  done?: boolean;
+  status?: TaskStatus;
+  /** 0 = none, 1 = low, 2 = medium, 3 = high. */
+  priority?: number;
+  /** undefined = untouched, null = clear. */
+  dueAtMs?: number | null;
+  assignee?: string | null;
+  /** [] clears. */
+  tags?: string[];
+  /** ""/whitespace clears. */
+  notes?: string;
 }
 
 /** A file-native action item flattened across notes for the global Tasks view.
@@ -652,20 +685,26 @@ export interface ScribeAPI {
       index: number,
       text: string,
     ): Promise<{ ok: boolean }>;
+    update(
+      meetingId: string,
+      index: number,
+      patch: TaskPatch,
+    ): Promise<{ ok: boolean }>;
   };
   personalTasks: {
     list(): Promise<NoteActionItem[]>;
     create(opts: {
       text: string;
       dueAtMs: number | null;
+      priority?: number;
+      status?: TaskStatus;
     }): Promise<{ ok: boolean }>;
     setDone(index: number, done: boolean): Promise<{ ok: boolean }>;
-    update(
-      index: number,
-      text: string,
-      dueAtMs: number | null,
-    ): Promise<{ ok: boolean }>;
+    update(index: number, patch: TaskPatch): Promise<{ ok: boolean }>;
     delete(index: number): Promise<{ ok: boolean }>;
+    /** Move aged done personal tasks to Tasks-archive.md (explicit user
+     *  action only). */
+    archiveDone(): Promise<{ archived: number }>;
   };
   tags: {
     listAll(): Promise<TagRow[]>;

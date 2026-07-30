@@ -247,6 +247,11 @@ function EventDetail({
                   )}
                 />
                 <span className="flex-1 truncate">{d.title}</span>
+                {d.entryCount != null && (
+                  <span className="shrink-0 text-[11px] text-muted-foreground">
+                    {t("meet.docLines", { count: d.entryCount })}
+                  </span>
+                )}
                 {d.looksLikeTranscript && (
                   <Badge variant="secondary" className="shrink-0">
                     {t("meet.transcriptBadge")}

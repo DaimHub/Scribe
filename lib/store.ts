@@ -15,10 +15,13 @@ import type {
   NoteActionItem,
   RecordingStateSnapshot,
   TagRow,
+  TaskPatch,
+  TaskStatus,
   TranscriptionMode,
   VoicePostProcessSummary,
 } from "@/lib/scribe-global";
 import { startCapture, type CaptureHandle } from "@/lib/audio-capture";
+import { expandDonePatch, expandTaskPatch } from "@/lib/tasks";
 import { clearFind } from "@/lib/find";
 
 export type RecordingState =
@@ -354,9 +357,15 @@ interface ScribeState {
   setTagsCollapsed: (collapsed: boolean) => void;
 
   loadPersonalTasks: () => Promise<void>;
-  createPersonalTask: (text: string, dueAtMs: number | null) => Promise<void>;
+  createPersonalTask: (
+    text: string,
+    dueAtMs: number | null,
+    opts?: { priority?: number; status?: TaskStatus },
+  ) => Promise<void>;
   setPersonalTaskDone: (index: number, done: boolean) => Promise<void>;
+  updatePersonalTask: (index: number, patch: TaskPatch) => Promise<void>;
   deletePersonalTask: (index: number) => Promise<void>;
+  archiveDonePersonalTasks: () => Promise<void>;
   loadAllMeetingTasks: () => Promise<void>;
   setMeetingTaskDone: (
     meetingId: string,
@@ -385,6 +394,11 @@ interface ScribeState {
     meetingId: string,
     index: number,
     text: string,
+  ) => Promise<void>;
+  updateMeetingTask: (
+    meetingId: string,
+    index: number,
+    patch: TaskPatch,
   ) => Promise<void>;
 
   loadCalendarAccounts: () => Promise<void>;
@@ -641,6 +655,24 @@ type TaskStoreSet = (
  *  failure. Shared by the simple field setters (done / priority / due date /
  *  text) which otherwise repeat this save-prev / patch-both / rollback shape
  *  verbatim. */
+/** Current snapshot of a meeting task, for computing optimistic patches that
+ *  depend on existing fields (completed_at stamping). Prefers the aggregate
+ *  list, falls back to the open meeting's note. */
+function findMeetingTask(
+  s: ScribeState,
+  meetingId: string,
+  index: number,
+): NoteActionItem | undefined {
+  return (
+    s.allMeetingTasks.find(
+      (t) => t.meeting_id === meetingId && t.index === index,
+    ) ??
+    (s.detail?.meeting.id === meetingId
+      ? s.detail.note?.action_items[index]
+      : undefined)
+  );
+}
+
 async function patchTaskOptimistic(
   set: TaskStoreSet,
   get: () => ScribeState,
@@ -837,6 +869,10 @@ export const useScribe = create<ScribeState>((set, get) => ({
           void get().loadTags();
           void get().loadTagsForSelected();
           void get().loadAllMeetingTasks();
+          // Personal tasks live in the same broadcast domain (Tasks.md is a
+          // KB note) — without this, MCP edits to Tasks.md never refresh an
+          // open app.
+          void get().loadPersonalTasks();
           // Also refetch the open meeting's detail — same broadcast fires when
           // transcription/summary writes complete, and most failure paths in
           // processMeeting/transcribe don't refresh detail on the catch side.
@@ -1846,11 +1882,15 @@ export const useScribe = create<ScribeState>((set, get) => ({
     }
   },
 
-  async createPersonalTask(text, dueAtMs) {
+  async createPersonalTask(text, dueAtMs, opts) {
     const trimmed = text.trim();
     if (!trimmed) return;
     try {
-      await window.scribe.personalTasks.create({ text: trimmed, dueAtMs });
+      await window.scribe.personalTasks.create({
+        text: trimmed,
+        dueAtMs,
+        ...opts,
+      });
       await get().loadPersonalTasks();
     } catch (err) {
       set({ error: errMsg(err) });
@@ -1860,7 +1900,9 @@ export const useScribe = create<ScribeState>((set, get) => ({
   async setPersonalTaskDone(index, done) {
     const prev = get().personalTasks;
     set({
-      personalTasks: prev.map((t, i) => (i === index ? { ...t, done } : t)),
+      personalTasks: prev.map((t, i) =>
+        i === index ? { ...t, ...expandDonePatch(t, { done }) } : t,
+      ),
     });
     try {
       await window.scribe.personalTasks.setDone(index, done);
@@ -1869,9 +1911,34 @@ export const useScribe = create<ScribeState>((set, get) => ({
     }
   },
 
+  async updatePersonalTask(index, patch) {
+    const prev = get().personalTasks;
+    const current = prev[index];
+    if (!current) return;
+    set({
+      personalTasks: prev.map((t, i) =>
+        i === index ? { ...t, ...expandTaskPatch(t, patch) } : t,
+      ),
+    });
+    try {
+      await window.scribe.personalTasks.update(index, patch);
+    } catch (err) {
+      set({ personalTasks: prev, error: errMsg(err) });
+    }
+  },
+
   async deletePersonalTask(index) {
     try {
       await window.scribe.personalTasks.delete(index);
+      await get().loadPersonalTasks();
+    } catch (err) {
+      set({ error: errMsg(err) });
+    }
+  },
+
+  async archiveDonePersonalTasks() {
+    try {
+      await window.scribe.personalTasks.archiveDone();
       await get().loadPersonalTasks();
     } catch (err) {
       set({ error: errMsg(err) });
@@ -1888,7 +1955,9 @@ export const useScribe = create<ScribeState>((set, get) => ({
   },
 
   async setMeetingTaskDone(meetingId, index, done) {
-    await patchTaskOptimistic(set, get, meetingId, index, { done }, () =>
+    const current = findMeetingTask(get(), meetingId, index);
+    const patch = current ? expandDonePatch(current, { done }) : { done };
+    await patchTaskOptimistic(set, get, meetingId, index, patch, () =>
       window.scribe.tasks.setDone(meetingId, index, done),
     );
   },
@@ -1983,6 +2052,14 @@ export const useScribe = create<ScribeState>((set, get) => ({
   async updateMeetingTaskText(meetingId, index, text) {
     await patchTaskOptimistic(set, get, meetingId, index, { text }, () =>
       window.scribe.tasks.updateText(meetingId, index, text),
+    );
+  },
+
+  async updateMeetingTask(meetingId, index, patch) {
+    const current = findMeetingTask(get(), meetingId, index);
+    const optimistic = current ? expandTaskPatch(current, patch) : {};
+    await patchTaskOptimistic(set, get, meetingId, index, optimistic, () =>
+      window.scribe.tasks.update(meetingId, index, patch),
     );
   },
 

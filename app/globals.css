@@ -519,3 +519,60 @@ body[data-sidebar-resizing] [data-slot="sidebar-container"] {
   animation: scribe-find-flash 0.7s ease-out;
 }
 
+/* Obsidian-style callouts in Markdown previews. @r4ai/remark-callout emits
+   div[data-callout] (details[data-callout] when foldable) holding a
+   [data-callout-title] and a [data-callout-body]; the type only picks the
+   tint. Default tint is the theme accent; the mid-tone oklch values below
+   read on both light and dark backgrounds. */
+.scribe-md [data-callout] {
+  --callout-color: var(--primary);
+  margin-block: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  border-left: 3px solid var(--callout-color);
+  border-radius: var(--radius-md);
+  background: color-mix(in oklab, var(--callout-color) 8%, transparent);
+}
+.scribe-md [data-callout-title] {
+  font-weight: 600;
+  /* Pull the tint toward the theme foreground so the one-line title clears
+     AA contrast on every palette (pure mid-tones sit ~3:1 on the extremes),
+     while the border keeps the full-chroma color. */
+  color: color-mix(in oklab, var(--callout-color) 60%, var(--foreground));
+}
+.scribe-md details[data-callout] > summary[data-callout-title] {
+  cursor: pointer;
+}
+.scribe-md [data-callout-type="tip"],
+.scribe-md [data-callout-type="hint"],
+.scribe-md [data-callout-type="important"] {
+  --callout-color: oklch(0.6 0.12 200);
+}
+.scribe-md [data-callout-type="success"],
+.scribe-md [data-callout-type="check"],
+.scribe-md [data-callout-type="done"] {
+  --callout-color: oklch(0.6 0.15 150);
+}
+.scribe-md [data-callout-type="question"],
+.scribe-md [data-callout-type="help"],
+.scribe-md [data-callout-type="faq"],
+.scribe-md [data-callout-type="example"] {
+  --callout-color: oklch(0.6 0.16 300);
+}
+.scribe-md [data-callout-type="warning"],
+.scribe-md [data-callout-type="caution"],
+.scribe-md [data-callout-type="attention"] {
+  --callout-color: oklch(0.66 0.14 70);
+}
+.scribe-md [data-callout-type="danger"],
+.scribe-md [data-callout-type="error"],
+.scribe-md [data-callout-type="failure"],
+.scribe-md [data-callout-type="fail"],
+.scribe-md [data-callout-type="missing"],
+.scribe-md [data-callout-type="bug"] {
+  --callout-color: oklch(0.58 0.19 25);
+}
+.scribe-md [data-callout-type="quote"],
+.scribe-md [data-callout-type="cite"] {
+  --callout-color: var(--muted-foreground);
+}
+

@@ -495,6 +495,12 @@ export interface NoteActionItemRow {
   assignee: string | null;
   priority: number;
   due: string | null;
+  /** Raw front-matter value; readers derive the effective status via
+   *  deriveStatus() (legacy items have none). */
+  status: "todo" | "doing" | "done" | null;
+  tags: string[];
+  notes: string | null;
+  completed_at: string | null;
 }
 
 /** Flatten `action_items` front-matter across all indexed notes — the file-
@@ -545,6 +551,10 @@ export function listAllNoteActionItems(opts: {
       assignee?: string | null;
       priority?: number;
       due?: string | null;
+      status?: "todo" | "doing" | "done";
+      tags?: string[];
+      notes?: string | null;
+      completed_at?: string | null;
     }> = [];
     try {
       const parsed = JSON.parse(r.action_items_json ?? "[]");
@@ -564,6 +574,10 @@ export function listAllNoteActionItems(opts: {
         assignee: it.assignee ?? null,
         priority: it.priority ?? 0,
         due: it.due ?? null,
+        status: it.status ?? null,
+        tags: Array.isArray(it.tags) ? it.tags : [],
+        notes: it.notes ?? null,
+        completed_at: it.completed_at ?? null,
       });
     });
   }

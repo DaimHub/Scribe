@@ -2196,6 +2196,7 @@ function VoiceLibraryRowItem({
 }
 
 function SampleClipPlayer({ filePath }: { filePath: string | null }) {
+  const t = useT();
   const { url, loading, error } = useSampleClipUrl(filePath);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -2241,6 +2242,7 @@ function SampleClipPlayer({ filePath }: { filePath: string | null }) {
         variant="ghost"
         onClick={toggle}
         disabled={loading || !url}
+        aria-label={playing ? t("player.pause") : t("player.play")}
       >
         <Icon icon={playing ? PauseIcon : PlayIcon} />
       </Button>

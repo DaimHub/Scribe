@@ -15,6 +15,13 @@ import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
 import { Icon, RestartIcon, VideocameraIcon } from "@/components/ui/icon";
 
+function fmtDuration(from: string | null, to: string | null): string {
+  if (!from || !to) return "";
+  const mins = Math.round((Date.parse(to) - Date.parse(from)) / 60000);
+  if (!Number.isFinite(mins) || mins < 1) return "";
+  return mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60}`;
+}
+
 function fmtWhen(iso: string | null): string {
   if (!iso) return "";
   const d = new Date(iso);
@@ -132,6 +139,15 @@ export function MeetImportDialog() {
                       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="truncate text-sm font-medium">
                           {fmtWhen(c.startTime) || c.name}
+                          {/* Duration: one event can have several sessions
+                              (empty room, then the real meeting) and the start
+                              time alone doesn't say which is which. */}
+                          {fmtDuration(c.startTime, c.endTime) && (
+                            <span className="font-normal text-muted-foreground">
+                              {" · "}
+                              {fmtDuration(c.startTime, c.endTime)}
+                            </span>
+                          )}
                         </span>
                         <span
                           className={cn(

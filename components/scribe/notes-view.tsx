@@ -213,6 +213,7 @@ function TaskManager({ detail }: { detail: MeetingDetail }) {
         <div className="flex items-center gap-2">
           <Input
             autoFocus
+            aria-label={t("tasks.add")}
             value={newText}
             onChange={(e) => setNewText(e.target.value)}
             onKeyDown={(e) => {
@@ -303,11 +304,13 @@ function TaskItem({
         checked={!!task.done}
         onCheckedChange={(v) => void setDone(meetingId, task.index, !!v)}
         className="mt-1 shrink-0"
+        aria-label={t("tasks.toggleDone")}
       />
       <div className="min-w-0 flex-1">
         {editing ? (
           <Input
             autoFocus
+            aria-label={t("common.edit")}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -366,7 +369,7 @@ function TaskItem({
                 {...props}
                 type="button"
                 aria-label={t("tasks.more")}
-                className="flex size-7 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none group-hover:opacity-100 focus-visible:opacity-100 hover:bg-accent aria-expanded:opacity-100"
+                className="flex size-7 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring hover:bg-accent aria-expanded:opacity-100"
               >
                 <Icon icon={MenuDotsIcon} className="size-4" />
               </button>

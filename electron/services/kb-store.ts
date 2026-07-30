@@ -12,6 +12,10 @@ import matter from "gray-matter";
  * in kb-git.ts; persistence/indexing in kb-index.ts.
  */
 
+/** Kanban column of a task. Files created before the board feature carry no
+ *  `status` key — readers must go through deriveStatus(). */
+export type TaskStatus = "todo" | "doing" | "done";
+
 export interface NoteActionItem {
   text: string;
   done?: boolean;
@@ -21,6 +25,138 @@ export interface NoteActionItem {
   priority?: number;
   /** ISO date (YYYY-MM-DD) or null/absent. */
   due?: string | null;
+  /** Kanban column; absent on legacy items — read via deriveStatus(). */
+  status?: TaskStatus;
+  /** Free-form labels; absent/empty = none (empty writes drop the key). */
+  tags?: string[];
+  /** Optional longer description; absent/empty = none. */
+  notes?: string;
+  /** Local date (YYYY-MM-DD) the item was completed. Owned by
+   *  applyDoneTransition — present iff done; never set directly. */
+  completed_at?: string | null;
+}
+
+/** Partial edit of a task, applied by applyTaskPatch. `completed_at` is
+ *  deliberately absent — it is owned by applyDoneTransition. */
+export interface TaskPatch {
+  text?: string;
+  done?: boolean;
+  status?: TaskStatus;
+  /** 0 = none, 1 = low, 2 = medium, 3 = high. */
+  priority?: number;
+  /** undefined = untouched, null = clear. */
+  dueAtMs?: number | null;
+  assignee?: string | null;
+  /** [] clears (key dropped from the file). */
+  tags?: string[];
+  /** ""/whitespace clears (key dropped from the file). */
+  notes?: string;
+}
+
+/** Local calendar date (YYYY-MM-DD) — "the day I finished it" follows the
+ *  user's wall clock, not UTC.
+ *  Mirrored in mcp-server/src/kb-notes.ts and lib/tasks.ts — keep in sync. */
+export function todayISO(): string {
+  const d = new Date();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+/** Effective status of an item; legacy items carry only `done`. The vault is
+ *  hand-editable, so runtime values may be anything ("Done", "in progress",
+ *  a YAML boolean…) — anything outside the literal set falls back to the
+ *  done flag instead of leaking junk to readers.
+ *  Mirrored in mcp-server/src/kb-notes.ts and lib/tasks.ts — keep in sync. */
+export function deriveStatus(item: NoteActionItem): TaskStatus {
+  const s = item.status;
+  if (s === "todo" || s === "doing" || s === "done") return s;
+  return item.done ? "done" : "todo";
+}
+
+/** Normalize a completed_at value read from YAML to YYYY-MM-DD, or null when
+ *  absent/unparseable. Writers emit quoted strings, but a hand-written
+ *  unquoted date parses as a JS Date, and the index's JSON round-trip turns
+ *  that into a full ISO string — accept all three.
+ *  Mirrored in lib/tasks.ts — keep in sync. */
+export function normalizeCompletedAt(v: unknown): string | null {
+  const d =
+    v instanceof Date
+      ? v
+      : typeof v === "string" && v
+        ? new Date(v.length <= 10 ? `${v}T00:00:00` : v)
+        : null;
+  if (!d || Number.isNaN(d.getTime())) return null;
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+/** Apply a done/status change while keeping the coupled fields consistent:
+ *  `done === (status === "done")` and `completed_at` present iff done —
+ *  stamped once, never re-stamped (idempotent re-sets must not churn file
+ *  bytes). When both `done` and `status` are given, status wins.
+ *  Mirrored in mcp-server/src/kb-notes.ts and (for optimistic UI patches)
+ *  lib/tasks.ts — keep in sync. */
+export function applyDoneTransition(
+  item: NoteActionItem,
+  next: { done?: boolean; status?: TaskStatus },
+): void {
+  const target =
+    next.status ??
+    (next.done === undefined ? undefined : next.done ? "done" : "todo");
+  if (target === undefined) return;
+  if (target === "done") {
+    item.done = true;
+    item.status = "done";
+    if (!item.completed_at) item.completed_at = todayISO();
+  } else {
+    item.done = false;
+    item.status = target;
+    item.completed_at = undefined;
+  }
+}
+
+/** Apply a TaskPatch with a FIXED assignment order (text → priority → due →
+ *  assignee → tags → notes → done/status): both writers must assign
+ *  identically so identical operations yield identical YAML key order.
+ *  Mirrored in mcp-server/src/kb-notes.ts — keep both in sync. */
+export function applyTaskPatch(item: NoteActionItem, patch: TaskPatch): void {
+  if (patch.text !== undefined) item.text = patch.text;
+  if (patch.priority !== undefined) item.priority = patch.priority;
+  if (patch.dueAtMs !== undefined)
+    item.due = patch.dueAtMs
+      ? new Date(patch.dueAtMs).toISOString().slice(0, 10)
+      : null;
+  if (patch.assignee !== undefined) item.assignee = patch.assignee;
+  if (patch.tags !== undefined)
+    item.tags = patch.tags.length ? patch.tags : undefined;
+  if (patch.notes !== undefined)
+    item.notes = patch.notes.trim() ? patch.notes : undefined;
+  applyDoneTransition(item, { done: patch.done, status: patch.status });
+}
+
+/** Done tasks older than this many days are "archived": hidden in the Tasks
+ *  UI behind a toggle. Meeting items never leave their note; only personal
+ *  tasks can be physically archived (manual action). */
+export const DONE_AGE_DAYS = 14;
+
+/** Whether a done item has aged out of the visible lists. Legacy done items
+ *  without a `completed_at` stamp count as aged immediately; a stamp that is
+ *  present but unparseable keeps the item VISIBLE (never hide or physically
+ *  archive on a value we can't date).
+ *  Mirrored in lib/tasks.ts — keep in sync. */
+export function isAgedDone(
+  item: NoteActionItem,
+  todayIso: string = todayISO(),
+): boolean {
+  if (!item.done) return false;
+  if (item.completed_at == null) return true;
+  const stamp = normalizeCompletedAt(item.completed_at);
+  if (!stamp) return false;
+  const doneAt = new Date(`${stamp}T00:00:00`);
+  const today = new Date(`${todayIso}T00:00:00`);
+  return today.getTime() - doneAt.getTime() > DONE_AGE_DAYS * 86_400_000;
 }
 
 export interface NoteCalendarEvent {

@@ -263,6 +263,14 @@ let sessionActive = false;
 let matches: EngineMatch[] = [];
 let current = -1;
 let lastProv: FindProvider | null = null;
+/** Foldable callouts this session expanded to show a match, each mapped to
+ *  the open state we last wrote. A `toggle` reporting anything else is the
+ *  user taking the disclosure over, which drops our claim — see
+ *  {@link claimAndOpen}. */
+const autoOpened = new Map<HTMLDetailsElement, boolean>();
+/** Disclosures already carrying our `toggle` listener (weak: never keeps a
+ *  detached element alive). */
+const toggleWatched = new WeakSet<HTMLDetailsElement>();
 
 let snapshot: { total: number; current: number } = { total: 0, current: 0 };
 const listeners = new Set<() => void>();
@@ -397,9 +405,20 @@ function flushScheduledRun(): "none" | "fresh" | "preserved" {
 // Search
 // ---------------------------------------------------------------------------
 
+/** Re-fold every disclosure this session expanded and still owns. Called on
+ *  each fresh run (so typing reveals at most the current match, instead of
+ *  popping callouts open one per keystroke) and when the session ends. */
+function refoldAuto(): void {
+  autoOpened.forEach((_expected, d) => {
+    d.open = false;
+  });
+  autoOpened.clear();
+}
+
 function resetMatches(): void {
   matches = [];
   current = -1;
+  refoldAuto();
   providers.forEach((p) => p.search(null));
   if (lastProv) lastProv.setActive(null, { scroll: false });
   lastProv = null;
@@ -437,6 +456,11 @@ function run(preserve: boolean): void {
   providers.forEach((p) => {
     if (!participating.has(p)) p.search(null);
   });
+
+  // A fresh run re-picks from scratch: drop the previous query's reveals so
+  // the pick sees their matches as off-screen again (and the reader isn't
+  // left with a trail of callouts this session sprang open).
+  if (!preserve) refoldAuto();
 
   if (!matches.length) {
     current = -1;
@@ -503,6 +527,32 @@ function closestBlock(t: Text): Element | null {
   return e;
 }
 
+/** Innermost → outermost closed `<details>` ancestors of `el` (self included). */
+function closedDetailsChain(el: Element | null): HTMLDetailsElement[] {
+  const chain: HTMLDetailsElement[] = [];
+  for (
+    let d = el?.closest("details:not([open])") ?? null;
+    d;
+    d = d.parentElement?.closest("details:not([open])") ?? null
+  ) {
+    chain.push(d as HTMLDetailsElement);
+  }
+  return chain;
+}
+
+/**
+ * True when `el` fails checkVisibility ONLY because a closed `<details>`
+ * collapses it — foldable callouts in Markdown previews. Their text is in the
+ * DOM, so it stays searchable (native find does the same via
+ * `hidden=until-found`); navigating to such a match opens the disclosure.
+ * The outermost closed ancestor is the one probed: if it is itself rendered,
+ * nothing but the `<details>` chain is hiding the content.
+ */
+function hiddenOnlyByDetails(el: Element): boolean {
+  const chain = closedDetailsChain(el);
+  return chain.length > 0 && chain[chain.length - 1].checkVisibility();
+}
+
 /**
  * Scan one root: concatenate its visible text nodes (with `\u0000` separators
  * between unrelated blocks), fold once, match, and emit `dom` matches as live
@@ -547,7 +597,9 @@ function walkRoot(
           return NodeFilter.FILTER_REJECT;
         }
         if (el.classList.contains("sr-only")) return NodeFilter.FILTER_REJECT;
-        if (!el.checkVisibility()) return NodeFilter.FILTER_REJECT;
+        if (!el.checkVisibility() && !hiddenOnlyByDetails(el)) {
+          return NodeFilter.FILTER_REJECT;
+        }
         if (el instanceof HTMLTextAreaElement) {
           // Searched by value; navigation scrolls + flashes the element.
           const folded = foldText(el.value, { matchCase: query.matchCase });
@@ -702,12 +754,40 @@ function applyActive(scroll: boolean): void {
   if (m?.kind === "prov") {
     m.p.setActive(m.local, { scroll });
   } else if (m?.kind === "dom" && scroll) {
+    revealInDetails(m.range.startContainer);
     scrollRangeIntoView(m.range);
   } else if (m?.kind === "area" && scroll) {
     m.el.scrollIntoView({ block: "center" });
     flash(m.el);
   }
   requestRepaint();
+}
+
+/** Expand the closed `<details>` hiding this match so the highlight is on
+ *  screen (and measurable — `scrollRangeIntoView` reads the range's rect
+ *  right after). Outermost first, so inner ones are laid out once revealed. */
+function revealInDetails(node: Node): void {
+  const el = node instanceof Element ? node : node.parentElement;
+  for (const d of closedDetailsChain(el).reverse()) claimAndOpen(d);
+}
+
+/**
+ * Open a disclosure and claim it, so {@link refoldAuto} may fold it back.
+ * `toggle` is fired asynchronously, so a flag set around the write below
+ * would already be down by the time it lands — the listener compares the
+ * reported state against the one we recorded instead. A mismatch means the
+ * user worked the disclosure themselves; from then on it is theirs and we
+ * leave it as we found it.
+ */
+function claimAndOpen(d: HTMLDetailsElement): void {
+  if (!toggleWatched.has(d)) {
+    toggleWatched.add(d);
+    d.addEventListener("toggle", () => {
+      if (autoOpened.get(d) !== d.open) autoOpened.delete(d);
+    });
+  }
+  autoOpened.set(d, true);
+  d.open = true;
 }
 
 function isScrollable(el: Element): boolean {

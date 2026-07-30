@@ -13,7 +13,7 @@ import {
   importMeetConference,
 } from "../services/meet-import.js";
 import type { MeetImportResult } from "../services/meet-import.js";
-import { getEventDocs } from "../services/google-docs.js";
+import { fetchDocTranscript, getEventDocs } from "../services/google-docs.js";
 import type { MeetDocAttachment } from "../services/google-docs.js";
 
 export interface MeetConferenceSummary {
@@ -126,7 +126,19 @@ export function registerMeetIpc(): void {
     ): Promise<{ attachments: MeetDocAttachment[] }> => {
       const accountId = resolveAccountId(opts.accountId);
       const info = await getEventDocs(accountId, opts.sourceEventId);
-      return { attachments: info.attachments };
+      // Probe each Doc so the picker can show line counts: Gemini attaches an
+      // identically-titled Doc per Meet session, and without a count the user
+      // can't tell the abandoned empty-room one from the real meeting.
+      const attachments = await Promise.all(
+        info.attachments.map(async (a) => ({
+          ...a,
+          entryCount: await fetchDocTranscript(accountId, a.fileId)
+            .then((e) => e.length)
+            .catch(() => null),
+        })),
+      );
+      attachments.sort((a, b) => (b.entryCount ?? -1) - (a.entryCount ?? -1));
+      return { attachments };
     },
   );
 

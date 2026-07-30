@@ -242,6 +242,7 @@ function PersonRow({
             />
             <Input
               type="email"
+              autoComplete="email"
               value={draftEmail}
               onChange={(e) => setDraftEmail(e.target.value)}
               onKeyDown={onEditKeyDown}

@@ -310,19 +310,46 @@ export async function importMeetByMeetingCode(opts: {
         "Le bouton « Importer depuis Meet » liste ce que l'API expose réellement pour ton compte.",
     );
   }
-  const best = candidates
+  // Rank by DURATION, not proximity: joining at the scheduled time, finding
+  // nobody, leaving and rejoining 30min later produces two conference records
+  // for one event — and the abandoned one starts nearest `near`, so "closest to
+  // nearMs" reliably picks the empty session. The real meeting is the long one;
+  // proximity only breaks ties. Then try them in order, because the longest
+  // session isn't always the one Meet actually transcribed.
+  const durationOf = (c: { startTime?: string; endTime?: string }) =>
+    Math.max(0, toMs(c.endTime, 0) - toMs(c.startTime, 0));
+  const ranked = candidates
     .slice()
     .sort(
       (a, b) =>
+        durationOf(b) - durationOf(a) ||
         Math.abs(toMs(a.startTime, 0) - near) -
-        Math.abs(toMs(b.startTime, 0) - near),
-    )[0];
-  return importMeetConference({
-    accountId: opts.accountId,
-    conferenceName: best.name,
-    title: opts.title,
-    autoGenerateNotes: opts.autoGenerateNotes,
-  });
+          Math.abs(toMs(b.startTime, 0) - near),
+    );
+  console.log(
+    `[meet] ${ranked.length} candidat(s) dans la fenêtre, par durée: ` +
+      ranked
+        .map(
+          (c) =>
+            `${c.startTime ?? "?"} (${Math.round(durationOf(c) / 60000)}min)`,
+        )
+        .join(", "),
+  );
+  let firstError: unknown;
+  for (const c of ranked) {
+    try {
+      return await importMeetConference({
+        accountId: opts.accountId,
+        conferenceName: c.name,
+        title: opts.title,
+        autoGenerateNotes: opts.autoGenerateNotes,
+      });
+    } catch (err) {
+      // No transcript / empty transcript on this session — try the next one.
+      firstError ??= err;
+    }
+  }
+  throw firstError;
 }
 
 /**
@@ -342,31 +369,51 @@ export async function importFromGeminiDoc(opts: {
   autoGenerateNotes?: boolean;
 }): Promise<MeetImportResult> {
   const { accountId, sourceEventId, fileId } = opts;
-  const meetingId = `meet-doc-${sourceEventId}`;
-
-  const existing = alreadyImported(meetingId);
-  if (existing) return existing;
 
   // 1. Event metadata (title + times). The transcript lives in one of the
-  //    event's attached Google Docs — Gemini attaches BOTH a notes-only Doc and
-  //    a notes+transcript Doc, often with the same "Notes de Gemini" title, so
-  //    we probe the clicked Doc first, then the siblings, until one yields a
-  //    verbatim transcript.
+  //    event's attached Google Docs — Gemini attaches a Doc PER MEET SESSION
+  //    (join early to an empty room, leave, rejoin ⇒ two Docs) plus, per
+  //    session, a notes-only and a notes+transcript variant, all sharing the
+  //    same "Notes de Gemini" title. So we probe every attachment and keep the
+  //    RICHEST transcript: taking the first non-empty one imports the 3-line
+  //    abandoned session and the user has no way to tell the Docs apart.
   const eventInfo = await getEventDocs(accountId, sourceEventId);
   const candidates = [
     fileId,
     ...eventInfo.attachments.map((a) => a.fileId).filter((id) => id !== fileId),
   ];
-  let entries: DocTranscriptEntry[] = [];
-  for (const fid of candidates) {
-    entries = await fetchDocTranscript(accountId, fid);
-    if (entries.length > 0) break;
-  }
+  const probed = await Promise.all(
+    candidates.map(async (fid) => ({
+      fileId: fid,
+      entries: await fetchDocTranscript(accountId, fid).catch(
+        () => [] as DocTranscriptEntry[],
+      ),
+    })),
+  );
+  console.log(
+    `[gdoc] ${probed.length} pièce(s) jointe(s): ` +
+      probed.map((p) => `${p.fileId}=${p.entries.length}`).join(", "),
+  );
+  // probed[0] is the Doc the user clicked — it wins whenever it holds a real
+  // transcript (the picker shows line counts, so the click is informed); the
+  // richest sibling only steps in when the clicked one has none.
+  const best =
+    probed[0].entries.length > 0
+      ? probed[0]
+      : probed.reduce((a, b) => (b.entries.length > a.entries.length ? b : a));
+  const entries = best.entries;
   if (entries.length === 0) {
     throw new Error(
       "Aucun transcript exploitable dans les pièces jointes de cet évènement (onglet Transcription introuvable).",
     );
   }
+
+  // Key the meeting on the chosen DOC, not on the event: one event can carry
+  // several sessions, and an event-keyed id makes the first (possibly wrong)
+  // import permanent — every retry short-circuits on the idempotency guard.
+  const meetingId = `meet-doc-${best.fileId}`;
+  const existing = alreadyImported(meetingId);
+  if (existing) return existing;
 
   const startedAtMs = eventInfo.startMs ?? Date.now();
   const lastEntryMs = entries[entries.length - 1]?.startMs ?? 0;

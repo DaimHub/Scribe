@@ -29,10 +29,9 @@ import {
   gitStatusClass,
   useKbGitStatusCtx,
 } from "@/lib/kb-git-status";
-import { TreeView } from "@/components/ui/tree-view";
+import { KbTree } from "@/components/scribe/kb-tree";
 import {
   buildKbTreeData,
-  resolveKbDrop,
   type KbItemMeta,
   type KbTreeSnapshot,
 } from "@/lib/kb-tree-data";
@@ -116,7 +115,7 @@ export function GitDashboard() {
     }),
     [t],
   );
-  const { items, meta } = useMemo(() => {
+  const items = useMemo(() => {
     const noted = (repo: "company" | "personal"): MeetingRow[] => {
       const ids = new Set(
         (entries?.[repo] ?? [])
@@ -190,22 +189,17 @@ export function GitDashboard() {
           {t("git.structure")}
         </h3>
         <div className="rounded-lg border p-1.5">
-          <TreeView
-            data={items}
-            onSelectChange={(item) => {
-              const m = item && meta.get(item.id);
-              if (m?.kind === "file") openInApp(m.node.path);
-              else if (m?.kind === "meeting") selectMeeting(m.meeting.id);
+          <KbTree
+            items={items}
+            onActivate={(m) => {
+              if (m.kind === "file") openInApp(m.node.path);
+              else if (m.kind === "meeting") selectMeeting(m.meeting.id);
             }}
-            onDocumentDrag={(source, target) => {
-              const r = resolveKbDrop(source, target, meta);
-              if (r?.type === "entry")
+            onDropMove={(r) => {
+              if (r.type === "entry")
                 moveEntry(r.src, r.destDir, r.fromSection, r.toSection);
             }}
-            renderItem={({ item }) => {
-              const m = meta.get(item.id);
-              return m ? <GitTreeRow meta={m} /> : null;
-            }}
+            renderRow={(m) => <GitTreeRow meta={m} />}
           />
         </div>
       </section>
@@ -571,6 +565,7 @@ function KbSourceControl({
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder={t("git.commitPlaceholder")}
+              aria-label={t("git.commitPlaceholder")}
               onKeyDown={(e) => {
                 if ((e.metaKey || e.ctrlKey) && e.key === "Enter")
                   void doCommit();

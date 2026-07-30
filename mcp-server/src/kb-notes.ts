@@ -46,12 +46,101 @@ import {
 
 // --- Note shape (mirror of kb-store.ts NoteFrontMatter) -------------------
 
-interface NoteActionItem {
+/** Kanban column of a task. Files created before the board feature carry no
+ *  `status` key — readers must go through deriveStatus().
+ *  Mirror of kb-store.ts TaskStatus. */
+export type TaskStatus = "todo" | "doing" | "done";
+
+export interface NoteActionItem {
   text: string;
   done?: boolean;
   assignee?: string | null;
   priority?: number;
   due?: string | null;
+  status?: TaskStatus;
+  tags?: string[];
+  notes?: string;
+  completed_at?: string | null;
+}
+
+/** Partial edit of a task, applied by applyTaskPatch. `completed_at` is
+ *  deliberately absent — it is owned by applyDoneTransition.
+ *  Mirror of kb-store.ts TaskPatch. */
+export interface TaskPatch {
+  text?: string;
+  done?: boolean;
+  status?: TaskStatus;
+  priority?: number;
+  dueAtMs?: number | null;
+  assignee?: string | null;
+  tags?: string[];
+  notes?: string;
+}
+
+/** Local calendar date (YYYY-MM-DD) — "the day I finished it" follows the
+ *  user's wall clock, not UTC.
+ *  Mirror of electron/services/kb-store.ts todayISO — keep in sync. */
+export function todayISO(): string {
+  const d = new Date();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+/** Effective status of an item; legacy items carry only `done`. Hand-edited
+ *  YAML may hold anything — non-literal values fall back to the done flag.
+ *  Mirror of electron/services/kb-store.ts deriveStatus — keep in sync. */
+export function deriveStatus(item: {
+  status?: TaskStatus | null;
+  done?: boolean;
+}): TaskStatus {
+  const s = item.status;
+  if (s === "todo" || s === "doing" || s === "done") return s;
+  return item.done ? "done" : "todo";
+}
+
+/** Apply a done/status change while keeping the coupled fields consistent:
+ *  `done === (status === "done")` and `completed_at` present iff done —
+ *  stamped once, never re-stamped (idempotent re-sets must not churn file
+ *  bytes). When both `done` and `status` are given, status wins.
+ *  Mirror of electron/services/kb-store.ts applyDoneTransition — keep in
+ *  sync. */
+export function applyDoneTransition(
+  item: NoteActionItem,
+  next: { done?: boolean; status?: TaskStatus },
+): void {
+  const target =
+    next.status ??
+    (next.done === undefined ? undefined : next.done ? "done" : "todo");
+  if (target === undefined) return;
+  if (target === "done") {
+    item.done = true;
+    item.status = "done";
+    if (!item.completed_at) item.completed_at = todayISO();
+  } else {
+    item.done = false;
+    item.status = target;
+    item.completed_at = undefined;
+  }
+}
+
+/** Apply a TaskPatch with a FIXED assignment order (text → priority → due →
+ *  assignee → tags → notes → done/status): both writers must assign
+ *  identically so identical operations yield identical YAML key order.
+ *  Mirror of electron/services/kb-store.ts applyTaskPatch — keep in sync. */
+export function applyTaskPatch(item: NoteActionItem, patch: TaskPatch): void {
+  if (patch.text !== undefined) item.text = patch.text;
+  if (patch.priority !== undefined) item.priority = patch.priority;
+  if (patch.dueAtMs !== undefined)
+    item.due = patch.dueAtMs
+      ? new Date(patch.dueAtMs).toISOString().slice(0, 10)
+      : null;
+  if (patch.assignee !== undefined) item.assignee = patch.assignee;
+  if (patch.tags !== undefined)
+    item.tags = patch.tags.length ? patch.tags : undefined;
+  if (patch.notes !== undefined)
+    item.notes = patch.notes.trim() ? patch.notes : undefined;
+  applyDoneTransition(item, { done: patch.done, status: patch.status });
 }
 
 interface NoteCalendarEvent {

@@ -1,5 +1,13 @@
 import { existsSync } from "node:fs";
-import { copyFile, readdir, rename, rm, rmdir } from "node:fs/promises";
+import {
+  appendFile,
+  copyFile,
+  readdir,
+  rename,
+  rm,
+  rmdir,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 import {
   getCalendarEventForMeeting,
@@ -13,8 +21,11 @@ import { dbPath } from "./vault-paths.js";
 import { ensurePrivateKb, resolveCompanyKbPaths } from "./kb-git.js";
 import { getNoteLocation, reindexNoteFile } from "./kb-index.js";
 import {
+  isAgedDone,
   meetingNotePath,
+  normalizeCompletedAt,
   readNoteFile,
+  todayISO,
   writeNoteFile,
   type NoteActionItem,
   type NoteFrontMatter,
@@ -519,6 +530,72 @@ export async function updatePersonalTasks(
   const changed = await writeNoteFile(abs, out, "");
   if (changed) await reindexNoteFile("personal", abs);
   return changed;
+}
+
+/** Move aged done personal tasks (isAgedDone: done for >14 days, or done with
+ *  no completion stamp) from `<perso>/Tasks.md` into `<perso>/Tasks-archive.md`
+ *  as plain `- [x] text (date)` body lines. The archive is a dumb graveyard:
+ *  no front-matter id, so the note scanner never indexes it as a meeting.
+ *  ONLY invoked by the explicit in-app button — never automatically (KB rule:
+ *  no unattended writes). Meeting action items are never moved, only hidden.
+ *  Append-before-remove: a crash between the two writes can duplicate a
+ *  graveyard line but never lose a task. */
+export async function archiveDonePersonalTasks(): Promise<{
+  archived: number;
+}> {
+  const companyPath = await getKbCompanyPath();
+  if (!companyPath) return { archived: 0 };
+  await ensurePrivateKb();
+  const paths = await resolveCompanyKbPaths();
+  const tasksAbs = path.join(paths.privateDir, "Tasks.md");
+  if (!existsSync(tasksAbs)) return { archived: 0 };
+
+  let items: NoteActionItem[] = [];
+  try {
+    const parsed = await readNoteFile(tasksAbs);
+    if (Array.isArray(parsed.frontMatter.action_items))
+      items = parsed.frontMatter.action_items;
+  } catch {
+    return { archived: 0 };
+  }
+  const today = todayISO();
+  const eligible = items.filter((i) => isAgedDone(i, today));
+  if (eligible.length === 0) return { archived: 0 };
+
+  const archiveAbs = path.join(paths.privateDir, "Tasks-archive.md");
+  if (!existsSync(archiveAbs))
+    await writeFile(archiveAbs, "# Tasks archive\n\n", "utf8");
+  const lines = eligible
+    .map((i) => {
+      // Normalized so a hand-written unquoted YAML date (a JS Date here)
+      // doesn't smear its full toString into the graveyard line.
+      const stamp = normalizeCompletedAt(i.completed_at);
+      return `- [x] ${i.text}${stamp ? ` (${stamp})` : ""}\n`;
+    })
+    .join("");
+  await appendFile(archiveAbs, lines, "utf8");
+
+  // Remove ONLY what was appended above, by value: updatePersonalTasks
+  // re-reads the file, and a concurrent writer (MCP) may have aged another
+  // item in the meantime — a bare isAgedDone filter would drop it without it
+  // ever reaching the archive.
+  const itemKey = (i: NoteActionItem) =>
+    JSON.stringify([i.text, i.completed_at ?? null, i.due ?? null]);
+  const appended = new Map<string, number>();
+  for (const i of eligible)
+    appended.set(itemKey(i), (appended.get(itemKey(i)) ?? 0) + 1);
+  await updatePersonalTasks((cur) =>
+    cur.filter((i) => {
+      const k = itemKey(i);
+      const n = appended.get(k) ?? 0;
+      if (n > 0 && isAgedDone(i, today)) {
+        appended.set(k, n - 1);
+        return false;
+      }
+      return true;
+    }),
+  );
+  return { archived: eligible.length };
 }
 
 /** One-time: backfill existing DB note content into the `.md` files BEFORE the

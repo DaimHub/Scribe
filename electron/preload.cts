@@ -165,12 +165,29 @@ interface PendingReviewSpeaker {
   }>;
 }
 
+type TaskStatus = "todo" | "doing" | "done";
+
 interface NoteActionItem {
   text: string;
   done?: boolean;
   assignee?: string | null;
   priority?: number;
   due?: string | null;
+  status?: TaskStatus;
+  tags?: string[];
+  notes?: string;
+  completed_at?: string | null;
+}
+
+interface TaskPatch {
+  text?: string;
+  done?: boolean;
+  status?: TaskStatus;
+  priority?: number;
+  dueAtMs?: number | null;
+  assignee?: string | null;
+  tags?: string[];
+  notes?: string;
 }
 
 interface IndexedActionItem extends NoteActionItem {
@@ -471,6 +488,12 @@ const scribe = {
       text: string,
     ): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("tasks:updateText", meetingId, index, text),
+    update: (
+      meetingId: string,
+      index: number,
+      patch: TaskPatch,
+    ): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("tasks:update", meetingId, index, patch),
   },
 
   personalTasks: {
@@ -479,18 +502,18 @@ const scribe = {
     create: (opts: {
       text: string;
       dueAtMs: number | null;
+      priority?: number;
+      status?: TaskStatus;
     }): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("personalTasks:create", opts),
     setDone: (index: number, done: boolean): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("personalTasks:setDone", index, done),
-    update: (
-      index: number,
-      text: string,
-      dueAtMs: number | null,
-    ): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke("personalTasks:update", index, text, dueAtMs),
+    update: (index: number, patch: TaskPatch): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke("personalTasks:update", index, patch),
     delete: (index: number): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke("personalTasks:delete", index),
+    archiveDone: (): Promise<{ archived: number }> =>
+      ipcRenderer.invoke("personalTasks:archiveDone"),
   },
 
   tags: {

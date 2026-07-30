@@ -27,6 +27,12 @@ import {
   removeIndexedNote,
 } from "../services/kb-index.js";
 import { noteHistory } from "../services/kb-git.js";
+import {
+  applyDoneTransition,
+  applyTaskPatch,
+  deriveStatus,
+  type TaskPatch,
+} from "../services/kb-store.js";
 import { broadcastTreeInvalidated } from "../services/broadcast.js";
 import { meetingMediaDir } from "../services/vault-paths.js";
 
@@ -175,7 +181,7 @@ export function registerMeetingsIpc(): void {
     "tasks:setDone",
     async (_e, meetingId: string, index: number, done: boolean) => {
       await updateActionItems(meetingId, (items) => {
-        if (items[index]) items[index].done = done;
+        if (items[index]) applyDoneTransition(items[index], { done });
         return items;
       });
       return { ok: true };
@@ -204,7 +210,16 @@ export function registerMeetingsIpc(): void {
     async (_e, meetingId: string, index: number) => {
       await updateActionItems(meetingId, (items) => {
         const it = items[index];
-        if (it) items.splice(index + 1, 0, { ...it });
+        if (it) {
+          // A duplicated done task restarts its life: back to "À faire",
+          // completion stamp cleared. Everything else is kept. Guard on the
+          // EFFECTIVE status (deriveStatus) — hand-edited files can carry
+          // status: done with a stale done flag.
+          const copy = { ...it };
+          if (deriveStatus(copy) === "done")
+            applyDoneTransition(copy, { status: "todo" });
+          items.splice(index + 1, 0, copy);
+        }
         return items;
       });
       return { ok: true };
@@ -260,6 +275,17 @@ export function registerMeetingsIpc(): void {
     async (_e, meetingId: string, index: number, text: string) => {
       await updateActionItems(meetingId, (items) => {
         if (items[index]) items[index].text = text;
+        return items;
+      });
+      return { ok: true };
+    },
+  );
+
+  ipcMain.handle(
+    "tasks:update",
+    async (_e, meetingId: string, index: number, patch: TaskPatch) => {
+      await updateActionItems(meetingId, (items) => {
+        if (items[index]) applyTaskPatch(items[index], patch);
         return items;
       });
       return { ok: true };

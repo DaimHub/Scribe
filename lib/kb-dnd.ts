@@ -4,7 +4,7 @@ import { useT } from "@/lib/i18n";
 /**
  * Shared drag helper for moving KB files/folders, used by the sidebar tree
  * (meeting-sections) and the Versioning view (git-dashboard). The drag
- * interaction itself is driven by the tree widget (`components/ui/tree-view`),
+ * interaction itself is driven by the tree widget (`components/scribe/kb-tree`),
  * whose drop is resolved into a move by `lib/kb-tree-data`; this module exposes
  * the section label and the move action.
  */

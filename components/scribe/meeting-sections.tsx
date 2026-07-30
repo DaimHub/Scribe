@@ -41,7 +41,6 @@ import { useKbCrossSectionMove } from "@/components/scribe/kb-cross-section-dial
 import {
   buildKbTreeData,
   kbSelectedTreeId,
-  resolveKbDrop,
   type KbItemMeta,
   type KbTreeSnapshot,
 } from "@/lib/kb-tree-data";
@@ -50,7 +49,7 @@ import {
   gitStatusClass,
   useKbGitStatusCtx,
 } from "@/lib/kb-git-status";
-import { TreeView } from "@/components/ui/tree-view";
+import { KbTree } from "@/components/scribe/kb-tree";
 
 const STATUS_DOT: Record<MeetingStatus, string> = {
   recording: "bg-red-500 animate-pulse",
@@ -100,16 +99,32 @@ function RowIcon({
   );
 }
 
-/** Row of hover-revealed action buttons. `hidden` (not opacity-0) so the buttons
- *  reserve NO width when idle — that keeps the counts / git indicators pinned to
- *  the far right, and the actions take their place on hover. */
-function HoverActions({ children }: { children: React.ReactNode }) {
+/** Right end of a row: the idle indicators (counts, git status) and the actions
+ *  revealed on hover, stacked in one grid cell. The cell is as wide as the wider
+ *  of the two and both are right-aligned, so the indicators still sit flush
+ *  right while the pointer entering a row swaps them in place — no reflow of the
+ *  `flex-1` name beside it. Toggling `display` here instead would resize that
+ *  name column by up to 90px on every hover. */
+function RowTail({
+  idle,
+  children,
+}: {
+  idle?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
-    <div
-      className="hidden shrink-0 items-center gap-0.5 group-hover/row:flex"
-      onClick={(e) => e.stopPropagation()}
-    >
-      {children}
+    <div className="grid shrink-0 items-center justify-items-end">
+      {idle != null && (
+        <div className="col-start-1 row-start-1 flex items-center gap-1.5 group-hover/row:invisible">
+          {idle}
+        </div>
+      )}
+      <div
+        className="invisible col-start-1 row-start-1 flex items-center gap-0.5 group-hover/row:visible"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {children}
+      </div>
     </div>
   );
 }
@@ -146,6 +161,21 @@ function SidebarRow({
 
   if (meta.kind === "section") {
     const changeN = meta.root ? git.folderChangeCount(meta.root) : 0;
+    const counts = (
+      <>
+        <span className="font-normal text-sidebar-foreground/35">
+          {meta.meetingCount + meta.fileCount}
+        </span>
+        {changeN > 0 && (
+          <span
+            title={t("git.changes")}
+            className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500/15 px-1 text-[10px] font-semibold tabular-nums text-amber-600 dark:text-amber-400"
+          >
+            {changeN}
+          </span>
+        )}
+      </>
+    );
     return (
       <>
         <span className="flex-1 truncate text-[11px] font-medium uppercase tracking-wider text-sidebar-foreground/55">
@@ -153,26 +183,8 @@ function SidebarRow({
         </span>
         {/* Count + change badge, pinned right; on hover they swap in place for
             the actions (so the count doesn't jump). */}
-        <span
-          className={cn(
-            "flex shrink-0 items-center gap-1.5",
-            meta.root && "group-hover/row:hidden",
-          )}
-        >
-          <span className="font-normal text-sidebar-foreground/35">
-            {meta.meetingCount + meta.fileCount}
-          </span>
-          {changeN > 0 && (
-            <span
-              title={t("git.changes")}
-              className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500/15 px-1 text-[10px] font-semibold tabular-nums text-amber-600 dark:text-amber-400"
-            >
-              {changeN}
-            </span>
-          )}
-        </span>
-        {meta.root && (
-          <HoverActions>
+        {meta.root ? (
+          <RowTail idle={counts}>
             <RowIcon
               icon={MicrophoneIcon}
               label={t("kb.startMeetingNote")}
@@ -183,7 +195,9 @@ function SidebarRow({
               label={t("kb.newFolder")}
               onClick={() => actions.newFolder(meta.root)}
             />
-          </HoverActions>
+          </RowTail>
+        ) : (
+          <span className="flex shrink-0 items-center gap-1.5">{counts}</span>
         )}
       </>
     );
@@ -198,13 +212,16 @@ function SidebarRow({
           className="size-3.5 shrink-0 opacity-70"
         />
         <span className="flex-1 truncate">{meta.node.name}</span>
-        {changed && (
-          <span
-            title={t("git.changes")}
-            className="size-1.5 shrink-0 rounded-full bg-amber-500 group-hover/row:hidden"
-          />
-        )}
-        <HoverActions>
+        <RowTail
+          idle={
+            changed ? (
+              <span
+                title={t("git.changes")}
+                className="size-1.5 shrink-0 rounded-full bg-amber-500"
+              />
+            ) : undefined
+          }
+        >
           <RowIcon
             icon={MicrophoneIcon}
             label={t("kb.startMeetingNote")}
@@ -225,7 +242,7 @@ function SidebarRow({
             label={t("common.delete")}
             onClick={() => actions.remove(meta.node.path, meta.node.name)}
           />
-        </HoverActions>
+        </RowTail>
       </>
     );
   }
@@ -241,10 +258,7 @@ function SidebarRow({
         <span className={cn("flex-1 truncate", fileSt && gitStatusClass(fileSt))}>
           {meta.node.name}
         </span>
-        {fileSt && (
-          <GitStatusBadge status={fileSt} className="group-hover/row:hidden" />
-        )}
-        <HoverActions>
+        <RowTail idle={fileSt ? <GitStatusBadge status={fileSt} /> : undefined}>
           <RowIcon
             icon={PenIcon}
             label={t("common.rename")}
@@ -255,7 +269,7 @@ function SidebarRow({
             label={t("common.delete")}
             onClick={() => actions.remove(meta.node.path, meta.node.name)}
           />
-        </HoverActions>
+        </RowTail>
       </>
     );
   }
@@ -287,7 +301,7 @@ function SidebarRow({
         {m.title}
       </span>
       {gitSt && (
-        <GitStatusBadge status={gitSt} className="group-hover/row:hidden" />
+        <GitStatusBadge status={gitSt} className="group-hover/row:invisible" />
       )}
       {m.duration_ms != null && (
         <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground opacity-0 group-hover/row:opacity-100">
@@ -374,6 +388,7 @@ function KbNameDialog({
             value={value}
             onChange={(e) => setValue(e.target.value)}
             placeholder={t("kb.namePlaceholder")}
+            aria-label={t("kb.namePlaceholder")}
           />
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>
@@ -481,7 +496,7 @@ export function MeetingSections() {
     () => ({ company: t("kbSection.company"), personal: t("kbSection.personal") }),
     [t],
   );
-  const { items, meta } = useMemo(() => {
+  const items = useMemo(() => {
     const company = filtered.filter((m) => m.visibility === "company");
     const personal = filtered.filter((m) => m.visibility !== "company");
     return buildKbTreeData(tree, company, personal, labels);
@@ -491,20 +506,18 @@ export function MeetingSections() {
 
   return (
     <div className="flex flex-col pb-2">
-      <TreeView
-        data={items}
-        // Always controlled (""=nothing) so only the open doc / active meeting
-        // highlights — never the last-clicked folder.
-        selectedItemId={selectedTreeId ?? ""}
+      <KbTree
+        items={items}
+        // Controlled so only the open doc / active meeting highlights — never a
+        // clicked folder.
+        selectedItemId={selectedTreeId}
+        persistKey="sidebar-kb"
         className="px-2"
-        onSelectChange={(item) => {
-          const m = item && meta.get(item.id);
-          if (m?.kind === "file") openDoc(m.node.path);
-          else if (m?.kind === "meeting") void selectMeeting(m.meeting.id);
+        onActivate={(m) => {
+          if (m.kind === "file") openDoc(m.node.path);
+          else if (m.kind === "meeting") void selectMeeting(m.meeting.id);
         }}
-        onDocumentDrag={(source, target) => {
-          const r = resolveKbDrop(source, target, meta);
-          if (!r) return;
+        onDropMove={(r) => {
           if (r.type === "entry") {
             requestCross(r.fromSection, r.toSection, () =>
               move(r.src, r.destDir),
@@ -515,11 +528,7 @@ export function MeetingSections() {
             );
           }
         }}
-        renderItem={({ item }) => {
-          const m = meta.get(item.id);
-          if (!m) return null;
-          return <SidebarRow meta={m} actions={actions} />;
-        }}
+        renderRow={(m) => <SidebarRow meta={m} actions={actions} />}
       />
       <KbNameDialog
         state={dialog}

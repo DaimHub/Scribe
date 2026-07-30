@@ -1,6 +1,7 @@
 "use client";
 
 import ReactMarkdown, { type Components } from "react-markdown";
+import remarkCallout from "@r4ai/remark-callout";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
 
@@ -11,24 +12,10 @@ import { cn } from "@/lib/utils";
  * - "document": full-document heading scale (h1 large → h4) for reading a whole
  *   KB note like Obsidian does.
  *
- * Obsidian-style callouts (`> [!note] title`) are normalized to a labelled
- * blockquote so the `[!type]` marker isn't dumped as literal text. GFM (tables,
- * task lists, strikethrough) is on.
+ * Obsidian-style callouts (`> [!note] title`, foldable `[!tip]-`) are parsed
+ * by @r4ai/remark-callout into div/details[data-callout] elements, styled in
+ * globals.css. GFM (tables, task lists, strikethrough) is on.
  */
-
-/** Normalize Obsidian callouts `> [!type] title` → `> **TYPE** — title` so the
- *  raw `[!type]` token isn't rendered literally. Folding markers (+/-) are
- *  dropped. Non-callout blockquotes are untouched. */
-function transformCallouts(md: string): string {
-  return md.replace(
-    /^(\s*>\s?)\[!(\w+)\][+-]?\s*(.*)$/gm,
-    (_m, prefix: string, type: string, title: string) => {
-      const label = type.toUpperCase();
-      const rest = title.trim();
-      return rest ? `${prefix}**${label}** — ${rest}` : `${prefix}**${label}**`;
-    },
-  );
-}
 
 const COMPACT_HEADINGS: Components = {
   h1: ({ children }) => (
@@ -92,7 +79,7 @@ export function Markdown({
   return (
     <div className={cn("scribe-md", className)}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, remarkCallout]}
         components={{
           a: ({ href, children }) => (
             <a
@@ -160,7 +147,7 @@ export function Markdown({
           ...components,
         }}
       >
-        {transformCallouts(children)}
+        {children}
       </ReactMarkdown>
     </div>
   );

@@ -30532,7 +30532,11 @@ function listAllNoteActionItems(opts) {
         done: !!it.done,
         assignee: it.assignee ?? null,
         priority: it.priority ?? 0,
-        due: it.due ?? null
+        due: it.due ?? null,
+        status: it.status ?? null,
+        tags: Array.isArray(it.tags) ? it.tags : [],
+        notes: it.notes ?? null,
+        completed_at: it.completed_at ?? null
       });
     });
   }
@@ -30889,6 +30893,42 @@ import {
   writeFileSync
 } from "node:fs";
 import path2 from "node:path";
+function todayISO() {
+  const d = /* @__PURE__ */ new Date();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+function deriveStatus(item) {
+  const s = item.status;
+  if (s === "todo" || s === "doing" || s === "done") return s;
+  return item.done ? "done" : "todo";
+}
+function applyDoneTransition(item, next) {
+  const target = next.status ?? (next.done === void 0 ? void 0 : next.done ? "done" : "todo");
+  if (target === void 0) return;
+  if (target === "done") {
+    item.done = true;
+    item.status = "done";
+    if (!item.completed_at) item.completed_at = todayISO();
+  } else {
+    item.done = false;
+    item.status = target;
+    item.completed_at = void 0;
+  }
+}
+function applyTaskPatch(item, patch) {
+  if (patch.text !== void 0) item.text = patch.text;
+  if (patch.priority !== void 0) item.priority = patch.priority;
+  if (patch.dueAtMs !== void 0)
+    item.due = patch.dueAtMs ? new Date(patch.dueAtMs).toISOString().slice(0, 10) : null;
+  if (patch.assignee !== void 0) item.assignee = patch.assignee;
+  if (patch.tags !== void 0)
+    item.tags = patch.tags.length ? patch.tags : void 0;
+  if (patch.notes !== void 0)
+    item.notes = patch.notes.trim() ? patch.notes : void 0;
+  applyDoneTransition(item, { done: patch.done, status: patch.status });
+}
 function slugify(title) {
   const s = (title ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
   return s || "note";
@@ -31477,7 +31517,7 @@ server.registerTool(
 server.registerTool(
   "get_action_items",
   {
-    description: "Get action items (tasks) extracted from meetings. Defaults to all meetings; narrow with meeting_id, since_ms, or open_only. Each item includes its source meeting + the assignee's display name when known.",
+    description: "Get action items (tasks) extracted from meetings. Defaults to all meetings; narrow with meeting_id, since_ms, or open_only. Each item includes its source meeting + the assignee's display name when known, plus kanban fields: status (todo|doing|done \u2014 coupled with done), tags, notes, completed_at (set automatically when done).",
     inputSchema: {
       meeting_id: external_exports.string().optional().describe("Restrict to one meeting."),
       open_only: external_exports.boolean().optional().describe("Only return items not marked done."),
@@ -31504,7 +31544,11 @@ server.registerTool(
         text: r.text,
         done: r.done,
         priority: r.priority,
-        due: r.due
+        due: r.due,
+        status: deriveStatus(r),
+        tags: r.tags,
+        notes: r.notes,
+        completed_at: r.completed_at
       }))
     );
   }
@@ -31739,15 +31783,20 @@ server.registerTool(
 server.registerTool(
   "add_action_items",
   {
-    description: "Add one or many tasks to a meeting in a single atomic call. Each item's assignee_speaker_id (if set) must match a speaker of the meeting; null = unassigned. The whole batch rolls back on any error \u2014 no partial inserts.",
+    description: "Add one or many tasks to a meeting in a single atomic call. `text` is the short title; put any longer description in `notes`. Each item's assignee_speaker_id (if set) must match a speaker of the meeting; null = unassigned. The whole batch rolls back on any error \u2014 no partial inserts.",
     inputSchema: {
       meeting_id: external_exports.string(),
       items: external_exports.array(
         external_exports.object({
-          text: external_exports.string().min(1).max(500),
+          text: external_exports.string().min(1).max(500).describe("Short title."),
           assignee_speaker_id: external_exports.string().nullable().optional().describe(
             "speaker_id from this meeting (get it via get_meeting). Null/omit = unassigned."
-          )
+          ),
+          notes: external_exports.string().max(4e3).optional().describe("Longer description, shown under the title."),
+          priority: external_exports.number().int().min(0).max(3).optional(),
+          due_at_ms: external_exports.number().int().nullable().optional(),
+          status: external_exports.enum(["todo", "doing", "done"]).optional().describe("Kanban column; omit for a plain todo."),
+          tags: external_exports.array(external_exports.string().min(1).max(60)).max(20).optional()
         })
       ).min(1).max(100).describe(
         "Pass an array even for a single item: [{text: '...'}]. Use one call for everything \u2014 do not loop."
@@ -31766,13 +31815,24 @@ server.registerTool(
         );
         updateNoteActionItems(meeting_id, (existing) => [
           ...existing,
-          ...items.map((it) => ({
-            text: it.text,
-            done: false,
-            assignee: it.assignee_speaker_id ? nameBySpeaker.get(it.assignee_speaker_id) ?? null : null,
-            priority: 0,
-            due: null
-          }))
+          // Bare literal (same key order as the app's tasks:add) then
+          // applyTaskPatch for the optional fields — exactly what the app does
+          // on create-then-edit, so both writers emit identical YAML.
+          ...items.map((it) => {
+            const item = {
+              text: it.text,
+              done: false,
+              assignee: it.assignee_speaker_id ? nameBySpeaker.get(it.assignee_speaker_id) ?? null : null,
+              priority: it.priority ?? 0,
+              due: it.due_at_ms ? new Date(it.due_at_ms).toISOString().slice(0, 10) : null
+            };
+            applyTaskPatch(item, {
+              status: it.status,
+              tags: it.tags,
+              notes: it.notes
+            });
+            return item;
+          })
         ]);
         return { meeting_id, count: items.length };
       }
@@ -31782,7 +31842,7 @@ server.registerTool(
 server.registerTool(
   "set_action_items_done",
   {
-    description: "Mark a meeting's action items done / not done. Action items are file-native and identified POSITIONALLY by their 0-based `index` in the meeting's list (from get_action_items). Pass the meeting_id and an array of { index, done }. Rolls back on any error.",
+    description: "Mark a meeting's action items done / not done. Action items are file-native and identified POSITIONALLY by their 0-based `index` in the meeting's list (from get_action_items). Pass the meeting_id and an array of { index, done }. done=true also sets status:done and stamps completed_at; done=false resets status to todo and clears completed_at. Rolls back on any error.",
     inputSchema: {
       meeting_id: external_exports.string().describe("Meeting the action items belong to."),
       updates: external_exports.array(
@@ -31802,7 +31862,8 @@ server.registerTool(
           throw new Error(`No meeting with id ${meeting_id}`);
         updateNoteActionItems(meeting_id, (items) => {
           for (const u of updates) {
-            if (items[u.index]) items[u.index].done = u.done;
+            if (items[u.index])
+              applyDoneTransition(items[u.index], { done: u.done });
           }
           return items;
         });
@@ -31930,7 +31991,7 @@ server.registerTool(
 server.registerTool(
   "list_personal_tasks",
   {
-    description: "List the user's standalone personal to-dos \u2014 the global task list NOT tied to any meeting (Scribe's Personal tasks view). File-native: items live in `<perso>/Tasks.md`. Returns 0-based `index` (identity for update/delete), text, done, due (YYYY-MM-DD). For meeting action items use get_action_items instead.",
+    description: "List the user's standalone personal to-dos \u2014 the global task list NOT tied to any meeting (Scribe's Personal tasks view). File-native: items live in `<perso>/Tasks.md`. Returns 0-based `index` (identity for update/delete), text, done, due (YYYY-MM-DD), priority, plus kanban fields: status (todo|doing|done \u2014 coupled with done), tags, notes, completed_at (set automatically when done). For meeting action items use get_action_items instead.",
     inputSchema: {
       open_only: external_exports.boolean().optional().describe("Only return items not marked done.")
     }
@@ -31942,7 +32003,11 @@ server.registerTool(
         text: it.text,
         done: !!it.done,
         due: it.due ?? null,
-        priority: it.priority ?? 0
+        priority: it.priority ?? 0,
+        status: deriveStatus(it),
+        tags: Array.isArray(it.tags) ? it.tags : [],
+        notes: it.notes ?? null,
+        completed_at: it.completed_at ?? null
       })).filter((r) => open_only ? !r.done : true)
     );
   }
@@ -32004,12 +32069,16 @@ server.registerTool(
 server.registerTool(
   "add_personal_tasks",
   {
-    description: "Add one or many standalone personal to-dos (not tied to a meeting) in a single atomic call. Each item has text and an optional due date (epoch ms). For meeting-scoped action items use add_action_items instead.",
+    description: "Add one or many standalone personal to-dos (not tied to a meeting) in a single atomic call. `text` is the short title; put any longer description in `notes`. Each item also takes an optional due date (epoch ms), priority (0-3), kanban status and tags. For meeting-scoped action items use add_action_items instead.",
     inputSchema: {
       items: external_exports.array(
         external_exports.object({
-          text: external_exports.string().min(1).max(500),
-          due_at_ms: external_exports.number().int().nullable().optional()
+          text: external_exports.string().min(1).max(500).describe("Short title."),
+          due_at_ms: external_exports.number().int().nullable().optional(),
+          priority: external_exports.number().int().min(0).max(3).optional(),
+          status: external_exports.enum(["todo", "doing", "done"]).optional().describe("Kanban column; omit for a plain todo."),
+          notes: external_exports.string().max(4e3).optional().describe("Longer description, shown under the title."),
+          tags: external_exports.array(external_exports.string().min(1).max(60)).max(20).optional()
         })
       ).min(1).max(100)
     }
@@ -32018,11 +32087,22 @@ server.registerTool(
     return runWrite("add_personal_tasks", { count: items.length }, () => {
       updatePersonalTasks((cur) => [
         ...cur,
-        ...items.map((it) => ({
-          text: it.text,
-          done: false,
-          due: it.due_at_ms ? new Date(it.due_at_ms).toISOString().slice(0, 10) : null
-        }))
+        // Same creation literal (and key order) as the app's
+        // personalTasks:create — keep both writers aligned.
+        ...items.map((it) => {
+          const item = {
+            text: it.text,
+            done: false,
+            due: it.due_at_ms ? new Date(it.due_at_ms).toISOString().slice(0, 10) : null,
+            priority: it.priority ?? 0
+          };
+          applyTaskPatch(item, {
+            status: it.status && it.status !== "todo" ? it.status : void 0,
+            tags: it.tags,
+            notes: it.notes
+          });
+          return item;
+        })
       ]);
       return { count: items.length };
     });
@@ -32031,14 +32111,18 @@ server.registerTool(
 server.registerTool(
   "update_personal_tasks",
   {
-    description: "Update one or many personal to-dos (file-native, identified by 0-based `index` from list_personal_tasks) in a single atomic call. For each item set any of: done, text, due_at_ms (epoch ms, null clears \u2192 stored as YYYY-MM-DD). Omitted fields are left unchanged. Rolls back on any error.",
+    description: "Update one or many personal to-dos (file-native, identified by 0-based `index` from list_personal_tasks) in a single atomic call. For each item set any of: done, status (todo|doing|done \u2014 coupled with done, completed_at is stamped/cleared automatically), text, priority (0-3), due_at_ms (epoch ms, null clears \u2192 stored as YYYY-MM-DD), tags ([] clears), notes (empty string clears). Omitted fields are left unchanged. Rolls back on any error.",
     inputSchema: {
       updates: external_exports.array(
         external_exports.object({
           index: external_exports.number().int().describe("0-based position from list_personal_tasks."),
           done: external_exports.boolean().optional(),
+          status: external_exports.enum(["todo", "doing", "done"]).optional().describe("Kanban column. Wins over `done` if both are given."),
           text: external_exports.string().min(1).max(500).optional(),
-          due_at_ms: external_exports.number().int().nullable().optional()
+          priority: external_exports.number().int().min(0).max(3).optional(),
+          due_at_ms: external_exports.number().int().nullable().optional(),
+          tags: external_exports.array(external_exports.string().min(1).max(60)).max(20).optional().describe("Full replacement list; [] clears."),
+          notes: external_exports.string().max(4e3).optional().describe("Longer description; empty string clears.")
         })
       ).min(1).max(200)
     }
@@ -32049,10 +32133,15 @@ server.registerTool(
         for (const u of updates) {
           const it = items[u.index];
           if (!it) continue;
-          if (u.done !== void 0) it.done = u.done;
-          if (u.text !== void 0) it.text = u.text;
-          if (u.due_at_ms !== void 0)
-            it.due = u.due_at_ms ? new Date(u.due_at_ms).toISOString().slice(0, 10) : null;
+          applyTaskPatch(it, {
+            text: u.text,
+            done: u.done,
+            status: u.status,
+            priority: u.priority,
+            dueAtMs: u.due_at_ms,
+            tags: u.tags,
+            notes: u.notes
+          });
         }
         return items;
       });
@@ -32079,7 +32168,7 @@ server.registerTool(
 server.registerTool(
   "update_action_items",
   {
-    description: "Update fields of a meeting's action items (file-native, identified by 0-based `index` from get_action_items). For each item set any of: text, done, priority (0=none, 1=low, 2=medium, 3=high), due_at_ms (epoch ms, null clears \u2192 stored as YYYY-MM-DD), assignee (display NAME, or null to unassign). Omitted fields are unchanged. Rolls back on any error.",
+    description: "Update fields of a meeting's action items (file-native, identified by 0-based `index` from get_action_items). For each item set any of: text, done, status (todo|doing|done \u2014 coupled with done: setting either keeps both consistent, completed_at is stamped/cleared automatically and cannot be set directly), priority (0=none, 1=low, 2=medium, 3=high), due_at_ms (epoch ms, null clears \u2192 stored as YYYY-MM-DD), assignee (display NAME, or null to unassign), tags ([] clears), notes (empty string clears). Omitted fields are unchanged. Rolls back on any error.",
     inputSchema: {
       meeting_id: external_exports.string().describe("Meeting the action items belong to."),
       updates: external_exports.array(
@@ -32087,9 +32176,12 @@ server.registerTool(
           index: external_exports.number().int().describe("0-based position in the meeting's action_items."),
           text: external_exports.string().min(1).max(500).optional(),
           done: external_exports.boolean().optional(),
+          status: external_exports.enum(["todo", "doing", "done"]).optional().describe("Kanban column. Wins over `done` if both are given."),
           priority: external_exports.number().int().min(0).max(3).optional(),
           due_at_ms: external_exports.number().int().nullable().optional(),
-          assignee: external_exports.string().nullable().optional()
+          assignee: external_exports.string().nullable().optional(),
+          tags: external_exports.array(external_exports.string().min(1).max(60)).max(20).optional().describe("Full replacement list; [] clears."),
+          notes: external_exports.string().max(4e3).optional().describe("Longer description; empty string clears.")
         })
       ).min(1).max(200)
     }
@@ -32105,12 +32197,16 @@ server.registerTool(
           for (const u of updates) {
             const it = items[u.index];
             if (!it) continue;
-            if (u.text !== void 0) it.text = u.text;
-            if (u.done !== void 0) it.done = u.done;
-            if (u.priority !== void 0) it.priority = u.priority;
-            if (u.due_at_ms !== void 0)
-              it.due = u.due_at_ms ? new Date(u.due_at_ms).toISOString().slice(0, 10) : null;
-            if (u.assignee !== void 0) it.assignee = u.assignee;
+            applyTaskPatch(it, {
+              text: u.text,
+              done: u.done,
+              status: u.status,
+              priority: u.priority,
+              dueAtMs: u.due_at_ms,
+              assignee: u.assignee,
+              tags: u.tags,
+              notes: u.notes
+            });
           }
           return items;
         });

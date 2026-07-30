@@ -26,6 +26,11 @@ export interface MeetDocAttachment {
   mimeType: string;
   /** The attachment title looks like a transcript (vs. a notes/summary doc). */
   looksLikeTranscript: boolean;
+  /** Transcript lines the Doc actually holds, once probed (null = not probed).
+   *  Gemini gives every session of an event an identically-titled Doc, so this
+   *  is the only thing that tells the 3-line empty-room session apart from the
+   *  real meeting. */
+  entryCount?: number | null;
 }
 
 export interface DocTranscriptEntry {

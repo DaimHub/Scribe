@@ -161,6 +161,7 @@ function LinkPicker({ meetingId }: { meetingId: string }) {
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder={t("linkedEvent.filterPlaceholder")}
+            aria-label={t("linkedEvent.filterPlaceholder")}
             className="pl-8 text-sm"
           />
         </div>

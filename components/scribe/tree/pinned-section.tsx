@@ -158,7 +158,7 @@ function PinnedItem({ meeting }: { meeting: MeetingRow }) {
       />
       <span className="flex-1 truncate font-medium">{meeting.title}</span>
       {meeting.duration_ms != null && (
-        <span className="hidden font-mono text-[10px] tabular-nums text-muted-foreground group-hover:inline">
+        <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground opacity-0 group-hover:opacity-100">
           {formatDuration(meeting.duration_ms)}
         </span>
       )}
